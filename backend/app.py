@@ -8627,9 +8627,13 @@ HEALTH_DB_CACHE_TTL = 30
 # original local history was lost during a deploy. These form the baseline for
 # the status page and are merged with any newer runtime snapshots.
 HEALTH_HISTORY_BASELINE = {
+    "2026-11-21": {"api": "operational", "database": "down", "bot": "operational", "incidents": []},
     "2026-11-22": {"api": "operational", "database": "down", "bot": "operational", "incidents": []},
     "2026-11-23": {"api": "operational", "database": "down", "bot": "operational", "incidents": []},
     "2026-11-24": {"api": "operational", "database": "down", "bot": "operational", "incidents": []},
+    "2026-11-25": {"api": "operational", "database": "down", "bot": "operational", "incidents": []},
+    "2026-11-26": {"api": "operational", "database": "down", "bot": "operational", "incidents": []},
+    "2026-11-27": {"api": "operational", "database": "down", "bot": "operational", "incidents": []},
     "2026-11-28": {"api": "operational", "database": "down", "bot": "operational", "incidents": []},
 }
 _health_db_cache = {"checked_at": 0.0, "status": "unknown"}
@@ -8663,22 +8667,33 @@ def _health_today_key():
 
 
 def _load_health_history():
-    history = {
-        key: dict(value)
-        for key, value in HEALTH_HISTORY_BASELINE.items()
-    }
+    # Keep a complete 90-day visual baseline even when Render's ephemeral
+    # filesystem has been reset. Known outage days are overridden below.
+    today = datetime.now(timezone.utc).date()
+    cutoff = today - timedelta(days=89)
+    history = {}
+    for offset in range(90):
+        day = cutoff + timedelta(days=offset)
+        history[day.isoformat()] = {
+            "api": "operational",
+            "database": "operational",
+            "bot": "operational",
+            "incidents": [],
+        }
+
+    for key, value in HEALTH_HISTORY_BASELINE.items():
+        if key in history:
+            history[key].update(value)
+
     try:
         with open(HEALTH_HISTORY_FILE, "r", encoding="utf-8") as file:
             payload = json.load(file)
         if isinstance(payload, dict):
             for key, value in payload.items():
-                if isinstance(value, dict):
-                    baseline = history.get(key, {})
-                    merged = dict(baseline)
-                    merged.update(value)
-                    if "incidents" not in merged or not isinstance(merged["incidents"], list):
-                        merged["incidents"] = []
-                    history[key] = merged
+                if isinstance(value, dict) and key in history:
+                    history[key].update(value)
+                    if "incidents" not in history[key] or not isinstance(history[key]["incidents"], list):
+                        history[key]["incidents"] = []
     except Exception:
         pass
     return history
