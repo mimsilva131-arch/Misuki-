@@ -13,8 +13,8 @@ self.addEventListener("push", function (event) {
     const title = data.title || "Misuki";
     const options = {
         body: data.body || "",
-        icon: data.icon || "/assets/images/favicon.png?v=3",
-        badge: data.badge || "/assets/images/favicon.png?v=3",
+        icon: data.icon || "/assets/images/favicon.png?v=5",
+        badge: data.badge || "/assets/images/favicon.png?v=5",
         tag: data.tag || "misuki-notification",
         renotify: true,
         data: {
