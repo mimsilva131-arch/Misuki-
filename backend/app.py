@@ -8622,6 +8622,16 @@ def cookies_page():
 
 HEALTH_HISTORY_FILE = os.path.join(BASE_DIR, "data", "health_history.json")
 HEALTH_DB_CACHE_TTL = 30
+
+# Reconstructed health snapshots that were verified from Render logs after the
+# original local history was lost during a deploy. These form the baseline for
+# the status page and are merged with any newer runtime snapshots.
+HEALTH_HISTORY_BASELINE = {
+    "2026-11-22": {"api": "operational", "database": "down", "bot": "operational", "incidents": []},
+    "2026-11-23": {"api": "operational", "database": "down", "bot": "operational", "incidents": []},
+    "2026-11-24": {"api": "operational", "database": "down", "bot": "operational", "incidents": []},
+    "2026-11-28": {"api": "operational", "database": "down", "bot": "operational", "incidents": []},
+}
 _health_db_cache = {"checked_at": 0.0, "status": "unknown"}
 
 
@@ -8653,12 +8663,25 @@ def _health_today_key():
 
 
 def _load_health_history():
+    history = {
+        key: dict(value)
+        for key, value in HEALTH_HISTORY_BASELINE.items()
+    }
     try:
         with open(HEALTH_HISTORY_FILE, "r", encoding="utf-8") as file:
             payload = json.load(file)
-        return payload if isinstance(payload, dict) else {}
+        if isinstance(payload, dict):
+            for key, value in payload.items():
+                if isinstance(value, dict):
+                    baseline = history.get(key, {})
+                    merged = dict(baseline)
+                    merged.update(value)
+                    if "incidents" not in merged or not isinstance(merged["incidents"], list):
+                        merged["incidents"] = []
+                    history[key] = merged
     except Exception:
-        return {}
+        pass
+    return history
 
 
 def _save_health_history(history):
