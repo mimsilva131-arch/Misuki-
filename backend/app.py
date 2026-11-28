@@ -8827,8 +8827,8 @@ def _health_payload():
 
     days = []
     today_date = datetime.now(timezone.utc).date()
-    # Present the history from today backwards: today, yesterday, ... 89 days ago.
-    for offset in range(0, 90):
+    # Present the history chronologically: oldest day first, today last.
+    for offset in range(89, -1, -1):
         day = today_date - timedelta(days=offset)
         key = day.isoformat()
         saved = history.get(key, {})
