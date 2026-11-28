@@ -770,8 +770,8 @@ def favicon():
     # browser ignores the HTML link or has an old cached favicon URL.
     return send_from_directory(
         os.path.join(ASSETS_DIR, "images"),
-        "favicon.png",
-        mimetype="image/png"
+        "favicon.ico",
+        mimetype="image/x-icon"
     )
 
 
@@ -8014,8 +8014,8 @@ def send_web_push_notification(user_id, title, body, url="/advertise/status"):
                                 "title": title,
                                 "body": body,
                                 "url": url,
-                                "icon": "/assets/images/favicon.png?v=3",
-                                "badge": "/assets/images/favicon.png?v=3",
+                                "icon": "/assets/images/favicon.png?v=5",
+                                "badge": "/assets/images/favicon.png?v=5",
                                 "tag": "misuki-advertisement"
                             }),
                             vapid_private_key=VAPID_PRIVATE_KEY,
