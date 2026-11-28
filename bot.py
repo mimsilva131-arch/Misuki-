@@ -704,6 +704,21 @@ async def on_app_command_error(
 
 statistics_task = None
 heartbeat_task = None
+website_heartbeat_task = None
+
+
+async def website_heartbeat_loop():
+    """Publish Discord Gateway availability to the website without PostgreSQL."""
+    await bot.wait_until_ready()
+    while not bot.is_closed():
+        try:
+            status = "Online" if bot.is_ready() else "Offline"
+            write_runtime_status(status)
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:
+            print(f"⚠️ Website bot heartbeat failed: {error}")
+        await asyncio.sleep(60)
 
 
 async def heartbeat_loop():
@@ -841,7 +856,7 @@ async def on_guild_remove(guild):
 
 @bot.event
 async def on_ready():
-    global statistics_task, heartbeat_task, GATEWAY_CONNECTED
+    global statistics_task, heartbeat_task, website_heartbeat_task, GATEWAY_CONNECTED
     GATEWAY_CONNECTED = True
     write_runtime_status("Online")
     await bot.change_presence(status=discord.Status.online, activity=discord.Game(name="Misuki Server"))
@@ -853,6 +868,9 @@ async def on_ready():
     # becomes ready. Do not wait for member-cache population, installer
     # lookups, command sync, or other startup work: any of those operations
     # may take time or fail independently of the live Gateway connection.
+    if website_heartbeat_task is None or website_heartbeat_task.done():
+        website_heartbeat_task = asyncio.create_task(website_heartbeat_loop())
+
     if heartbeat_task is None or heartbeat_task.done():
         heartbeat_task = asyncio.create_task(heartbeat_loop())
 
@@ -939,6 +957,9 @@ async def on_ready():
     if license_manager is not None:
         license_manager.start_expiration_worker()
 
+
+    if website_heartbeat_task is None or website_heartbeat_task.done():
+        website_heartbeat_task = asyncio.create_task(website_heartbeat_loop())
 
     if heartbeat_task is None or heartbeat_task.done():
         heartbeat_task = asyncio.create_task(heartbeat_loop())
