@@ -8675,10 +8675,11 @@ def _load_health_history():
     for offset in range(90):
         day = cutoff + timedelta(days=offset)
         history[day.isoformat()] = {
-            "api": "operational",
-            "database": "operational",
-            "bot": "operational",
+            "api": "unknown",
+            "database": "unknown",
+            "bot": "unknown",
             "incidents": [],
+            "recorded": False,
         }
 
     for key, value in HEALTH_HISTORY_BASELINE.items():
@@ -8690,7 +8691,11 @@ def _load_health_history():
             payload = json.load(file)
         if isinstance(payload, dict):
             for key, value in payload.items():
-                if isinstance(value, dict) and key in history:
+                if (
+                    isinstance(value, dict)
+                    and key in history
+                    and value.get("recorded") is True
+                ):
                     history[key].update(value)
                     if "incidents" not in history[key] or not isinstance(history[key]["incidents"], list):
                         history[key]["incidents"] = []
@@ -8747,6 +8752,7 @@ def _record_health_snapshot(statuses):
 
     current.update(statuses)
     current["incidents"] = incidents
+    current["recorded"] = True
     history[today] = current
 
     cutoff = now.date() - timedelta(days=89)
@@ -8821,7 +8827,8 @@ def _health_payload():
 
     days = []
     today_date = datetime.now(timezone.utc).date()
-    for offset in range(89, -1, -1):
+    # Present the history from today backwards: today, yesterday, ... 89 days ago.
+    for offset in range(0, 90):
         day = today_date - timedelta(days=offset)
         key = day.isoformat()
         saved = history.get(key, {})
