@@ -770,8 +770,8 @@ def favicon():
     # browser ignores the HTML link or has an old cached favicon URL.
     return send_from_directory(
         os.path.join(ASSETS_DIR, "images"),
-        "favicon.ico",
-        mimetype="image/x-icon"
+        "favicon.png",
+        mimetype="image/png"
     )
 
 
