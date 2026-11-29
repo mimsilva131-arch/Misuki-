@@ -140,12 +140,14 @@ def get_bot_permissions_for_interaction(interaction, command_name=None):
     if me is None:
         return ["Bot member unavailable"]
 
-    command_name = str(
+    raw_command_name = str(
         command_name
         or getattr(getattr(interaction, "command", None), "qualified_name", "")
         or getattr(getattr(interaction, "command", None), "name", "")
         or ""
-    ).split()[-1].lower()
+    ).lower().strip()
+    parts = raw_command_name.split()
+    command_name = parts[0] if parts and parts[0] in BOT_COMMAND_PERMISSIONS else (parts[-1] if parts else "")
 
     required = set(BOT_COMMAND_PERMISSIONS.get(command_name, set()))
     required.update({"view_channel", "send_messages"})
@@ -184,6 +186,11 @@ TRANSLATIONS = {
     "en": {
         "command_check_failure": "⚠️ This command cannot be executed right now. Please check the required conditions and try again.",
         "command_error": "⚠️ An error occurred while executing this command. Misuki may be temporarily experiencing problems. Please try again shortly.",
+        "bot_missing_permissions": "❌ Misuki ne dispose pas des permissions nécessaires pour cette commande : **{permissions}**.",
+        "bot_missing_permissions": "❌ A Misuki le faltan los permisos necesarios para este comando: **{permissions}**.",
+        "bot_missing_permissions": "❌ Misuki fehlen die für diesen Befehl erforderlichen Berechtigungen: **{permissions}**.",
+        "bot_missing_permissions": "❌ O Misuki não tem as permissões necessárias para este comando: **{permissions}**.",
+        "bot_missing_permissions": "❌ Misuki is missing the permissions required for this command: **{permissions}**.",
         "maintenance": "🛠️ Misuki is currently under maintenance. The bot is limited to essential activity while the update is being completed. Our staff is already working on it. Please try again later.",
         "premium_unavailable": "❌ Premium functionality is temporarily unavailable. Please try again later.",
         "license_verify_error": "❌ The license could not be verified. Please try again later.",
