@@ -284,7 +284,7 @@ class Maintenance(commands.Cog):
     )
     @app_commands.describe(
         action="Start or finish maintenance.",
-        estimated="Estimated maintenance interval, for example 15 minutes.",
+        estimated="Estimated maintenance interval. Required when starting maintenance.",
         scope="What is being maintained.",
         changes="What the update/maintenance will change.",
     )
@@ -303,7 +303,7 @@ class Maintenance(commands.Cog):
         self,
         interaction: discord.Interaction,
         action: app_commands.Choice[str],
-        estimated: str,
+        estimated: str | None = None,
         scope: app_commands.Choice[str] | None = None,
         changes: str | None = None,
     ):
@@ -322,11 +322,11 @@ class Maintenance(commands.Cog):
                 )
                 return
 
-            self.estimated = estimated.strip()
+            self.estimated = (estimated or "").strip()
             self.duration_seconds = self._parse_duration(self.estimated)
             if self.duration_seconds <= 0:
                 await interaction.response.send_message(
-                    "❌ Invalid estimated interval. Use a value such as `15 minutes`, `1 hour`, `1h 30m`, or `90m` (maximum 7 days).",
+                    "❌ A valid estimated interval is required when starting maintenance. Use a value such as `15 minutes`, `1 hour`, `1h 30m`, or `90m` (maximum 7 days).",
                     ephemeral=True,
                 )
                 return
