@@ -23,6 +23,7 @@ from flask import (
 )
 
 from dotenv import load_dotenv
+from database_failover import connect_database
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 
@@ -289,48 +290,26 @@ if DATABASE_URL:
 
 @contextmanager
 def database_connection():
-
-    if not db_pool:
-
-        raise RuntimeError(
-            "PostgreSQL connection pool is not available."
-        )
-
-    connection = None
-
+    """Use the primary PostgreSQL or the validated emergency fallback."""
+    connection = connect_database()
     try:
-
-        connection = db_pool.getconn()
-
         yield connection
-
     except Exception:
-
-        if connection:
-
-            try:
-                connection.rollback()
-            except Exception:
-                pass
-
+        try:
+            connection.rollback()
+        except Exception:
+            pass
         raise
-
     finally:
-
-        if connection:
-
-            try:
-
-                db_pool.putconn(
-                    connection
-                )
-
-            except Exception as error:
-
-                print(
-                    f"❌ Failed to return "
-                    f"database connection: {error}"
-                )
+        try:
+            if not connection.closed:
+                connection.rollback()
+        except Exception:
+            pass
+        try:
+            connection.close()
+        except Exception:
+            pass
 
 
 # =========================================================
