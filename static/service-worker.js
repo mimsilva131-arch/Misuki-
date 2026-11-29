@@ -1,7 +1,9 @@
-const CACHE_NAME = "misuki-pwa-v1";
+const CACHE_NAME = "misuki-pwa-v2";
 const APP_SHELL = [
     "/",
     "/manifest.json",
+    "/assets/images/pwa-192.png?v=1",
+    "/assets/images/pwa-512.png?v=1",
     "/assets/images/favicon.png?v=7"
 ];
 
@@ -26,26 +28,26 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("fetch", (event) => {
-    if (event.request.method !== "GET") {
-        return;
-    }
+    if (event.request.method !== "GET") return;
 
     const url = new URL(event.request.url);
-
-    if (url.origin !== self.location.origin) {
-        return;
-    }
+    if (url.origin !== self.location.origin) return;
 
     event.respondWith(
         fetch(event.request)
             .then((response) => {
-                if (response.ok && (event.request.mode === "navigate" || url.pathname === "/manifest.json")) {
+                if (response.ok && (
+                    event.request.mode === "navigate" ||
+                    url.pathname === "/manifest.json"
+                )) {
                     const copy = response.clone();
                     caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
                 }
                 return response;
             })
-            .catch(() => caches.match(event.request).then((cached) => cached || caches.match("/")))
+            .catch(() =>
+                caches.match(event.request).then((cached) => cached || caches.match("/"))
+            )
     );
 });
 
@@ -73,9 +75,7 @@ self.addEventListener("push", function (event) {
         }
     };
 
-    event.waitUntil(
-        self.registration.showNotification(title, options)
-    );
+    event.waitUntil(self.registration.showNotification(title, options));
 });
 
 self.addEventListener("notificationclick", function (event) {
