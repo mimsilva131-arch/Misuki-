@@ -15,7 +15,7 @@ import psycopg2
 from discord.ext import commands
 from dotenv import load_dotenv
 
-from cogs.utility import get_server_translation
+from cogs.utility import get_server_translation, get_bot_permissions_for_interaction
 
 
 load_dotenv(override=False)
@@ -94,6 +94,25 @@ async def global_license_check(interaction: discord.Interaction):
                 get_server_translation(
                     interaction.guild,
                     "maintenance"
+                ),
+                ephemeral=True
+            )
+            return False
+
+    # Bot permissions are checked independently from the user's permissions.
+    # This prevents commands from appearing to work when Discord has denied
+    # Misuki the permissions required to perform the action.
+    if interaction.guild is not None:
+        missing_permissions = get_bot_permissions_for_interaction(
+            interaction,
+            command_name
+        )
+        if missing_permissions:
+            await interaction.response.send_message(
+                get_server_translation(
+                    interaction.guild,
+                    "bot_missing_permissions",
+                    permissions=", ".join(missing_permissions)
                 ),
                 ephemeral=True
             )
