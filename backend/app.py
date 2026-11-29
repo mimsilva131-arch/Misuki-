@@ -8911,6 +8911,7 @@ def _health_payload():
         "current": statuses,
         "today": today,
         "updated_at": datetime.now(timezone.utc).isoformat(),
+        "app_version": "1.0.0",
     }
 
 
