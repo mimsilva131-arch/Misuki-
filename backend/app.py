@@ -8850,16 +8850,15 @@ def _health_payload():
 
 @app.route("/health")
 def health():
-    # Record a fresh health snapshot as soon as the status page is opened.
-    # The frontend will continue polling /api/health afterwards.
-    try:
-        _health_payload()
-    except Exception as error:
-        print(f"⚠️ Could not record initial health snapshot: {error}")
-    return render_template("health.html")
+    # Keep this endpoint intentionally shallow and database-independent.
+    # External uptime monitors use it to wake a Render Free service and must
+    # receive a fast 2xx response without waiting for PostgreSQL.
+    return "ok", 200, {"Content-Type": "text/plain; charset=utf-8"}
 
 
 @app.route("/api/health")
+def health_api():
+    return jsonify(_health_payload())
 def health_api():
     return jsonify(_health_payload())
 
