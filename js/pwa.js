@@ -108,9 +108,7 @@
                     return;
                 }
 
-                setStatus(
-                    "No Chrome, abre ⋮ → «Instalar app» (ou «Adicionar ao ecrã principal»)."
-                );
+                setStatus("No Chrome, abre ⋮ → «Instalar app» (ou «Adicionar ao ecrã principal»).");
                 if (statusElement) statusElement.style.display = "block";
             } catch (error) {
                 console.warn("Misuki app installation failed:", error);
@@ -239,20 +237,13 @@
         if ("serviceWorker" in navigator) {
             try {
                 const registration = await navigator.serviceWorker.register(
-                    "/service-worker.js?v=5",
+                    "/service-worker.js?v=6",
                     { scope: "/" }
                 );
                 await registration.update();
                 await navigator.serviceWorker.ready;
-
-                // Check for a newer service worker whenever the installed app opens.
-                // This makes server-side Misuki updates propagate without reinstalling.
                 setTimeout(() => registration.update().catch(() => {}), 1000);
-
-                // Keep checking while the app remains open.
-                setInterval(() => {
-                    registration.update().catch(() => {});
-                }, 15 * 60 * 1000);
+                setInterval(() => registration.update().catch(() => {}), 15 * 60 * 1000);
             } catch (error) {
                 console.warn("Misuki service worker registration failed:", error);
             }
