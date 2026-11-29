@@ -2,6 +2,7 @@
     let deferredPrompt = null;
     let installButton = null;
     let statusElement = null;
+    let reloadingForServiceWorker = false;
 
     const isStandalone = () =>
         window.matchMedia("(display-mode: standalone)").matches ||
@@ -226,6 +227,12 @@
         setStatus("Misuki foi instalado.");
     });
 
+    navigator.serviceWorker?.addEventListener("controllerchange", () => {
+        if (reloadingForServiceWorker) return;
+        reloadingForServiceWorker = true;
+        window.location.reload();
+    });
+
     window.addEventListener("load", async () => {
         bindInstallUi();
 
@@ -237,6 +244,15 @@
                 );
                 await registration.update();
                 await navigator.serviceWorker.ready;
+
+                // Check for a newer service worker whenever the installed app opens.
+                // This makes server-side Misuki updates propagate without reinstalling.
+                setTimeout(() => registration.update().catch(() => {}), 1000);
+
+                // Keep checking while the app remains open.
+                setInterval(() => {
+                    registration.update().catch(() => {});
+                }, 15 * 60 * 1000);
             } catch (error) {
                 console.warn("Misuki service worker registration failed:", error);
             }
