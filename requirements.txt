@@ -9,4 +9,4 @@ pywebpush
 imageio-ffmpeg
 yt-dlp
 PyNaCl
-davey>=0.1.5
+davey>=0.2.0
