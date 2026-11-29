@@ -551,6 +551,58 @@ class Music(commands.Cog):
         embed.add_field(name="Duration", value=self._format_duration(track.duration))
         await interaction.followup.send(embed=embed)
 
+    @app_commands.command(name="voicetest", description="Test Discord voice audio without using an online music source.")
+    async def voicetest(self, interaction: discord.Interaction):
+        await interaction.response.defer(ephemeral=True)
+        player = await self._ensure_voice(interaction)
+        if player is None or player.voice is None:
+            return
+
+        if player.voice.is_playing() or player.voice.is_paused():
+            player.voice.stop()
+
+        test_source = None
+        try:
+            test_source = discord.FFmpegPCMAudio(
+                "sine=frequency=880:sample_rate=48000:duration=12",
+                executable=self.ffmpeg_executable,
+                before_options="-f lavfi",
+                options="-vn",
+                stderr=subprocess.PIPE,
+            )
+            player.voice.play(
+                test_source,
+                after=lambda error: print(
+                    f"🎵 Voice test finished: {type(error).__name__}: {error}" if error
+                    else "🎵 Voice test finished successfully."
+                ),
+            )
+            await asyncio.sleep(1.5)
+
+            process = getattr(test_source, "process", None)
+            if process is not None and process.poll() is not None:
+                stderr_text = ""
+                try:
+                    stderr_text = (process.stderr.read() or b"").decode("utf-8", errors="replace").strip()
+                except Exception:
+                    pass
+                print(f"❌ Voice test FFmpeg exited: {stderr_text[-1200:] or 'no diagnostics'}")
+                await interaction.followup.send("❌ O teste de voz também falhou no FFmpeg. Vou usar os logs para localizar o problema.", ephemeral=True)
+                return
+
+            if not player.voice.is_playing():
+                await interaction.followup.send("❌ O teste de voz arrancou mas o Discord não entrou em reprodução.", ephemeral=True)
+                return
+
+            print(
+                f"🔬 Voice test active: connected={player.voice.is_connected()} "
+                f"playing={player.voice.is_playing()} opus_loaded={discord.opus.is_loaded()}"
+            )
+            await interaction.followup.send("🔊 Teste de voz iniciado durante 12 segundos.", ephemeral=True)
+        except Exception as error:
+            print(f"❌ Voice test failed: {type(error).__name__}: {error}")
+            await interaction.followup.send(f"❌ O teste de voz falhou: {type(error).__name__}: {error}", ephemeral=True)
+
     @app_commands.command(name="pause", description="Pause the current track.")
     async def pause(self, interaction: discord.Interaction):
         player = self.players.get(interaction.guild.id) if interaction.guild else None
