@@ -12,6 +12,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from dotenv import load_dotenv
+from database_failover import connect_database
 
 load_dotenv()
 
@@ -47,7 +48,7 @@ class TriggerManager(commands.Cog):
     def get_connection(self):
         if not DATABASE_URL:
             raise RuntimeError("DATABASE_URL não está configurado.")
-        return psycopg2.connect(DATABASE_URL, connect_timeout=10)
+        return connect_database()
 
     def create_database(self):
         try:
