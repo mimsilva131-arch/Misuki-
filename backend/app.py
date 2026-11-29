@@ -555,6 +555,7 @@ def database_availability_guard():
         "/health",
         "/manifest.json",
         "/service-worker.js",
+        "/app",
         "/api/health",
         "/call",
         "/api/bot-status",
@@ -638,6 +639,12 @@ def get_bot_runtime_status():
 def bot_status():
     """Lightweight bot status endpoint; no PostgreSQL access."""
     return jsonify(get_bot_runtime_status())
+
+
+@app.route("/app")
+def pwa_app_shell():
+    """Database-independent entry point used by the installed Misuki app."""
+    return render_template("pwa.html")
 
 
 @app.route("/database-error")
