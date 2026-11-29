@@ -15,20 +15,82 @@
         if (statusElement) statusElement.textContent = message;
     }
 
-    function bindInstallUi() {
+    function ensureInstallUi() {
+        if (isStandalone()) return;
+
         installButton = document.getElementById("misukiInstallButton");
         statusElement = document.getElementById("misukiPwaInstallStatus");
 
+        if (!installButton && (location.pathname === "/" || location.pathname === "/app")) {
+            const wrap = document.createElement("div");
+            wrap.id = "misukiPwaInstallUi";
+            wrap.innerHTML = `
+                <button id="misukiInstallButton" type="button" aria-label="Instalar Misuki">
+                    Instalar Misuki
+                </button>
+                <div id="misukiPwaInstallStatus" role="status"></div>
+            `;
+            Object.assign(wrap.style, {
+                position: "fixed",
+                left: "50%",
+                bottom: "18px",
+                transform: "translateX(-50%)",
+                zIndex: "2147483647",
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                gap: "8px",
+                width: "min(92vw, 360px)"
+            });
+
+            const button = wrap.querySelector("button");
+            Object.assign(button.style, {
+                border: "0",
+                borderRadius: "12px",
+                padding: "12px 20px",
+                background: "#5865f2",
+                color: "#fff",
+                font: "600 15px system-ui, sans-serif",
+                boxShadow: "0 8px 24px rgba(0,0,0,.25)",
+                cursor: "pointer"
+            });
+
+            const status = wrap.querySelector("[role='status']");
+            Object.assign(status.style, {
+                display: "none",
+                maxWidth: "100%",
+                padding: "9px 12px",
+                borderRadius: "10px",
+                background: "rgba(11,13,18,.94)",
+                color: "rgba(245,247,251,.9)",
+                font: "13px/1.45 system-ui, sans-serif",
+                textAlign: "center"
+            });
+
+            document.body.appendChild(wrap);
+            installButton = button;
+            statusElement = status;
+        }
+    }
+
+    function bindInstallUi() {
+        ensureInstallUi();
         if (!installButton || installButton.dataset.bound === "true") return;
+
         installButton.dataset.bound = "true";
 
         installButton.addEventListener("click", async () => {
             installButton.disabled = true;
+
             try {
                 if (supportsWebInstall()) {
-                    await navigator.install();
-                    setStatus("O pedido de instalação foi enviado ao Chrome.");
-                    return;
+                    try {
+                        await navigator.install();
+                        setStatus("O Chrome abriu o pedido de instalação.");
+                        return;
+                    } catch (error) {
+                        console.warn("Web Install API failed, trying fallback:", error);
+                    }
                 }
 
                 if (deferredPrompt) {
@@ -40,20 +102,19 @@
                     if (choice?.outcome === "accepted") {
                         setStatus("Misuki foi instalado.");
                     } else {
-                        setStatus("A instalação foi cancelada.");
+                        setStatus("Instalação cancelada.");
                     }
                     return;
                 }
 
                 setStatus(
-                    "O Chrome ainda não disponibilizou a instalação automática. " +
-                    "Abre o menu ⋮ do Chrome e escolhe «Instalar app» ou «Adicionar ao ecrã principal»."
+                    "No Chrome, abre ⋮ → «Instalar app» (ou «Adicionar ao ecrã principal»)."
                 );
+                if (statusElement) statusElement.style.display = "block";
             } catch (error) {
                 console.warn("Misuki app installation failed:", error);
-                setStatus(
-                    "O Chrome não aceitou o pedido. Abre o menu ⋮ e procura «Instalar app»."
-                );
+                setStatus("Abre ⋮ no Chrome e escolhe «Instalar app».");
+                if (statusElement) statusElement.style.display = "block";
             } finally {
                 installButton.disabled = false;
             }
@@ -142,15 +203,10 @@
         console.info("Misuki PWA diagnostics:", result);
 
         if (isStandalone()) {
-            setStatus("Misuki já está instalado como aplicação.");
+            if (installButton) installButton.style.display = "none";
         } else if (result.installabilityCore && (result.beforeInstallPrompt || result.webInstallApi)) {
             setStatus("Pronto para instalar.");
-        } else if (result.installabilityCore) {
-            setStatus(
-                "A PWA está válida. Se o botão não abrir o instalador, usa o menu ⋮ do Chrome → «Instalar app»."
-            );
-        } else {
-            setStatus("Há um requisito técnico da PWA que ainda não passou no diagnóstico.");
+            if (statusElement) statusElement.style.display = "block";
         }
 
         return result;
@@ -161,13 +217,13 @@
         deferredPrompt = event;
         bindInstallUi();
         setStatus("Pronto para instalar.");
+        if (statusElement) statusElement.style.display = "block";
     });
 
     window.addEventListener("appinstalled", () => {
         deferredPrompt = null;
-        bindInstallUi();
-        setStatus("Misuki foi instalado.");
         if (installButton) installButton.style.display = "none";
+        setStatus("Misuki foi instalado.");
     });
 
     window.addEventListener("load", async () => {
@@ -176,7 +232,7 @@
         if ("serviceWorker" in navigator) {
             try {
                 const registration = await navigator.serviceWorker.register(
-                    "/service-worker.js?v=4",
+                    "/service-worker.js?v=5",
                     { scope: "/" }
                 );
                 await registration.update();
