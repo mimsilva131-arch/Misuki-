@@ -433,7 +433,7 @@ def maintenance_guard():
     """Serve the standalone maintenance page before normal site routes."""
     path = request.path
 
-    if path in {"/maintenance", "/api/maintenance"}:
+    if path in {"/maintenance", "/api/maintenance", "/call"}:
         return None
 
     state = get_maintenance_state()
@@ -552,6 +552,7 @@ def database_availability_guard():
         "/database-error",
         "/health",
         "/api/health",
+        "/call",
         "/api/bot-status",
         "/maintenance",
         "/api/maintenance",
@@ -8850,17 +8851,25 @@ def _health_payload():
 
 @app.route("/health")
 def health():
-    # Keep this endpoint intentionally shallow and database-independent.
-    # External uptime monitors use it to wake a Render Free service and must
-    # receive a fast 2xx response without waiting for PostgreSQL.
-    return "ok", 200, {"Content-Type": "text/plain; charset=utf-8"}
+    # Record a fresh health snapshot as soon as the status page is opened.
+    # The frontend will continue polling /api/health afterwards.
+    try:
+        _health_payload()
+    except Exception as error:
+        print(f"⚠️ Could not record initial health snapshot: {error}")
+    return render_template("health.html")
 
 
 @app.route("/api/health")
 def health_api():
     return jsonify(_health_payload())
-def health_api():
-    return jsonify(_health_payload())
+
+
+@app.route("/call")
+def call():
+    # Database-independent endpoint used exclusively by external uptime monitors.
+    # It must remain lightweight and return 200 even when PostgreSQL is unavailable.
+    return "ok", 200, {"Content-Type": "text/plain; charset=utf-8"}
 
 # =========================================================
 # START
