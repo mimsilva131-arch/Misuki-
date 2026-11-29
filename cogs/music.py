@@ -3,9 +3,11 @@
 # =========================================================
 
 import asyncio
+import ctypes.util
 import re
-import shlex
 import requests
+import shlex
+import subprocess
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -41,6 +43,7 @@ class Track:
     duration: Optional[int] = None
     requester_id: Optional[int] = None
     http_headers: dict[str, str] = field(default_factory=dict)
+    alternatives: list["Track"] = field(default_factory=list)
 
 @dataclass
 class GuildPlayer:
@@ -60,6 +63,40 @@ class Music(commands.Cog):
         self.ffmpeg_executable = imageio_ffmpeg.get_ffmpeg_exe()
         self.idle_timeout = 60.0
         self._idle_task = asyncio.create_task(self._idle_disconnect_loop())
+        self.opus_library = self._load_opus()
+
+        print(
+            f"🎵 Music cog loaded. FFmpeg={self.ffmpeg_executable!r}, "
+            f"opus_loaded={discord.opus.is_loaded()}, opus_library={self.opus_library!r}"
+        )
+
+    @staticmethod
+    def _load_opus() -> Optional[str]:
+        if discord.opus.is_loaded():
+            return "already-loaded"
+
+        candidates = [
+            ctypes.util.find_library("opus"),
+            "libopus.so.0",
+            "libopus.so",
+            "/usr/lib/x86_64-linux-gnu/libopus.so.0",
+            "/usr/lib/aarch64-linux-gnu/libopus.so.0",
+        ]
+
+        seen = set()
+        for candidate in candidates:
+            if not candidate or candidate in seen:
+                continue
+            seen.add(candidate)
+            try:
+                discord.opus.load_opus(candidate)
+                print(f"🎵 Loaded Discord Opus library: {candidate}")
+                return candidate
+            except Exception as error:
+                print(f"⚠️ Could not load Opus library {candidate!r}: {error}")
+
+        print("❌ No system Opus library could be loaded by discord.py.")
+        return None
 
     async def _idle_disconnect_loop(self):
         """Leave voice automatically when there is no active playback/queue."""
@@ -115,52 +152,120 @@ class Music(commands.Cog):
         artist = cls._normalize_search_text(str(candidate.get("artist") or candidate.get("uploader") or ""))
         if artist and artist in wanted:
             score += 15
-        for marker, penalty in (("cover",18),("remix",12),("sped up",10),("slowed",10),("live",8),("karaoke",20),("instrumental",8),("nightcore",12)):
+        for marker, penalty in (
+            ("cover",18),("remix",12),("sped up",10),("slowed",10),
+            ("live",8),("karaoke",20),("instrumental",8),("nightcore",12)
+        ):
             if marker not in wanted and marker in title:
                 score -= penalty
         return score
 
+    @staticmethod
+    def _safe_headers(headers: dict[str, str]) -> dict[str, str]:
+        allowed = {"user-agent", "referer", "origin", "accept", "accept-language"}
+        return {
+            str(key): str(value)
+            for key, value in headers.items()
+            if str(key).lower() in allowed and value
+        }
+
+    def _make_track(self, resolved: dict, fallback_title: str, fallback_url: str) -> Track:
+        stream_url = resolved.get("url")
+        if not stream_url:
+            formats = resolved.get("formats") or []
+            audio_formats = [
+                item for item in formats
+                if item.get("url") and item.get("acodec") != "none"
+            ]
+            if audio_formats:
+                stream_url = audio_formats[-1]["url"]
+        if not stream_url:
+            raise RuntimeError("No playable audio stream")
+        return Track(
+            title=str(resolved.get("title") or fallback_title),
+            webpage_url=str(resolved.get("webpage_url") or fallback_url),
+            stream_url=str(stream_url),
+            duration=resolved.get("duration"),
+            http_headers=self._safe_headers(resolved.get("http_headers") or {}),
+        )
+
     async def _extract_soundcloud(self, query: str) -> Track:
         loop = asyncio.get_running_loop()
+
         def extract():
-            options = dict(YTDL_OPTIONS)
-            options["extract_flat"] = False
-            with yt_dlp.YoutubeDL(options) as ytdl:
-                info = ytdl.extract_info(f"scsearch10:{query}", download=False)
-                entries = [entry for entry in (info.get("entries") or []) if entry]
-                if not entries:
-                    raise RuntimeError("No SoundCloud results")
-                ranked = sorted(entries, key=lambda entry: self._score_soundcloud_result(query, entry), reverse=True)
-                last_error = None
-                for candidate in ranked[:5]:
+            search_options = dict(YTDL_OPTIONS)
+            search_options["extract_flat"] = True
+            with yt_dlp.YoutubeDL(search_options) as search_ytdl:
+                info = search_ytdl.extract_info(f"scsearch10:{query}", download=False)
+
+            entries = [entry for entry in (info.get("entries") or []) if entry]
+            if not entries:
+                raise RuntimeError("No SoundCloud results")
+
+            ranked = sorted(
+                entries,
+                key=lambda entry: self._score_soundcloud_result(query, entry),
+                reverse=True,
+            )
+
+            tracks: list[Track] = []
+            errors = []
+            drm_skipped = 0
+
+            with yt_dlp.YoutubeDL(YTDL_OPTIONS) as ytdl:
+                for candidate in ranked[:10]:
+                    title = str(candidate.get("title") or "Unknown track")
+                    webpage_url = str(candidate.get("webpage_url") or candidate.get("url") or "")
                     try:
-                        resolved = candidate
-                        stream_url = candidate.get("url")
-                        if not stream_url or not candidate.get("http_headers"):
-                            resolved = ytdl.extract_info(candidate.get("webpage_url"), download=False)
-                            stream_url = resolved.get("url")
-                        if not stream_url:
-                            raise RuntimeError("No playable SoundCloud stream")
-                        headers = {str(k): str(v) for k, v in (resolved.get("http_headers") or {}).items()}
-                        return Track(
-                            title=str(resolved.get("title") or candidate.get("title") or "Unknown track"),
-                            webpage_url=str(resolved.get("webpage_url") or candidate.get("webpage_url") or ""),
-                            stream_url=stream_url,
-                            duration=resolved.get("duration") or candidate.get("duration"),
-                            http_headers=headers,
-                        )
+                        resolved = ytdl.extract_info(webpage_url, download=False)
+                        track = self._make_track(resolved, title, webpage_url)
+                        tracks.append(track)
+                        print(f"🎵 Resolved playable SoundCloud result: {track.title!r}")
                     except Exception as error:
-                        last_error = error
-                raise RuntimeError(f"No playable SoundCloud result for '{query}' (best match: {ranked[0].get('title') if ranked else 'unknown'}): {last_error}")
+                        error_text = str(error)
+                        if "drm" in error_text.lower() or "protected" in error_text.lower():
+                            drm_skipped += 1
+                            print(f"⚠️ Skipping DRM-protected SoundCloud result: {title!r}")
+                        else:
+                            errors.append(f"{title}: {type(error).__name__}: {error}")
+
+            if not tracks:
+                if drm_skipped:
+                    errors.insert(0, f"{drm_skipped} DRM-protected SoundCloud result(s) skipped")
+                raise RuntimeError(
+                    f"No playable SoundCloud result for '{query}': "
+                    f"{' | '.join(errors) if errors else 'no playable results'}"
+                )
+
+            selected = tracks[0]
+            selected.alternatives = tracks[1:]
+            print(
+                f"🎵 Selected SoundCloud result: {selected.title!r} "
+                f"(fallbacks={len(selected.alternatives)})"
+            )
+            return selected
+
         return await loop.run_in_executor(None, extract)
 
     async def _extract_archive(self, query: str) -> Track:
         loop = asyncio.get_running_loop()
+
         def extract():
-            params = {"q": f"title:({query}) OR description:({query})", "fl[]": ["identifier","title","description"], "rows": 5, "page": 1, "output": "json"}
-            response = requests.get("https://archive.org/advancedsearch.php", params=params, timeout=10)
+            params = {
+                "q": f"title:({query}) OR description:({query})",
+                "fl[]": ["identifier", "title", "description"],
+                "rows": 5,
+                "page": 1,
+                "output": "json",
+            }
+            response = requests.get(
+                "https://archive.org/advancedsearch.php",
+                params=params,
+                timeout=10,
+            )
             response.raise_for_status()
             docs = response.json().get("response", {}).get("docs", [])
+
             with yt_dlp.YoutubeDL(YTDL_OPTIONS) as ytdl:
                 last_error = None
                 for doc in docs:
@@ -168,70 +273,163 @@ class Music(commands.Cog):
                     if not identifier:
                         continue
                     try:
-                        info = ytdl.extract_info(f"https://archive.org/details/{identifier}", download=False)
-                        stream_url = info.get("url")
-                        if not stream_url:
-                            formats = info.get("formats") or []
-                            audio_formats = [x for x in formats if x.get("url") and x.get("acodec") != "none"]
-                            if audio_formats:
-                                stream_url = audio_formats[-1]["url"]
-                        if not stream_url:
-                            raise RuntimeError("No playable audio stream")
-                        return Track(
-                            title=str(info.get("title") or doc.get("title") or "Unknown track"),
-                            webpage_url=str(info.get("webpage_url") or f"https://archive.org/details/{identifier}"),
-                            stream_url=stream_url,
-                            duration=info.get("duration"),
-                            http_headers={str(k): str(v) for k, v in (info.get("http_headers") or {}).items()},
+                        info = ytdl.extract_info(
+                            f"https://archive.org/details/{identifier}",
+                            download=False,
+                        )
+                        return self._make_track(
+                            info,
+                            str(doc.get("title") or "Unknown track"),
+                            f"https://archive.org/details/{identifier}",
                         )
                     except Exception as error:
                         last_error = error
-            raise RuntimeError(f"No playable Internet Archive result: {last_error or 'no results'}")
+
+            raise RuntimeError(
+                f"No playable Internet Archive result: {last_error or 'no results'}"
+            )
+
         return await loop.run_in_executor(None, extract)
 
     async def _extract(self, query: str) -> Track:
         search_query = query.strip()
         if not search_query:
             raise RuntimeError("Empty music query")
+
         async with self._extract_lock:
-            if search_query.startswith(("http://","https://")):
+            if search_query.startswith(("http://", "https://")):
                 if "youtube.com" in search_query.lower() or "youtu.be" in search_query.lower():
                     raise RuntimeError("YouTube is not supported by Misuki's music player")
+
                 loop = asyncio.get_running_loop()
+
                 def extract_url():
                     with yt_dlp.YoutubeDL(YTDL_OPTIONS) as ytdl:
                         info = ytdl.extract_info(search_query, download=False)
-                        stream_url = info.get("url")
-                        if not stream_url:
-                            formats = info.get("formats") or []
-                            audio_formats = [x for x in formats if x.get("url") and x.get("acodec") != "none"]
-                            if audio_formats:
-                                stream_url = audio_formats[-1]["url"]
-                        if not stream_url:
-                            raise RuntimeError("The URL does not contain a playable audio stream")
-                        return Track(
-                            title=str(info.get("title") or "Unknown track"),
-                            webpage_url=str(info.get("webpage_url") or search_query),
-                            stream_url=stream_url,
-                            duration=info.get("duration"),
-                            http_headers={str(k): str(v) for k, v in (info.get("http_headers") or {}).items()},
-                        )
+                        return self._make_track(info, "Unknown track", search_query)
+
                 return await loop.run_in_executor(None, extract_url)
+
             errors = []
             try:
                 return await self._extract_soundcloud(search_query)
             except Exception as error:
                 errors.append(f"SoundCloud: {error}")
+
             try:
                 return await self._extract_archive(search_query)
             except Exception as error:
                 errors.append(f"Internet Archive: {error}")
+
             raise RuntimeError(" | ".join(errors))
+
+    async def _start_track(self, guild_id: int, track: Track) -> tuple[bool, str]:
+        player = self.players.get(guild_id)
+        if player is None or player.voice is None or not player.voice.is_connected():
+            return False, "Discord voice connection was lost."
+
+        voice = player.voice
+        ffmpeg_options = dict(FFMPEG_OPTIONS)
+
+        safe_headers = self._safe_headers(track.http_headers)
+        if safe_headers:
+            header_lines = "".join(
+                f"{key}: {value}\r\n" for key, value in safe_headers.items()
+            )
+            ffmpeg_options["before_options"] = (
+                f"-headers {shlex.quote(header_lines)} "
+                + ffmpeg_options["before_options"]
+            )
+
+        print(
+            f"🎵 Starting stream in guild {guild_id}: "
+            f"title={track.title!r}, source={track.webpage_url!r}, "
+            f"headers={list(safe_headers.keys())!r}, "
+            f"voice_connected={voice.is_connected()}, "
+            f"voice_channel={getattr(getattr(voice, 'channel', None), 'id', None)}, "
+            f"opus_loaded={discord.opus.is_loaded()}"
+        )
+
+        try:
+            if not discord.opus.is_loaded():
+                return False, "Discord Opus encoder is not available on this host."
+
+            source = discord.FFmpegPCMAudio(
+                track.stream_url,
+                executable=self.ffmpeg_executable,
+                stderr=subprocess.PIPE,
+                **ffmpeg_options,
+            )
+            voice.play(source, after=lambda error: self._after_playback(guild_id, error))
+        except Exception as error:
+            print(
+                f"❌ Could not start music in guild {guild_id}: "
+                f"{type(error).__name__}: {error}"
+            )
+            return False, f"{type(error).__name__}: {error}"
+
+        await asyncio.sleep(1.5)
+
+        process = getattr(source, "process", None)
+        if process is not None and process.poll() is not None:
+            stderr_text = ""
+            try:
+                stderr_text = (process.stderr.read() or b"").decode(
+                    "utf-8", errors="replace"
+                ).strip()
+            except Exception:
+                pass
+            if stderr_text:
+                safe_error = stderr_text[-1200:]
+                print(f"❌ FFmpeg exited immediately for {track.title!r}: {safe_error}")
+                return False, f"FFmpeg exited: {safe_error}"
+
+            print(f"❌ FFmpeg exited immediately for {track.title!r} without diagnostics.")
+            return False, "FFmpeg exited before audio could start."
+
+        if not voice.is_connected():
+            print(f"❌ Voice connection disappeared while starting {track.title!r}.")
+            return False, "Discord voice connection was lost while starting audio."
+
+        if not voice.is_playing():
+            print(f"❌ FFmpeg/Discord did not enter playback for {track.title!r}.")
+            return False, "FFmpeg did not start producing audio."
+
+        print(
+            f"🔊 Voice playback active: connected={voice.is_connected()} "
+            f"playing={voice.is_playing()} paused={voice.is_paused()} "
+            f"opus_loaded={discord.opus.is_loaded()}"
+        )
+        return True, ""
+
+    def _after_playback(self, guild_id: int, error):
+        if error:
+            print(
+                f"⚠️ Music playback error in guild {guild_id}: "
+                f"{type(error).__name__}: {error}"
+            )
+        player = self.players.get(guild_id)
+        if player is None:
+            return
+        if not player.loop:
+            player.current = None
+        future = asyncio.run_coroutine_threadsafe(
+            self._play_next(guild_id),
+            self.bot.loop,
+        )
+        try:
+            future.result(timeout=30)
+        except Exception as callback_error:
+            print(
+                f"⚠️ Could not continue music queue in guild {guild_id}: "
+                f"{type(callback_error).__name__}: {callback_error}"
+            )
 
     async def _play_next(self, guild_id: int) -> bool:
         player = self.players.get(guild_id)
         if player is None or player.voice is None or not player.voice.is_connected():
             return False
+
         if player.current is not None and player.loop:
             track = player.current
         elif player.queue:
@@ -240,53 +438,86 @@ class Music(commands.Cog):
         else:
             player.current = None
             return False
-        voice = player.voice
 
-        def after(error):
-            if error:
-                print(f"⚠️ Music playback error in guild {guild_id}: {type(error).__name__}: {error}")
-            if not player.loop:
-                player.current = None
-            future = asyncio.run_coroutine_threadsafe(self._play_next(guild_id), self.bot.loop)
-            try:
-                future.result(timeout=30)
-            except Exception as callback_error:
-                print(f"⚠️ Could not continue music queue in guild {guild_id}: {type(callback_error).__name__}: {callback_error}")
+        candidates = [track] + list(track.alternatives)
 
-        try:
-            ffmpeg_options = dict(FFMPEG_OPTIONS)
-            if track.http_headers:
-                header_lines = "".join(f"{key}: {value}\r\n" for key, value in track.http_headers.items())
-                ffmpeg_options["before_options"] = f"-headers {shlex.quote(header_lines)} " + ffmpeg_options["before_options"]
-            print(f"🎵 Starting stream in guild {guild_id}: title={track.title!r}, source={track.webpage_url!r}, headers={list(track.http_headers.keys())!r}")
-            source = discord.FFmpegPCMAudio(track.stream_url, executable=self.ffmpeg_executable, **ffmpeg_options)
-            voice.play(source, after=after)
-            return True
-        except Exception as error:
-            print(f"❌ Could not start music in guild {guild_id}: {type(error).__name__}: {error}")
-            player.current = None
-            return False
+        for index, candidate in enumerate(candidates):
+            ok, reason = await self._start_track(guild_id, candidate)
+            if ok:
+                if candidate is not track:
+                    player.current = candidate
+                print(
+                    f"🎵 Audio playback started with candidate "
+                    f"{index + 1}/{len(candidates)}: {candidate.title!r}"
+                )
+                return True
 
-    async def _wait_for_playback(self, player: GuildPlayer, timeout: float = 6.0) -> tuple[bool, str]:
+            print(
+                f"⚠️ Audio candidate failed ({index + 1}/{len(candidates)}): "
+                f"{candidate.title!r} -> {reason}"
+            )
+            if player.voice and (player.voice.is_playing() or player.voice.is_paused()):
+                player.voice.stop()
+
+        player.current = None
+        return False
+
+    async def _wait_for_dave(self, player: GuildPlayer, timeout: float = 12.0) -> tuple[bool, str]:
+        if player.voice is None or not player.voice.is_connected():
+            return False, "Discord voice connection was lost."
+
+        connection = getattr(player.voice, "_connection", None)
+        if connection is None:
+            return False, "Discord voice connection state is unavailable."
+
+        started = asyncio.get_running_loop().time()
+        while asyncio.get_running_loop().time() - started < timeout:
+            if not player.voice.is_connected():
+                return False, "Discord voice connection was lost."
+
+            if getattr(connection, "dave_protocol_version", 0) == 0:
+                await asyncio.sleep(0.2)
+                continue
+
+            if getattr(connection, "can_encrypt", False):
+                print(
+                    f"🔐 DAVE ready: protocol={getattr(connection, 'dave_protocol_version', None)!r} "
+                    f"privacy_code={getattr(player.voice, 'voice_privacy_code', None)!r}"
+                )
+                return True, ""
+
+            await asyncio.sleep(0.25)
+
+        print(
+            f"❌ DAVE did not become ready: protocol={getattr(connection, 'dave_protocol_version', None)!r} "
+            f"session={getattr(connection, 'dave_session', None)!r} "
+            f"ready={getattr(getattr(connection, 'dave_session', None), 'ready', None)!r}"
+        )
+        return False, "Discord DAVE encryption session did not become ready."
+
+    async def _wait_for_playback(self, player: GuildPlayer, timeout: float = 2.0) -> tuple[bool, str]:
         started = asyncio.get_running_loop().time()
         while asyncio.get_running_loop().time() - started < timeout:
             if player.voice is None or not player.voice.is_connected():
                 return False, "Discord voice connection was lost."
             if player.voice.is_playing():
                 return True, ""
-            await asyncio.sleep(0.25)
+            await asyncio.sleep(0.2)
         return False, "FFmpeg did not start producing audio within the timeout."
 
     async def _ensure_voice(self, interaction: discord.Interaction) -> Optional[GuildPlayer]:
         if interaction.guild is None:
             await interaction.followup.send("❌ This command can only be used inside a server.", ephemeral=True)
             return None
+
         member = interaction.user
         if not isinstance(member, discord.Member) or member.voice is None or member.voice.channel is None:
             await interaction.followup.send("🎧 Join a voice channel first.", ephemeral=True)
             return None
+
         channel = member.voice.channel
         player = self.player_for(interaction.guild.id)
+
         if interaction.guild.voice_client is not None:
             voice = interaction.guild.voice_client
             player.voice = voice
@@ -300,6 +531,7 @@ class Music(commands.Cog):
                 print(f"⚠️ Could not join voice channel: {type(error).__name__}: {error}")
                 await interaction.followup.send("❌ I could not join your voice channel.", ephemeral=True)
                 return None
+
         return player
 
     @staticmethod
@@ -320,41 +552,151 @@ class Music(commands.Cog):
         player = await self._ensure_voice(interaction)
         if player is None:
             return
+
         try:
             track = await self._extract(query)
         except Exception as error:
             print(f"⚠️ Music search failed: {type(error).__name__}: {error}")
-            await interaction.followup.send("❌ I could not find or load that track. Try a different song name or URL.", ephemeral=True)
+            await interaction.followup.send(
+                "❌ I could not find or load that track. Try a different song name or URL.",
+                ephemeral=True,
+            )
             return
+
         track.requester_id = interaction.user.id
         player.last_activity = asyncio.get_running_loop().time()
         was_playing = player.voice is not None and player.voice.is_playing()
+
         if player.current is None and not was_playing:
-            player.current = track
+            dave_ok, dave_reason = await self._wait_for_dave(player)
+            if not dave_ok:
+                await interaction.followup.send(
+                    f"❌ Discord voice encryption is not ready. {dave_reason}",
+                    ephemeral=True,
+                )
+                return
+
+            player.queue.insert(0, track)
             started = await self._play_next(interaction.guild.id)
             if not started:
                 player.current = None
-                await interaction.followup.send("❌ I found the track, but FFmpeg could not start the audio stream. Check the music source or try another result.", ephemeral=True)
+                await interaction.followup.send(
+                    "❌ I found the track, but none of the available audio streams could be started. "
+                    "Try another result or URL.",
+                    ephemeral=True,
+                )
                 return
+
             playback_started, reason = await self._wait_for_playback(player)
             if not playback_started:
                 if player.voice and (player.voice.is_playing() or player.voice.is_paused()):
                     player.voice.stop()
                 player.current = None
-                print(f"❌ Music playback startup failed in guild {interaction.guild.id}: {reason}")
-                await interaction.followup.send(f"❌ I found the track, but playback could not be started. {reason}", ephemeral=True)
+                print(
+                    f"❌ Music playback startup failed in guild "
+                    f"{interaction.guild.id}: {reason}"
+                )
+                await interaction.followup.send(
+                    f"❌ I found the track, but playback could not be started. {reason}",
+                    ephemeral=True,
+                )
                 return
-            embed = discord.Embed(title="🎵 Now Playing", description=f"[{track.title}]({track.webpage_url})", color=discord.Color.blurple())
-            embed.add_field(name="Duration", value=self._format_duration(track.duration))
+
+            embed = discord.Embed(
+                title="🎵 Now Playing",
+                description=f"[{player.current.title}]({player.current.webpage_url})",
+                color=discord.Color.blurple(),
+            )
+            embed.add_field(
+                name="Duration",
+                value=self._format_duration(player.current.duration),
+            )
             await interaction.followup.send(embed=embed)
             return
+
         player.queue.append(track)
         player.last_activity = asyncio.get_running_loop().time()
         position = len(player.queue)
-        embed = discord.Embed(title="➕ Added to Queue", description=f"[{track.title}]({track.webpage_url})", color=discord.Color.blurple())
+        embed = discord.Embed(
+            title="➕ Added to Queue",
+            description=f"[{track.title}]({track.webpage_url})",
+            color=discord.Color.blurple(),
+        )
         embed.add_field(name="Position", value=str(position))
         embed.add_field(name="Duration", value=self._format_duration(track.duration))
         await interaction.followup.send(embed=embed)
+
+    @app_commands.command(name="voicetest", description="Test Discord voice audio without using an online music source.")
+    async def voicetest(self, interaction: discord.Interaction):
+        await interaction.response.defer(ephemeral=True)
+        player = await self._ensure_voice(interaction)
+        if player is None or player.voice is None:
+            return
+
+        if player.voice.is_playing() or player.voice.is_paused():
+            player.voice.stop()
+
+        test_source = None
+        try:
+            dave_ok, dave_reason = await self._wait_for_dave(player)
+            if not dave_ok:
+                await interaction.followup.send(
+                    f"❌ Discord voice encryption is not ready. {dave_reason}",
+                    ephemeral=True,
+                )
+                return
+
+            test_source = discord.FFmpegPCMAudio(
+                "sine=frequency=880:sample_rate=48000:duration=12",
+                executable=self.ffmpeg_executable,
+                before_options="-f lavfi",
+                options="-vn",
+                stderr=subprocess.PIPE,
+            )
+            player.voice.play(
+                test_source,
+                after=lambda error: print(
+                    f"🎵 Voice test finished: {type(error).__name__}: {error}" if error
+                    else "🎵 Voice test finished successfully."
+                ),
+            )
+            await asyncio.sleep(1.5)
+
+            process = getattr(test_source, "process", None)
+            if process is not None and process.poll() is not None:
+                stderr_text = ""
+                try:
+                    stderr_text = (process.stderr.read() or b"").decode("utf-8", errors="replace").strip()
+                except Exception:
+                    pass
+                print(f"❌ Voice test FFmpeg exited: {stderr_text[-1200:] or 'no diagnostics'}")
+                await interaction.followup.send("❌ O teste de voz também falhou no FFmpeg. Vou usar os logs para localizar o problema.", ephemeral=True)
+                return
+
+            if not player.voice.is_playing():
+                await interaction.followup.send("❌ O teste de voz arrancou mas o Discord não entrou em reprodução.", ephemeral=True)
+                return
+
+            connection = getattr(player.voice, "_connection", None)
+            dave_session = getattr(connection, "dave_session", None)
+            print(
+                f"🔬 Voice test active: connected={player.voice.is_connected()} "
+                f"playing={player.voice.is_playing()} opus_loaded={discord.opus.is_loaded()} "
+                f"endpoint={getattr(player.voice, 'endpoint', None)!r} "
+                f"mode={getattr(player.voice, 'mode', None)!r} "
+                f"ssrc={getattr(player.voice, 'ssrc', None)!r} "
+                f"dave_protocol={getattr(connection, 'dave_protocol_version', None)!r} "
+                f"dave_ready={getattr(dave_session, 'ready', None)!r} "
+                f"can_encrypt={getattr(connection, 'can_encrypt', None)!r}"
+            )
+            print(
+                f"🔬 Voice transport: secret_key_len={len(getattr(player.voice, 'secret_key', []) or [])} "
+                f"voice_privacy_code={getattr(player.voice, 'voice_privacy_code', None)!r}"
+            )
+            await interaction.followup.send("🔊 Teste de voz iniciado durante 12 segundos.", ephemeral=True)
+        except Exception as error:
+            print(f"❌ Voice test failed: {type(error).__name__}: {error}")
+            await interaction.followup.send(f"❌ O teste de voz falhou: {type(error).__name__}: {error}", ephemeral=True)
 
     @app_commands.command(name="pause", description="Pause the current track.")
     async def pause(self, interaction: discord.Interaction):
@@ -415,7 +757,11 @@ class Music(commands.Cog):
             lines.append(f"{index}. [{track.title}]({track.webpage_url})")
         if len(player.queue) > 10:
             lines.append(f"… and {len(player.queue) - 10} more.")
-        embed = discord.Embed(title="🎵 Music Queue", description="\n".join(lines), color=discord.Color.blurple())
+        embed = discord.Embed(
+            title="🎵 Music Queue",
+            description="\n".join(lines),
+            color=discord.Color.blurple(),
+        )
         await interaction.response.send_message(embed=embed)
 
     @app_commands.command(name="nowplaying", description="Show the current track.")
@@ -425,7 +771,11 @@ class Music(commands.Cog):
             await interaction.response.send_message("🎵 Nothing is currently playing.", ephemeral=True)
             return
         track = player.current
-        embed = discord.Embed(title="🎵 Now Playing", description=f"[{track.title}]({track.webpage_url})", color=discord.Color.blurple())
+        embed = discord.Embed(
+            title="🎵 Now Playing",
+            description=f"[{track.title}]({track.webpage_url})",
+            color=discord.Color.blurple(),
+        )
         embed.add_field(name="Duration", value=self._format_duration(track.duration))
         embed.add_field(name="Loop", value="On" if player.loop else "Off")
         await interaction.response.send_message(embed=embed)
@@ -465,4 +815,3 @@ class Music(commands.Cog):
 
 async def setup(bot: commands.Bot):
     await bot.add_cog(Music(bot))
-    print("🎵 Music cog loaded.")
