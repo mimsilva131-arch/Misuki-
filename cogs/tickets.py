@@ -14,6 +14,7 @@ from cogs.utility import get_server_translation
 
 import psycopg2
 from dotenv import load_dotenv
+from database_failover import connect_database
 
 
 load_dotenv()
@@ -42,10 +43,7 @@ def increment_activity_stat(stat_name):
 
     try:
 
-        connection = psycopg2.connect(
-            DATABASE_URL,
-            sslmode="require"
-        )
+        connection = connect_database()
 
         cursor = connection.cursor()
 
