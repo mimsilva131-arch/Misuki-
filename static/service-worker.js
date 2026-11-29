@@ -1,16 +1,20 @@
-const CACHE_NAME = "misuki-pwa-v4";
+const CACHE_NAME = "misuki-pwa-v5";
 const APP_SHELL = [
     "/app",
     "/manifest.json",
-    "/assets/images/pwa-192.png",
-    "/assets/images/pwa-512.png",
+    "/assets/images/pwa-192.png?v=2",
+    "/assets/images/pwa-512.png?v=2",
     "/assets/images/favicon.png?v=7"
 ];
 
 self.addEventListener("install", (event) => {
     event.waitUntil(
         caches.open(CACHE_NAME)
-            .then((cache) => cache.addAll(APP_SHELL))
+            .then((cache) =>
+                Promise.allSettled(
+                    APP_SHELL.map((url) => cache.add(url))
+                )
+            )
             .then(() => self.skipWaiting())
     );
 });
