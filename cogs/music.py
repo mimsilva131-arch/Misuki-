@@ -273,15 +273,24 @@ class Music(commands.Cog):
         print(
             f"🎵 Starting stream in guild {guild_id}: "
             f"title={track.title!r}, source={track.webpage_url!r}, "
-            f"headers={list(safe_headers.keys())!r}"
+            f"headers={list(safe_headers.keys())!r}, "
+            f"voice_connected={voice.is_connected()}, "
+            f"voice_channel={getattr(getattr(voice, 'channel', None), 'id', None)}, "
+            f"opus_loaded={discord.opus.is_loaded()}"
         )
 
         stderr_pipe = subprocess.PIPE
         try:
-            source = discord.FFmpegPCMAudio(
+            # Feed already encoded Opus frames to Discord instead of making
+            # discord.py/PyNaCl decode PCM and encode it again. This removes
+            # one entire codec layer and is especially useful on constrained
+            # Render instances.
+            source = discord.FFmpegOpusAudio(
                 track.stream_url,
                 executable=self.ffmpeg_executable,
                 stderr=stderr_pipe,
+                bitrate=128,
+                codec="libopus",
                 **ffmpeg_options,
             )
             voice.play(source, after=lambda error: self._after_playback(guild_id, error))
@@ -292,7 +301,7 @@ class Music(commands.Cog):
             )
             return False, f"{type(error).__name__}: {error}"
 
-        await asyncio.sleep(1.2)
+        await asyncio.sleep(1.5)
 
         process = getattr(source, "process", None)
         if process is not None and process.poll() is not None:
@@ -311,10 +320,18 @@ class Music(commands.Cog):
             print(f"❌ FFmpeg exited immediately for {track.title!r} without diagnostics.")
             return False, "FFmpeg exited before audio could start."
 
+        if not voice.is_connected():
+            print(f"❌ Voice connection disappeared while starting {track.title!r}.")
+            return False, "Discord voice connection was lost while starting audio."
+
         if not voice.is_playing():
             print(f"❌ FFmpeg/Discord did not enter playback for {track.title!r}.")
             return False, "FFmpeg did not start producing audio."
 
+        print(
+            f"🔊 Voice playback active: speaking={getattr(voice, 'is_connected', lambda: False)()} "
+            f"playing={voice.is_playing()} paused={voice.is_paused()}"
+        )
         return True, ""
 
     def _after_playback(self, guild_id: int, error):
