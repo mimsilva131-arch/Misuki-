@@ -48,6 +48,7 @@ class GuildPlayer:
     current: Optional[Track] = None
     voice: Optional[discord.VoiceClient] = None
     loop: bool = False
+    last_activity: float = field(default_factory=lambda: asyncio.get_running_loop().time())
 
 class Music(commands.Cog):
     """In-memory music player. It does not use PostgreSQL."""
@@ -57,6 +58,37 @@ class Music(commands.Cog):
         self.players: dict[int, GuildPlayer] = {}
         self._extract_lock = asyncio.Lock()
         self.ffmpeg_executable = imageio_ffmpeg.get_ffmpeg_exe()
+        self.idle_timeout = 60.0
+        self._idle_task = asyncio.create_task(self._idle_disconnect_loop())
+
+    async def _idle_disconnect_loop(self):
+        """Leave voice automatically when there is no active playback/queue."""
+        try:
+            while True:
+                await asyncio.sleep(10)
+                now = asyncio.get_running_loop().time()
+                for guild_id, player in list(self.players.items()):
+                    voice = player.voice
+                    if voice is None or not voice.is_connected():
+                        continue
+                    # Active playback, pause, loop or queued tracks count as use.
+                    if voice.is_playing() or voice.is_paused() or player.current is not None or player.queue:
+                        player.last_activity = now
+                        continue
+                    if now - player.last_activity < self.idle_timeout:
+                        continue
+                    print(f"👋 Leaving idle voice channel in guild {guild_id} after {int(self.idle_timeout)}s without playback or queued tracks.")
+                    try:
+                        await voice.disconnect()
+                    except Exception as error:
+                        print(f"⚠️ Could not disconnect idle voice client in guild {guild_id}: {type(error).__name__}: {error}")
+                    player.voice = None
+                    player.current = None
+                    player.queue.clear()
+                    player.loop = False
+                    player.last_activity = now
+        except asyncio.CancelledError:
+            return
 
     def player_for(self, guild_id: int) -> GuildPlayer:
         return self.players.setdefault(guild_id, GuildPlayer())
@@ -295,6 +327,7 @@ class Music(commands.Cog):
             await interaction.followup.send("❌ I could not find or load that track. Try a different song name or URL.", ephemeral=True)
             return
         track.requester_id = interaction.user.id
+        player.last_activity = asyncio.get_running_loop().time()
         was_playing = player.voice is not None and player.voice.is_playing()
         if player.current is None and not was_playing:
             player.current = track
@@ -316,6 +349,7 @@ class Music(commands.Cog):
             await interaction.followup.send(embed=embed)
             return
         player.queue.append(track)
+        player.last_activity = asyncio.get_running_loop().time()
         position = len(player.queue)
         embed = discord.Embed(title="➕ Added to Queue", description=f"[{track.title}]({track.webpage_url})", color=discord.Color.blurple())
         embed.add_field(name="Position", value=str(position))
@@ -329,6 +363,7 @@ class Music(commands.Cog):
             await interaction.response.send_message("❌ Nothing is currently playing.", ephemeral=True)
             return
         player.voice.pause()
+        player.last_activity = asyncio.get_running_loop().time()
         await interaction.response.send_message("⏸️ Playback paused.")
 
     @app_commands.command(name="resume", description="Resume the current track.")
@@ -338,6 +373,7 @@ class Music(commands.Cog):
             await interaction.response.send_message("❌ Playback is not paused.", ephemeral=True)
             return
         player.voice.resume()
+        player.last_activity = asyncio.get_running_loop().time()
         await interaction.response.send_message("▶️ Playback resumed.")
 
     @app_commands.command(name="skip", description="Skip the current track.")
@@ -349,6 +385,7 @@ class Music(commands.Cog):
         player.loop = False
         player.current = None
         player.voice.stop()
+        player.last_activity = asyncio.get_running_loop().time()
         await interaction.response.send_message("⏭️ Track skipped.")
 
     @app_commands.command(name="stop", description="Stop playback and clear the queue.")
@@ -360,6 +397,7 @@ class Music(commands.Cog):
         player.queue.clear()
         player.current = None
         player.loop = False
+        player.last_activity = asyncio.get_running_loop().time()
         if player.voice.is_playing() or player.voice.is_paused():
             player.voice.stop()
         await interaction.response.send_message("⏹️ Playback stopped and the queue was cleared.")
@@ -412,9 +450,12 @@ class Music(commands.Cog):
         player.loop = False
         await player.voice.disconnect()
         player.voice = None
+        player.last_activity = asyncio.get_running_loop().time()
         await interaction.response.send_message("👋 Left the voice channel.")
 
     async def cog_unload(self):
+        if self._idle_task:
+            self._idle_task.cancel()
         for player in self.players.values():
             if player.voice:
                 try:
