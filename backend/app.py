@@ -8074,6 +8074,17 @@ def _serve_pwa_icon(size):
     try:
         image = Image.open(source).convert("RGBA")
         image = image.resize((size, size), Image.Resampling.LANCZOS)
+        # The source favicon is only 32x32. LANCZOS alone makes the enlarged
+        # PWA icon visibly soft, so apply a light unsharp mask to preserve
+        # crisp logo edges while keeping the original artwork unchanged.
+        from PIL import ImageFilter
+        image = image.filter(
+            ImageFilter.UnsharpMask(
+                radius=max(0.6, size / 128),
+                percent=180,
+                threshold=2
+            )
+        )
         from io import BytesIO
         output = BytesIO()
         image.save(output, format="PNG", optimize=True)
