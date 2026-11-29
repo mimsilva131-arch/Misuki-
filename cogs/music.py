@@ -446,7 +446,7 @@ class Music(commands.Cog):
         was_playing = player.voice is not None and player.voice.is_playing()
 
         if player.current is None and not was_playing:
-            player.current = track
+            player.queue.insert(0, track)
             started = await self._play_next(interaction.guild.id)
             if not started:
                 player.current = None
