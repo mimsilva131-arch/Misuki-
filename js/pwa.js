@@ -8,12 +8,13 @@
         window.navigator.standalone === true;
 
     const supportsWebInstall = () =>
-        typeof Navigator !== "undefined" &&
-        typeof Navigator.prototype.install === "function";
+        typeof navigator !== "undefined" &&
+        typeof navigator.install === "function";
 
-    function removeInstallButton() {
-        installButton?.remove();
+    function removeInstallUi() {
+        document.getElementById("misukiPwaInstall")?.remove();
         installButton = null;
+        statusElement = null;
     }
 
     function setStatus(message) {
@@ -23,7 +24,7 @@
     }
 
     function createInstallUi() {
-        if (installButton || isStandalone()) return;
+        if (document.getElementById("misukiPwaInstall") || isStandalone()) return;
 
         const card = document.createElement("div");
         card.id = "misukiPwaInstall";
@@ -68,36 +69,40 @@
         });
 
         installButton.addEventListener("click", async () => {
-            installButton.setAttribute("aria-disabled", "true");
+            installButton.disabled = true;
+
             try {
                 if (supportsWebInstall()) {
                     await navigator.install();
-                    setStatus("Instalação concluída ou aplicação aberta.");
-                    removeInstallButton();
+                    setStatus("O pedido de instalação foi enviado.");
                     return;
                 }
 
                 if (deferredPrompt) {
                     const promptEvent = deferredPrompt;
                     deferredPrompt = null;
+
                     await promptEvent.prompt();
                     const choice = await promptEvent.userChoice;
 
                     if (choice?.outcome === "accepted") {
                         setStatus("Misuki foi instalado.");
-                        removeInstallButton();
-                    } else {
-                        setStatus("A instalação foi cancelada.");
+                        return;
                     }
+
+                    setStatus("A instalação foi cancelada.");
                     return;
                 }
 
-                setStatus("O Chrome ainda não disponibilizou a instalação automática. Usa o menu ⋮ do Chrome e procura “Instalar Misuki”.");
+                setStatus(
+                    "O Chrome ainda não disponibilizou o instalador. " +
+                    "Isto depende da decisão do próprio Chrome; a página não pode forçar a instalação."
+                );
             } catch (error) {
                 console.warn("Misuki app installation failed:", error);
-                setStatus("A instalação não pôde ser iniciada. Abre o diagnóstico para ver o requisito em falta.");
+                setStatus("O Chrome recusou o pedido de instalação. Consulta o diagnóstico na consola.");
             } finally {
-                installButton?.removeAttribute("aria-disabled");
+                if (installButton) installButton.disabled = false;
             }
         });
 
@@ -124,10 +129,13 @@
                 cache: "no-store",
                 credentials: "same-origin"
             });
+
             result.manifest = response.ok;
             result.manifestContentType = response.headers.get("content-type") || "";
+
             if (response.ok) {
                 const manifest = await response.json();
+
                 result.manifestFields =
                     manifest.id === "/" &&
                     typeof manifest.name === "string" &&
@@ -138,18 +146,20 @@
 
                 for (const requiredSize of ["192x192", "512x512"]) {
                     const icon = (manifest.icons || []).find(item => item.sizes === requiredSize);
+
                     if (!icon) {
                         result.icons.push(requiredSize + ":missing");
                         continue;
                     }
-                    const iconResponse = await fetch(icon.src, {
+
+                    const iconResponse = await fetch(new URL(icon.src, location.origin), {
                         cache: "no-store",
                         credentials: "same-origin"
                     });
+
                     result.icons.push(
                         requiredSize + ":" +
-                        (iconResponse.ok ? "ok" : "http-" + iconResponse.status) +
-                        ":" +
+                        (iconResponse.ok ? "ok" : "http-" + iconResponse.status) + ":" +
                         (iconResponse.headers.get("content-type") || "unknown")
                     );
                 }
@@ -167,20 +177,28 @@
             }
         }
 
+        result.installabilityCore =
+            result.https &&
+            result.manifest &&
+            result.manifestContentType.includes("manifest+json") &&
+            result.manifestFields &&
+            result.icons.length === 2 &&
+            result.icons.every(item => item.includes(":ok:image/png"));
+
         window.__misukiPwaDiagnostics = result;
         console.info("Misuki PWA diagnostics:", result);
 
-        if (result.https && result.manifest && result.manifestContentType.includes("manifest+json") &&
-            result.manifestFields && result.icons.every(item => item.endsWith(":ok")) &&
-            result.serviceWorkerRegistered) {
+        if (result.installabilityCore) {
             setStatus(
                 result.beforeInstallPrompt || result.webInstallApi
                     ? "Pronto para instalar."
-                    : "PWA válida. O Chrome ainda está a decidir quando disponibiliza a instalação."
+                    : "A PWA está válida. O Chrome ainda não disponibilizou o instalador."
             );
         } else {
-            setStatus("A PWA ainda tem um requisito por validar. Diagnóstico disponível na consola.");
+            setStatus("Há um requisito técnico da PWA que ainda não passou no diagnóstico.");
         }
+
+        return result;
     }
 
     window.addEventListener("beforeinstallprompt", event => {
@@ -193,7 +211,7 @@
 
     window.addEventListener("appinstalled", () => {
         deferredPrompt = null;
-        removeInstallButton();
+        removeInstallUi();
     });
 
     window.addEventListener("load", async () => {
@@ -205,9 +223,9 @@
             }
         }
 
-        await runDiagnostics();
+        const diagnostics = await runDiagnostics();
 
-        if (supportsWebInstall()) {
+        if (!isStandalone() && (supportsWebInstall() || deferredPrompt || !diagnostics.installabilityCore)) {
             createInstallUi();
         }
     });
