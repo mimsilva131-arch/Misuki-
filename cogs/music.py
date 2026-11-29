@@ -430,6 +430,39 @@ class Music(commands.Cog):
         player.current = None
         return False
 
+    async def _wait_for_dave(self, player: GuildPlayer, timeout: float = 12.0) -> tuple[bool, str]:
+        if player.voice is None or not player.voice.is_connected():
+            return False, "Discord voice connection was lost."
+
+        connection = getattr(player.voice, "_connection", None)
+        if connection is None:
+            return False, "Discord voice connection state is unavailable."
+
+        started = asyncio.get_running_loop().time()
+        while asyncio.get_running_loop().time() - started < timeout:
+            if not player.voice.is_connected():
+                return False, "Discord voice connection was lost."
+
+            if getattr(connection, "dave_protocol_version", 0) == 0:
+                await asyncio.sleep(0.2)
+                continue
+
+            if getattr(connection, "can_encrypt", False):
+                print(
+                    f"🔐 DAVE ready: protocol={getattr(connection, 'dave_protocol_version', None)!r} "
+                    f"privacy_code={getattr(player.voice, 'voice_privacy_code', None)!r}"
+                )
+                return True, ""
+
+            await asyncio.sleep(0.25)
+
+        print(
+            f"❌ DAVE did not become ready: protocol={getattr(connection, 'dave_protocol_version', None)!r} "
+            f"session={getattr(connection, 'dave_session', None)!r} "
+            f"ready={getattr(getattr(connection, 'dave_session', None), 'ready', None)!r}"
+        )
+        return False, "Discord DAVE encryption session did not become ready."
+
     async def _wait_for_playback(self, player: GuildPlayer, timeout: float = 2.0) -> tuple[bool, str]:
         started = asyncio.get_running_loop().time()
         while asyncio.get_running_loop().time() - started < timeout:
@@ -502,6 +535,14 @@ class Music(commands.Cog):
         was_playing = player.voice is not None and player.voice.is_playing()
 
         if player.current is None and not was_playing:
+            dave_ok, dave_reason = await self._wait_for_dave(player)
+            if not dave_ok:
+                await interaction.followup.send(
+                    f"❌ Discord voice encryption is not ready. {dave_reason}",
+                    ephemeral=True,
+                )
+                return
+
             player.queue.insert(0, track)
             started = await self._play_next(interaction.guild.id)
             if not started:
@@ -563,6 +604,14 @@ class Music(commands.Cog):
 
         test_source = None
         try:
+            dave_ok, dave_reason = await self._wait_for_dave(player)
+            if not dave_ok:
+                await interaction.followup.send(
+                    f"❌ Discord voice encryption is not ready. {dave_reason}",
+                    ephemeral=True,
+                )
+                return
+
             test_source = discord.FFmpegPCMAudio(
                 "sine=frequency=880:sample_rate=48000:duration=12",
                 executable=self.ffmpeg_executable,
