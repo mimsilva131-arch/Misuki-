@@ -1,3 +1,4 @@
+from database_failover import connect_database
 
 # =========================================================
 # MISUKI - UTILITY
@@ -662,7 +663,7 @@ TRANSLATIONS = {
 def get_db_connection():
     if not DATABASE_URL:
         return None
-    return psycopg2.connect(DATABASE_URL, connect_timeout=10)
+    return connect_database()
 
 
 def initialize_preferences_database():
