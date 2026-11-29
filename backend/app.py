@@ -33,7 +33,7 @@ from flask import (
 )
 
 from dotenv import load_dotenv
-from backend.database_failover import connect_database
+from database_failover import connect_database
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 
