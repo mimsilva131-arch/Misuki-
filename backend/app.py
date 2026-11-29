@@ -642,8 +642,14 @@ def bot_status():
 
 @app.route("/app")
 def pwa_app_shell():
-    """Database-independent entry point used by the installed Misuki app."""
+    """Browser install page for the Misuki PWA."""
     return render_template("pwa.html")
+
+
+@app.route("/installed-app")
+def installed_app():
+    """Dedicated mobile-first entry point for the installed Misuki PWA."""
+    return render_template("installed_app.html")
 
 
 @app.route("/database-error")
