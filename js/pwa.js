@@ -148,10 +148,10 @@
                 const manifest = await response.json();
 
                 result.manifestFields =
-                    manifest.id === "/app" &&
+                    manifest.id === "/installed-app" &&
                     typeof manifest.name === "string" &&
                     typeof manifest.short_name === "string" &&
-                    manifest.start_url === "/app" &&
+                    manifest.start_url === "/installed-app" &&
                     manifest.scope === "/" &&
                     manifest.display === "standalone" &&
                     manifest.prefer_related_applications === false;
