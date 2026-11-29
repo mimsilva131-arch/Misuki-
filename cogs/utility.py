@@ -1,4 +1,4 @@
-from database_failover import connect_database
+from backend.database_failover import connect_database
 
 # =========================================================
 # MISUKI - UTILITY
