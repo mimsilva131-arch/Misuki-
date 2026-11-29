@@ -2,7 +2,6 @@
     let deferredPrompt = null;
     let installButton = null;
     let statusElement = null;
-    let nativeInstallElement = null;
 
     const isStandalone = () =>
         window.matchMedia("(display-mode: standalone)").matches ||
@@ -12,117 +11,53 @@
         typeof navigator !== "undefined" &&
         typeof navigator.install === "function";
 
-    function removeInstallUi() {
-        document.getElementById("misukiPwaInstall")?.remove();
-        installButton = null;
-        statusElement = null;
-    }
-
-    function bindNativeInstall() {
-        nativeInstallElement = document.getElementById("misukiNativeInstall");
-        if (!nativeInstallElement || nativeInstallElement.dataset.bound === "true") return;
-
-        nativeInstallElement.dataset.bound = "true";
-        nativeInstallElement.addEventListener("installresult", event => {
-            console.info("Misuki native install result:", event.result);
-            if (event.result === "success") {
-                deferredPrompt = null;
-                removeInstallUi();
-            }
-        });
-    }
-
     function setStatus(message) {
-        if (statusElement) {
-            statusElement.textContent = message;
-        }
+        if (statusElement) statusElement.textContent = message;
     }
 
-    function createInstallUi() {
-        if (document.getElementById("misukiPwaInstall") || isStandalone()) return;
+    function bindInstallUi() {
+        installButton = document.getElementById("misukiInstallButton");
+        statusElement = document.getElementById("misukiPwaInstallStatus");
 
-        const card = document.createElement("div");
-        card.id = "misukiPwaInstall";
-        Object.assign(card.style, {
-            position: "fixed",
-            right: "16px",
-            bottom: "16px",
-            zIndex: "9999",
-            maxWidth: "calc(100vw - 32px)",
-            padding: "14px",
-            border: "1px solid rgba(88,166,255,.35)",
-            borderRadius: "16px",
-            background: "#111722",
-            color: "#fff",
-            boxShadow: "0 12px 35px rgba(0,0,0,.4)",
-            font: "14px system-ui, sans-serif"
-        });
-
-        const title = document.createElement("strong");
-        title.textContent = "Misuki app";
-        title.style.display = "block";
-        title.style.marginBottom = "8px";
-
-        statusElement = document.createElement("div");
-        statusElement.style.marginBottom = "10px";
-        statusElement.style.opacity = ".85";
-        statusElement.textContent = "A verificar a instalação…";
-
-        installButton = document.createElement("button");
-        installButton.type = "button";
-        installButton.textContent = "Instalar Misuki";
-        installButton.setAttribute("aria-label", "Instalar Misuki");
-
-        Object.assign(installButton.style, {
-            border: "0",
-            borderRadius: "10px",
-            padding: "10px 14px",
-            background: "#5865f2",
-            color: "#fff",
-            font: "600 14px system-ui, sans-serif",
-            cursor: "pointer"
-        });
+        if (!installButton || installButton.dataset.bound === "true") return;
+        installButton.dataset.bound = "true";
 
         installButton.addEventListener("click", async () => {
             installButton.disabled = true;
-
             try {
                 if (supportsWebInstall()) {
                     await navigator.install();
-                    setStatus("O pedido de instalação foi enviado.");
+                    setStatus("O pedido de instalação foi enviado ao Chrome.");
                     return;
                 }
 
                 if (deferredPrompt) {
                     const promptEvent = deferredPrompt;
                     deferredPrompt = null;
-
                     await promptEvent.prompt();
                     const choice = await promptEvent.userChoice;
 
                     if (choice?.outcome === "accepted") {
                         setStatus("Misuki foi instalado.");
-                        return;
+                    } else {
+                        setStatus("A instalação foi cancelada.");
                     }
-
-                    setStatus("A instalação foi cancelada.");
                     return;
                 }
 
                 setStatus(
-                    "O Chrome ainda não disponibilizou o instalador. " +
-                    "Isto depende da decisão do próprio Chrome; a página não pode forçar a instalação."
+                    "O Chrome ainda não disponibilizou a instalação automática. " +
+                    "Abre o menu ⋮ do Chrome e escolhe «Instalar app» ou «Adicionar ao ecrã principal»."
                 );
             } catch (error) {
                 console.warn("Misuki app installation failed:", error);
-                setStatus("O Chrome recusou o pedido de instalação. Consulta o diagnóstico na consola.");
+                setStatus(
+                    "O Chrome não aceitou o pedido. Abre o menu ⋮ e procura «Instalar app»."
+                );
             } finally {
-                if (installButton) installButton.disabled = false;
+                installButton.disabled = false;
             }
         });
-
-        card.append(title, statusElement, installButton);
-        document.body.appendChild(card);
     }
 
     async function runDiagnostics() {
@@ -131,6 +66,7 @@
             standalone: isStandalone(),
             serviceWorkerSupported: "serviceWorker" in navigator,
             serviceWorkerRegistered: false,
+            serviceWorkerActive: false,
             manifest: false,
             manifestContentType: "",
             manifestFields: false,
@@ -152,10 +88,11 @@
                 const manifest = await response.json();
 
                 result.manifestFields =
-                    manifest.id === "/" &&
+                    manifest.id === "/app" &&
                     typeof manifest.name === "string" &&
                     typeof manifest.short_name === "string" &&
                     manifest.start_url === "/app" &&
+                    manifest.scope === "/" &&
                     manifest.display === "standalone" &&
                     manifest.prefer_related_applications === false;
 
@@ -187,6 +124,7 @@
             try {
                 const registration = await navigator.serviceWorker.getRegistration("/");
                 result.serviceWorkerRegistered = !!registration;
+                result.serviceWorkerActive = !!registration?.active;
             } catch (error) {
                 result.serviceWorkerError = String(error);
             }
@@ -203,11 +141,13 @@
         window.__misukiPwaDiagnostics = result;
         console.info("Misuki PWA diagnostics:", result);
 
-        if (result.installabilityCore) {
+        if (isStandalone()) {
+            setStatus("Misuki já está instalado como aplicação.");
+        } else if (result.installabilityCore && (result.beforeInstallPrompt || result.webInstallApi)) {
+            setStatus("Pronto para instalar.");
+        } else if (result.installabilityCore) {
             setStatus(
-                result.beforeInstallPrompt || result.webInstallApi
-                    ? "Pronto para instalar."
-                    : "A PWA está válida. O Chrome ainda não disponibilizou o instalador."
+                "A PWA está válida. Se o botão não abrir o instalador, usa o menu ⋮ do Chrome → «Instalar app»."
             );
         } else {
             setStatus("Há um requisito técnico da PWA que ainda não passou no diagnóstico.");
@@ -219,38 +159,34 @@
     window.addEventListener("beforeinstallprompt", event => {
         event.preventDefault();
         deferredPrompt = event;
-        createInstallUi();
+        bindInstallUi();
         setStatus("Pronto para instalar.");
-        runDiagnostics();
     });
 
     window.addEventListener("appinstalled", () => {
         deferredPrompt = null;
-        removeInstallUi();
+        bindInstallUi();
+        setStatus("Misuki foi instalado.");
+        if (installButton) installButton.style.display = "none";
     });
 
-    window.addEventListener("DOMContentLoaded", bindNativeInstall);
-
     window.addEventListener("load", async () => {
-        bindNativeInstall();
+        bindInstallUi();
 
         if ("serviceWorker" in navigator) {
             try {
-                await navigator.serviceWorker.register("/service-worker.js?v=3", { scope: "/" });
+                const registration = await navigator.serviceWorker.register(
+                    "/service-worker.js?v=4",
+                    { scope: "/" }
+                );
+                await registration.update();
+                await navigator.serviceWorker.ready;
             } catch (error) {
                 console.warn("Misuki service worker registration failed:", error);
             }
         }
 
-        const diagnostics = await runDiagnostics();
-
-        bindNativeInstall();
-
-        // The native <install> element is the preferred current Chrome path.
-        // Only create the custom fallback when the browser exposes one of the
-        // older JavaScript installation mechanisms.
-        if (!isStandalone() && (supportsWebInstall() || deferredPrompt)) {
-            createInstallUi();
-        }
+        bindInstallUi();
+        await runDiagnostics();
     });
 })();
