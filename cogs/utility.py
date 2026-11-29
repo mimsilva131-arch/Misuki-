@@ -36,7 +36,108 @@ DISCORD_LOCALE_LANGUAGES = {
     "fr": "fr",
 }
 
-SERVER_TRANSLATIONS = {
+SERVER_# =========================================================
+# BOT PERMISSION CHECKS
+# =========================================================
+
+BOT_PERMISSION_LABELS = {
+    "view_channel": "View Channels",
+    "send_messages": "Send Messages",
+    "embed_links": "Embed Links",
+    "read_message_history": "Read Message History",
+    "manage_channels": "Manage Channels",
+    "manage_roles": "Manage Roles",
+    "manage_messages": "Manage Messages",
+    "moderate_members": "Moderate Members",
+    "kick_members": "Kick Members",
+    "ban_members": "Ban Members",
+    "manage_webhooks": "Manage Webhooks",
+    "view_audit_log": "View Audit Log",
+}
+
+BOT_COMMAND_PERMISSIONS = {
+    "ticket": {"manage_channels"},
+    "verify": {"manage_roles"},
+    "warn": {"moderate_members"},
+    "warnings": {"moderate_members},
+    "unwarn": {"moderate_members"},
+    "clearwarnings": {"moderate_members"},
+    "clear": {"manage_messages"},
+    "timeout": {"moderate_members"},
+    "untimeout": {"moderate_members"},
+    "kick": {"kick_members"},
+    "ban": {"ban_members"},
+    "unban": {"ban_members"},
+    "softban": {"ban_members"},
+    "jail": {"manage_roles"},
+    "unjail": {"manage_roles"},
+    "jailinfo": {"manage_roles"},
+    "announce": {"send_messages", "embed_links"},
+    "trigger": {"send_messages", "embed_links"},
+    "impersonate": {"manage_webhooks", "send_messages"},
+}
+
+BOT_FEATURE_PERMISSIONS = {
+    "Core": {"view_channel", "send_messages", "embed_links", "read_message_history"},
+    "Tickets": {"manage_channels"},
+    "Moderation": {"manage_messages", "moderate_members", "kick_members", "ban_members"},
+    "Verification / Jail": {"manage_roles"},
+    "Impersonate": {"manage_webhooks"},
+    "Installer detection (optional)": {"view_audit_log"},
+}
+
+
+def get_bot_permissions_for_interaction(interaction, command_name=None):
+    """Return missing bot permissions for the current command/channel."""
+    guild = interaction.guild
+    if guild is None:
+        return []
+
+    me = guild.me
+    if me is None:
+        return ["Bot member unavailable"]
+
+    command_name = str(
+        command_name
+        or getattr(getattr(interaction, "command", None), "qualified_name", "")
+        or getattr(getattr(interaction, "command", None), "name", "")
+        or ""
+    ).split()[-1].lower()
+
+    required = set(BOT_COMMAND_PERMISSIONS.get(command_name, set()))
+    required.update({"view_channel", "send_messages"})
+
+    permissions = (
+        interaction.channel.permissions_for(me)
+        if interaction.channel is not None
+        else me.guild_permissions
+    )
+
+    missing = []
+    for permission in sorted(required):
+        if not getattr(permissions, permission, False):
+            missing.append(BOT_PERMISSION_LABELS.get(permission, permission))
+    return missing
+
+
+def get_bot_permission_checklist(guild):
+    """Return a live checklist of server-level bot permissions for /tutorial."""
+    if guild is None or guild.me is None:
+        return []
+
+    permissions = guild.me.guild_permissions
+    checklist = []
+    for feature, required in BOT_FEATURE_PERMISSIONS.items():
+        missing = [
+            BOT_PERMISSION_LABELS.get(permission, permission)
+            for permission in sorted(required)
+            if not getattr(permissions, permission, False)
+        ]
+        checklist.append((feature, missing))
+    return checklist
+
+
+TRANSLATIONS = {
     "en": {
         "command_check_failure": "⚠️ This command cannot be executed right now. Please check the required conditions and try again.",
         "command_error": "⚠️ An error occurred while executing this command. Misuki may be temporarily experiencing problems. Please try again shortly.",
