@@ -34,7 +34,6 @@ from flask import (
 )
 
 from dotenv import load_dotenv
-from database_failover import connect_database
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 
@@ -880,10 +879,40 @@ _statistics_memory_cache = {
 _statistics_memory_cache_lock = threading.Lock()
 
 
+def _get_database_pool():
+    global _database_pool
+
+    if not DATABASE_URL:
+        raise RuntimeError(
+            "DATABASE_URL is not configured."
+        )
+
+    if _database_pool is None:
+        with _database_pool_lock:
+            if _database_pool is None:
+                _database_pool = ThreadedConnectionPool(
+                    1,
+                    DATABASE_POOL_MAX,
+                    DATABASE_URL,
+                    sslmode="require",
+                    connect_timeout=3,
+                    application_name="misuki-web"
+                )
+
+    return _database_pool
+
+
 @contextmanager
 def database_connection():
-    """Use the primary PostgreSQL or the validated emergency fallback."""
-    connection = connect_database()
+    """
+    Borrow a reusable connection and return it to the small pool.
+
+    This keeps the existing database call sites intact while avoiding a new
+    PostgreSQL connection for every request/query.
+    """
+    pool = _get_database_pool()
+    connection = pool.getconn()
+
     try:
         yield connection
     except Exception:
@@ -898,10 +927,17 @@ def database_connection():
                 connection.rollback()
         except Exception:
             pass
+
         try:
-            connection.close()
+            pool.putconn(
+                connection,
+                close=bool(connection.closed)
+            )
         except Exception:
-            pass
+            try:
+                connection.close()
+            except Exception:
+                pass
 
 
 # =========================================================
@@ -8038,6 +8074,17 @@ def _serve_pwa_icon(size):
     try:
         image = Image.open(source).convert("RGBA")
         image = image.resize((size, size), Image.Resampling.LANCZOS)
+        # The source favicon is only 32x32. LANCZOS alone makes the enlarged
+        # PWA icon visibly soft, so apply a light unsharp mask to preserve
+        # crisp logo edges while keeping the original artwork unchanged.
+        from PIL import ImageFilter
+        image = image.filter(
+            ImageFilter.UnsharpMask(
+                radius=max(0.6, size / 128),
+                percent=180,
+                threshold=2
+            )
+        )
         from io import BytesIO
         output = BytesIO()
         image.save(output, format="PNG", optimize=True)
