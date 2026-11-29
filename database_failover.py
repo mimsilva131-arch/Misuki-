@@ -30,6 +30,8 @@ import uuid
 
 import psycopg2
 from psycopg2 import sql
+from psycopg2.extensions import connection as PsycopgConnection
+from psycopg2.extensions import cursor as PsycopgCursor
 
 
 PRIMARY_URL = os.getenv("DATABASE_URL")
@@ -51,6 +53,59 @@ _state = {
 }
 
 
+class EmergencyJournalCursor(PsycopgCursor):
+    """Capture committed DML while the fallback is active."""
+
+    def execute(self, query, vars=None):
+        connection = self.connection
+        if (
+            getattr(connection, "_misuki_emergency", False)
+            and not getattr(connection, "_misuki_journaling", False)
+            and isinstance(query, (str, bytes))
+        ):
+            statement = query.decode("utf-8") if isinstance(query, bytes) else query
+            if _is_write_statement(statement):
+                connection._misuki_pending_journal.append(
+                    self.mogrify(query, vars).decode("utf-8")
+                )
+        return super().execute(query, vars)
+
+
+class EmergencyJournalConnection(PsycopgConnection):
+    """Psycopg connection that journals only committed emergency writes."""
+
+    def __init__(self, dsn=None, *args, **kwargs):
+        super().__init__(dsn, *args, **kwargs)
+        self._misuki_emergency = True
+        self._misuki_journaling = False
+        self._misuki_pending_journal = []
+        self.cursor_factory = EmergencyJournalCursor
+
+    def commit(self):
+        pending = list(self._misuki_pending_journal)
+        if pending:
+            self._misuki_journaling = True
+            try:
+                with super().cursor() as cursor:
+                    for statement in pending:
+                        cursor.execute(
+                            """
+                            INSERT INTO misuki_emergency_journal
+                                (created_at, transaction_id, sql_statement)
+                            VALUES (%s, %s, %s)
+                            """,
+                            (time.time(), uuid.uuid4().hex, statement),
+                        )
+            finally:
+                self._misuki_journaling = False
+        super().commit()
+        self._misuki_pending_journal.clear()
+
+    def rollback(self):
+        super().rollback()
+        self._misuki_pending_journal.clear()
+
+
 def configured():
     return bool(PRIMARY_URL and FALLBACK_URL)
 
@@ -60,13 +115,15 @@ def mode():
         return _state["mode"]
 
 
-def _connect(url, application_name="misuki-db"):
-    return psycopg2.connect(
-        url,
-        sslmode="require",
-        connect_timeout=3,
-        application_name=application_name,
-    )
+def _connect(url, application_name="misuki-db", emergency=False):
+    kwargs = {
+        "sslmode": "require",
+        "connect_timeout": 3,
+        "application_name": application_name,
+    }
+    if emergency:
+        kwargs["connection_factory"] = EmergencyJournalConnection
+    return psycopg2.connect(url, **kwargs)
 
 
 def _ensure_control_schema(connection):
@@ -278,8 +335,12 @@ def _fallback_has_backup(backup_id):
         connection.close()
 
 
-def _connect_fallback():
-    connection = _connect(FALLBACK_URL, "misuki-emergency")
+def _connect_fallback(emergency=False):
+    connection = _connect(
+        FALLBACK_URL,
+        "misuki-emergency" if emergency else "misuki-fallback",
+        emergency=emergency,
+    )
     _ensure_control_schema(connection)
     return connection
 
@@ -310,7 +371,7 @@ def connect_database():
                 _state["mode"] = "emergency"
                 if _state["emergency_started_at"] is None:
                     _state["emergency_started_at"] = time.time()
-            return _connect_fallback()
+            return _connect_fallback(emergency=True)
         raise
 
 
@@ -473,9 +534,10 @@ async def recover_if_ready():
     with _state_lock:
         if _state["mode"] != "emergency":
             return False
-        backup_id = _state["current_backup"]
+        recovery_backup = _state["current_backup"]  # B
+        old_backup = _state["previous_backup"]      # A
 
-    if not backup_id:
+    if not recovery_backup:
         return False
 
     ok, _ = await asyncio.to_thread(health_check)
@@ -483,21 +545,23 @@ async def recover_if_ready():
         return False
 
     try:
-        await asyncio.to_thread(_recover_primary_sync, backup_id)
+        await asyncio.to_thread(_recover_primary_sync, recovery_backup)
 
-        # C is created from the recovered Neon. Only after C is validated do
-        # we retire the old backup and journal.
+        # C is created from recovered Neon. Only after C is validated is A
+        # removed. B remains as the second safety copy.
         new_backup = await create_backup()
         if not new_backup:
             return False
 
-        with _state_lock:
-            old_backup = backup_id
+        if old_backup:
+            await asyncio.to_thread(_delete_backup, old_backup)
 
-        # Keep the new backup and the recovery backup until the new backup is
-        # confirmed. Then the old recovery point can safely be removed.
-        await asyncio.to_thread(_delete_backup, old_backup)
         await asyncio.to_thread(_clear_journal)
+
+        with _state_lock:
+            _state["previous_backup"] = recovery_backup  # B
+            _state["current_backup"] = new_backup       # C
+
         _set_normal()
         return True
     except Exception as error:
@@ -541,11 +605,14 @@ async def failover_monitor():
                         failures = _state["consecutive_failures"]
 
                     if failures >= WEAK_FAILURES:
-                        try:
-                            backup = await create_backup()
-                            print(f"🛡️ Neon degraded: validated emergency backup {backup} created.")
-                        except Exception as error:
-                            print(f"⚠️ Could not create degraded-state backup: {error}")
+                        with _state_lock:
+                            already_backed_up = bool(_state["current_backup"])
+                        if not already_backed_up:
+                            try:
+                                backup = await create_backup()
+                                print(f"🛡️ Neon degraded: validated backup {backup} created.")
+                            except Exception as error:
+                                print(f"⚠️ Could not create degraded-state backup: {error}")
 
                     if failures >= EMERGENCY_FAILURES:
                         with _state_lock:
@@ -555,13 +622,25 @@ async def failover_monitor():
                             print("🚨 Neon emergency mode enabled; using fallback + emergency journal.")
                 else:
                     with _state_lock:
+                        was_degraded = _state["consecutive_failures"] > 0
+                        old_backup = _state["previous_backup"]
                         _state["consecutive_failures"] = 0
+
+                    # False alarm: B is now the valid backup, so A is retired.
+                    if was_degraded and old_backup and mode() == "normal":
+                        try:
+                            await asyncio.to_thread(_delete_backup, old_backup)
+                            with _state_lock:
+                                _state["previous_backup"] = None
+                            print("🟢 Neon recovered without emergency; old backup retired.")
+                        except Exception as error:
+                            print(f"⚠️ Could not retire old backup after false alarm: {error}")
 
             elif mode() == "emergency":
                 if ok and latency is not None and latency < WEAK_LATENCY_SECONDS:
                     recovered = await recover_if_ready()
                     if recovered:
-                        print("✅ Neon recovered and validated; emergency mode closed.")
+                        print("✅ Neon recovered, C validated, A retired; B + C remain.")
 
             await asyncio.sleep(HEALTH_INTERVAL)
 
