@@ -2,6 +2,7 @@
     let deferredPrompt = null;
     let installButton = null;
     let statusElement = null;
+    let nativeInstallElement = null;
 
     const isStandalone = () =>
         window.matchMedia("(display-mode: standalone)").matches ||
@@ -15,6 +16,20 @@
         document.getElementById("misukiPwaInstall")?.remove();
         installButton = null;
         statusElement = null;
+    }
+
+    function bindNativeInstall() {
+        nativeInstallElement = document.getElementById("misukiNativeInstall");
+        if (!nativeInstallElement || nativeInstallElement.dataset.bound === "true") return;
+
+        nativeInstallElement.dataset.bound = "true";
+        nativeInstallElement.addEventListener("installresult", event => {
+            console.info("Misuki native install result:", event.result);
+            if (event.result === "success") {
+                deferredPrompt = null;
+                removeInstallUi();
+            }
+        });
     }
 
     function setStatus(message) {
@@ -214,7 +229,11 @@
         removeInstallUi();
     });
 
+    window.addEventListener("DOMContentLoaded", bindNativeInstall);
+
     window.addEventListener("load", async () => {
+        bindNativeInstall();
+
         if ("serviceWorker" in navigator) {
             try {
                 await navigator.serviceWorker.register("/service-worker.js?v=3", { scope: "/" });
@@ -225,7 +244,12 @@
 
         const diagnostics = await runDiagnostics();
 
-        if (!isStandalone() && (supportsWebInstall() || deferredPrompt || !diagnostics.installabilityCore)) {
+        bindNativeInstall();
+
+        // The native <install> element is the preferred current Chrome path.
+        // Only create the custom fallback when the browser exposes one of the
+        // older JavaScript installation mechanisms.
+        if (!isStandalone() && (supportsWebInstall() || deferredPrompt)) {
             createInstallUi();
         }
     });
