@@ -155,7 +155,7 @@
                     manifest.id === "/" &&
                     typeof manifest.name === "string" &&
                     typeof manifest.short_name === "string" &&
-                    manifest.start_url === "/" &&
+                    manifest.start_url === "/app" &&
                     manifest.display === "standalone" &&
                     manifest.prefer_related_applications === false;
 
