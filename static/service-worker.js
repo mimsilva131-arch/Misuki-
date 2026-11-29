@@ -1,9 +1,9 @@
-const CACHE_NAME = "misuki-pwa-v2";
+const CACHE_NAME = "misuki-pwa-v4";
 const APP_SHELL = [
-    "/",
+    "/app",
     "/manifest.json",
-    "/assets/images/pwa-192.png?v=1",
-    "/assets/images/pwa-512.png?v=1",
+    "/assets/images/pwa-192.png",
+    "/assets/images/pwa-512.png",
     "/assets/images/favicon.png?v=7"
 ];
 
@@ -46,7 +46,9 @@ self.addEventListener("fetch", (event) => {
                 return response;
             })
             .catch(() =>
-                caches.match(event.request).then((cached) => cached || caches.match("/"))
+                caches.match(event.request).then((cached) =>
+                    cached || caches.match("/app")
+                )
             )
     );
 });
@@ -71,7 +73,7 @@ self.addEventListener("push", function (event) {
         tag: data.tag || "misuki-notification",
         renotify: true,
         data: {
-            url: data.url || "/advertise/status"
+            url: data.url || "/app"
         }
     };
 
@@ -83,7 +85,7 @@ self.addEventListener("notificationclick", function (event) {
 
     const targetUrl = event.notification.data && event.notification.data.url
         ? event.notification.data.url
-        : "/advertise/status";
+        : "/app";
 
     event.waitUntil(
         clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (clientList) {
