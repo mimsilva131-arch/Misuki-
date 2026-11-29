@@ -3,7 +3,7 @@ requests
 psycopg2-binary
 python-dotenv
 gunicorn
-discord.py[voice]>=2.7.1,<2.8
+discord.py[voice] @ git+https://github.com/Rapptz/discord.py.git@master
 asyncpg
 pywebpush
 imageio-ffmpeg
