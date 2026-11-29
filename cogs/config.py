@@ -6,7 +6,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from cogs.utility import SettingsView, LanguageView, TimezoneModal, get_user_preferences, TRANSLATIONS, DEFAULT_LANGUAGE, DEFAULT_TIMEZONE
+from cogs.utility import SettingsView, LanguageView, TimezoneModal, get_user_preferences, TRANSLATIONS, DEFAULT_LANGUAGE, DEFAULT_TIMEZONE, get_bot_permission_checklist, BOT_FEATURE_TRANSLATIONS
 
 
 # =========================================================
@@ -1118,6 +1118,38 @@ class Config(commands.Cog):
 
             setup_mention = command_mention("setup")
             tutorial_mention = command_mention("tutorial")
+
+            # Live checklist: show which bot permissions are actually present
+            # in this server, so administrators can immediately see what is ready.
+            checklist = get_bot_permission_checklist(interaction.guild)
+            checklist_lines = []
+            feature_labels = BOT_FEATURE_TRANSLATIONS.get(
+                language,
+                BOT_FEATURE_TRANSLATIONS["en"]
+            )
+            ready_label = text.get("tutorial_checklist_ready", "Ready")
+            missing_label = text.get("tutorial_checklist_missing", "Missing")
+
+            for feature, missing in checklist:
+                feature_label = feature_labels.get(feature, feature)
+                if missing:
+                    checklist_lines.append(
+                        f"🔴 **{feature_label}:** {missing_label} — "
+                        + ", ".join(missing)
+                    )
+                else:
+                    checklist_lines.append(
+                        f"🟢 **{feature_label}:** {ready_label}"
+                    )
+
+            embed.add_field(
+                name=text.get(
+                    "tutorial_checklist_title",
+                    "Live permission checklist"
+                ),
+                value="\n".join(checklist_lines) or "No permission data available.",
+                inline=False
+            )
 
             embed.add_field(
                 name=text.get(
