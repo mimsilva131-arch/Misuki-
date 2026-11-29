@@ -10,6 +10,7 @@
 <link rel="icon" type="image/png" href="/assets/images/icon.png?v=3">
 <title>Misuki</title>
 <style>
+.version{position:fixed;right:9px;top:calc(7px + env(safe-area-inset-top));z-index:20;font-size:9px;line-height:1;color:rgba(245,247,251,.38);font-weight:600;letter-spacing:.35px;pointer-events:none}
 :root{color-scheme:dark;--bg:#080a10;--card:rgba(255,255,255,.055);--border:rgba(255,255,255,.09);--muted:rgba(245,247,251,.62);--blue:#5865f2}
 *{box-sizing:border-box}html,body{margin:0;min-height:100%;background:var(--bg);color:#f5f7fb;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 body{min-height:100dvh;background:radial-gradient(circle at 50% -10%,rgba(88,101,242,.22),transparent 42%),var(--bg)}
@@ -27,6 +28,7 @@ body{min-height:100dvh;background:radial-gradient(circle at 50% -10%,rgba(88,101
 </style>
 </head>
 <body>
+<div class="version" aria-label="App version">v1.0.0</div>
 <div class="app">
 <header class="top">
   <div class="brand"><img src="/assets/images/icon.png?v=3" alt="Misuki"><div><strong>Misuki</strong><small>Discord bot control</small></div></div>
