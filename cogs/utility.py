@@ -36,7 +36,7 @@ DISCORD_LOCALE_LANGUAGES = {
     "fr": "fr",
 }
 
-SERVER_# =========================================================
+# =========================================================
 # BOT PERMISSION CHECKS
 # =========================================================
 
@@ -186,12 +186,12 @@ TRANSLATIONS = {
     "en": {
         "command_check_failure": "⚠️ This command cannot be executed right now. Please check the required conditions and try again.",
         "command_error": "⚠️ An error occurred while executing this command. Misuki may be temporarily experiencing problems. Please try again shortly.",
+        "maintenance": "🛠️ Misuki is currently under maintenance. The bot is limited to essential activity while the update is being completed. Our staff is already working on it. Please try again later.",
         "bot_missing_permissions": "❌ Misuki ne dispose pas des permissions nécessaires pour cette commande : **{permissions}**.",
         "bot_missing_permissions": "❌ A Misuki le faltan los permisos necesarios para este comando: **{permissions}**.",
         "bot_missing_permissions": "❌ Misuki fehlen die für diesen Befehl erforderlichen Berechtigungen: **{permissions}**.",
         "bot_missing_permissions": "❌ O Misuki não tem as permissões necessárias para este comando: **{permissions}**.",
         "bot_missing_permissions": "❌ Misuki is missing the permissions required for this command: **{permissions}**.",
-        "maintenance": "🛠️ Misuki is currently under maintenance. The bot is limited to essential activity while the update is being completed. Our staff is already working on it. Please try again later.",
         "premium_unavailable": "❌ Premium functionality is temporarily unavailable. Please try again later.",
         "license_verify_error": "❌ The license could not be verified. Please try again later.",
         "license_required": "🔒 This command requires an active Misuki license for this server.",
