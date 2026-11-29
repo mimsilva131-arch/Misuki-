@@ -1,23 +1,33 @@
 (() => {
     let deferredPrompt = null;
+    let installButton = null;
 
     function isStandalone() {
         return window.matchMedia("(display-mode: standalone)").matches ||
             window.navigator.standalone === true;
     }
 
+    function supportsWebInstall() {
+        return typeof Navigator.prototype.install === "function";
+    }
+
+    function removeInstallButton() {
+        installButton?.remove();
+        installButton = null;
+    }
+
     function createInstallButton() {
-        if (document.getElementById("misukiInstallApp") || isStandalone()) {
+        if (installButton || isStandalone()) {
             return;
         }
 
-        const button = document.createElement("button");
-        button.id = "misukiInstallApp";
-        button.type = "button";
-        button.textContent = "Install Misuki";
-        button.setAttribute("aria-label", "Install Misuki app");
+        installButton = document.createElement("button");
+        installButton.id = "misukiInstallApp";
+        installButton.type = "button";
+        installButton.textContent = "Install Misuki";
+        installButton.setAttribute("aria-label", "Install Misuki app");
 
-        Object.assign(button.style, {
+        Object.assign(installButton.style, {
             position: "fixed",
             right: "18px",
             bottom: "18px",
@@ -32,35 +42,66 @@
             cursor: "pointer"
         });
 
-        button.addEventListener("click", async () => {
-            if (!deferredPrompt) {
-                return;
-            }
+        installButton.addEventListener("click", async () => {
+            installButton.setAttribute("aria-disabled", "true");
 
-            deferredPrompt.prompt();
-            await deferredPrompt.userChoice;
-            deferredPrompt = null;
-            button.remove();
+            try {
+                if (supportsWebInstall()) {
+                    await navigator.install();
+                    removeInstallButton();
+                    return;
+                }
+
+                if (deferredPrompt) {
+                    const promptEvent = deferredPrompt;
+                    deferredPrompt = null;
+                    await promptEvent.prompt();
+                    const choice = await promptEvent.userChoice;
+
+                    if (choice?.outcome === "accepted") {
+                        removeInstallButton();
+                    } else if (!deferredPrompt) {
+                        removeInstallButton();
+                    }
+                }
+            } catch (error) {
+                console.warn("Misuki app installation failed:", error);
+            } finally {
+                installButton?.removeAttribute("aria-disabled");
+            }
         });
 
-        document.body.appendChild(button);
+        document.body.appendChild(installButton);
+    }
+
+    function updateInstallAvailability() {
+        if (isStandalone()) {
+            removeInstallButton();
+            return;
+        }
+
+        if (supportsWebInstall() || deferredPrompt) {
+            createInstallButton();
+        }
     }
 
     window.addEventListener("beforeinstallprompt", (event) => {
         event.preventDefault();
         deferredPrompt = event;
-        createInstallButton();
+        updateInstallAvailability();
     });
 
     window.addEventListener("appinstalled", () => {
         deferredPrompt = null;
-        document.getElementById("misukiInstallApp")?.remove();
+        removeInstallButton();
     });
 
     if ("serviceWorker" in navigator) {
         window.addEventListener("load", () => {
-            navigator.serviceWorker.register("/service-worker.js", { scope: "/" })
+            navigator.serviceWorker.register("/service-worker.js?v=2", { scope: "/" })
                 .catch((error) => console.warn("Misuki service worker registration failed:", error));
         });
     }
+
+    window.addEventListener("load", updateInstallAvailability);
 })();
