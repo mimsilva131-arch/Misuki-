@@ -1485,6 +1485,15 @@ class ContentModal(
         self.cog = cog
         self.session_id = session_id
 
+        data = self.cog.sessions.get(
+            self.session_id
+        )
+
+        if data is not None:
+            self.title_input.default = data.title
+            self.description_input.default = data.description
+            self.title_url_input.default = data.title_url
+
     async def on_submit(
         self,
         interaction
