@@ -9,6 +9,7 @@ import atexit
 import sys
 import threading
 import hmac
+from PIL import Image
 from contextlib import contextmanager
   
 from decimal import Decimal, InvalidOperation
@@ -8011,6 +8012,32 @@ def send_web_push_notification(user_id, title, body, url="/advertise/status"):
         print(f"⚠️ Could not load web push subscriptions: {error}")
 
     return sent
+
+
+@app.route("/assets/images/pwa-192.png")
+def pwa_icon_192():
+    return _serve_pwa_icon(192)
+
+
+@app.route("/assets/images/pwa-512.png")
+def pwa_icon_512():
+    return _serve_pwa_icon(512)
+
+
+def _serve_pwa_icon(size):
+    source = os.path.join(ASSETS_DIR, "images", "favicon.png")
+    try:
+        image = Image.open(source).convert("RGBA")
+        image = image.resize((size, size), Image.Resampling.LANCZOS)
+        from io import BytesIO
+        output = BytesIO()
+        image.save(output, format="PNG", optimize=True)
+        output.seek(0)
+        from flask import send_file
+        return send_file(output, mimetype="image/png", max_age=86400)
+    except Exception as error:
+        print(f"⚠️ Could not generate PWA icon {size}x{size}: {type(error).__name__}: {error}")
+        return send_from_directory(os.path.join(ASSETS_DIR, "images"), "favicon.png", mimetype="image/png")
 
 
 @app.route(
