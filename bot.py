@@ -16,6 +16,7 @@ from discord.ext import commands
 from dotenv import load_dotenv
 
 from cogs.utility import get_server_translation, get_bot_permissions_for_interaction
+from database_failover import connect_database, failover_monitor
 
 
 load_dotenv(override=False)
@@ -430,7 +431,7 @@ def get_uptime():
 def get_database_connection():
     if not DATABASE_URL:
         raise RuntimeError("DATABASE_URL não está configurado.")
-    return psycopg2.connect(DATABASE_URL, connect_timeout=10)
+    return connect_database()
 
 
 def initialize_statistics_database():
@@ -1065,7 +1066,11 @@ async def main():
         print(f"⚠️ PostgreSQL indisponível durante o arranque; o bot continuará sem a base de dados: {error}")
 
     await load_extensions()
-    await bot.start(token)
+    failover_task = asyncio.create_task(failover_monitor())
+    try:
+        await bot.start(token)
+    finally:
+        failover_task.cancel()
 
 
 if __name__ == "__main__":
