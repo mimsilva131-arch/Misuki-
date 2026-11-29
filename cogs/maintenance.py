@@ -210,16 +210,13 @@ class Maintenance(commands.Cog):
         return command_name in ESSENTIAL_COMMANDS
 
     def _find_announcement_channel(self, guild):
-        candidates = []
-
-        if guild.system_channel is not None:
-            candidates.append(guild.system_channel)
-
-        candidates.extend(
+        """Find the server's Discord Announcement/News channel."""
+        candidates = [
             channel
-            for channel in guild.text_channels
-            if channel not in candidates
-        )
+            for channel in guild.channels
+            if isinstance(channel, discord.TextChannel)
+            and channel.type == discord.ChannelType.news
+        ]
 
         for channel in candidates:
             if guild.me is None:
