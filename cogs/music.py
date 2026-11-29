@@ -594,9 +594,21 @@ class Music(commands.Cog):
                 await interaction.followup.send("❌ O teste de voz arrancou mas o Discord não entrou em reprodução.", ephemeral=True)
                 return
 
+            connection = getattr(player.voice, "_connection", None)
+            dave_session = getattr(connection, "dave_session", None)
             print(
                 f"🔬 Voice test active: connected={player.voice.is_connected()} "
-                f"playing={player.voice.is_playing()} opus_loaded={discord.opus.is_loaded()}"
+                f"playing={player.voice.is_playing()} opus_loaded={discord.opus.is_loaded()} "
+                f"endpoint={getattr(player.voice, 'endpoint', None)!r} "
+                f"mode={getattr(player.voice, 'mode', None)!r} "
+                f"ssrc={getattr(player.voice, 'ssrc', None)!r} "
+                f"dave_protocol={getattr(connection, 'dave_protocol_version', None)!r} "
+                f"dave_ready={getattr(dave_session, 'ready', None)!r} "
+                f"can_encrypt={getattr(connection, 'can_encrypt', None)!r}"
+            )
+            print(
+                f"🔬 Voice transport: secret_key_len={len(getattr(player.voice, 'secret_key', []) or [])} "
+                f"voice_privacy_code={getattr(player.voice, 'voice_privacy_code', None)!r}"
             )
             await interaction.followup.send("🔊 Teste de voz iniciado durante 12 segundos.", ephemeral=True)
         except Exception as error:
