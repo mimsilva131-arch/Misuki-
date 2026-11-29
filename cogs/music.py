@@ -4,6 +4,7 @@
 
 import asyncio
 import re
+import shlex
 import requests
 from dataclasses import dataclass, field
 from typing import Optional
@@ -315,7 +316,7 @@ class Music(commands.Cog):
                     for key, value in track.http_headers.items()
                 )
                 ffmpeg_options["before_options"] = (
-                    f"-headers {header_lines!r} "
+                    f"-headers {shlex.quote(header_lines)} "
                     + ffmpeg_options["before_options"]
                 )
 
@@ -440,11 +441,19 @@ class Music(commands.Cog):
             player.current = track
             await self._play_next(interaction.guild.id)
 
-            await asyncio.sleep(0.75)
-            if player.voice is None or not player.voice.is_playing():
+            playback_started = False
+            for _ in range(20):
+                if player.voice is not None and player.voice.is_playing():
+                    playback_started = True
+                    break
+                if player.voice is None or not player.voice.is_connected():
+                    break
+                await asyncio.sleep(0.25)
+
+            if not playback_started:
                 player.current = None
                 await interaction.followup.send(
-                    "❌ I found the track, but the audio stream could not be played.",
+                    "❌ I found the track, but the audio stream could not be started. The source may be unavailable or restricted.",
                     ephemeral=True,
                 )
                 return
