@@ -91,35 +91,48 @@ class Music(commands.Cog):
     async def _extract_soundcloud(self, query: str) -> Track:
         loop = asyncio.get_running_loop()
         def extract():
-            options = dict(YTDL_OPTIONS)
-            options["extract_flat"] = False
-            with yt_dlp.YoutubeDL(options) as ytdl:
-                info = ytdl.extract_info(f"scsearch10:{query}", download=False)
-                entries = [entry for entry in (info.get("entries") or []) if entry]
-                if not entries:
-                    raise RuntimeError("No SoundCloud results")
-                ranked = sorted(entries, key=lambda entry: self._score_soundcloud_result(query, entry), reverse=True)
-                errors = []
-                drm_skipped = 0
+            # Search without resolving the results. Resolving the entire search
+            # result set can abort when one SoundCloud result is DRM protected.
+            search_options = dict(YTDL_OPTIONS)
+            search_options["extract_flat"] = True
+            with yt_dlp.YoutubeDL(search_options) as search_ytdl:
+                info = search_ytdl.extract_info(f"scsearch10:{query}", download=False)
 
-                # Try several different search results. DRM-protected tracks are
-                # deliberately skipped so one blocked result cannot stop playback.
+            entries = [entry for entry in (info.get("entries") or []) if entry]
+            if not entries:
+                raise RuntimeError("No SoundCloud results")
+
+            ranked = sorted(entries, key=lambda entry: self._score_soundcloud_result(query, entry), reverse=True)
+            errors = []
+            drm_skipped = 0
+
+            # Resolve candidates one by one so DRM only removes that candidate.
+            with yt_dlp.YoutubeDL(YTDL_OPTIONS) as ytdl:
                 for candidate in ranked[:10]:
+                    title = str(candidate.get("title") or "Unknown track")
+                    webpage_url = str(candidate.get("webpage_url") or candidate.get("url") or "")
                     try:
-                        resolved = candidate
-                        stream_url = candidate.get("url")
-                        if not stream_url or not candidate.get("http_headers"):
-                            resolved = ytdl.extract_info(candidate.get("webpage_url"), download=False)
-                            stream_url = resolved.get("url")
-
+                        resolved = ytdl.extract_info(webpage_url, download=False)
+                        stream_url = resolved.get("url")
+                        if not stream_url:
+                            formats = resolved.get("formats") or []
+                            audio_formats = [
+                                item for item in formats
+                                if item.get("url") and item.get("acodec") != "none"
+                            ]
+                            if audio_formats:
+                                stream_url = audio_formats[-1]["url"]
                         if not stream_url:
                             raise RuntimeError("No playable SoundCloud stream")
 
-                        headers = {str(k): str(v) for k, v in (resolved.get("http_headers") or {}).items()}
-
+                        headers = {
+                            str(k): str(v)
+                            for k, v in (resolved.get("http_headers") or {}).items()
+                        }
+                        print(f"🎵 Selected playable SoundCloud result: {title!r}")
                         return Track(
-                            title=str(resolved.get("title") or candidate.get("title") or "Unknown track"),
-                            webpage_url=str(resolved.get("webpage_url") or candidate.get("webpage_url") or ""),
+                            title=str(resolved.get("title") or title),
+                            webpage_url=str(resolved.get("webpage_url") or webpage_url),
                             stream_url=stream_url,
                             duration=resolved.get("duration") or candidate.get("duration"),
                             http_headers=headers,
@@ -128,25 +141,16 @@ class Music(commands.Cog):
                         error_text = str(error)
                         if "drm" in error_text.lower() or "protected" in error_text.lower():
                             drm_skipped += 1
-                            print(
-                                f"⚠️ Skipping DRM-protected SoundCloud result: "
-                                f"{str(candidate.get('title') or 'Unknown track')!r}"
-                            )
+                            print(f"⚠️ Skipping DRM-protected SoundCloud result: {title!r}")
                         else:
-                            errors.append(
-                                f"{str(candidate.get('title') or 'Unknown track')}: "
-                                f"{type(error).__name__}: {error}"
-                            )
+                            errors.append(f"{title}: {type(error).__name__}: {error}")
 
-                if drm_skipped:
-                    errors.insert(0, f"{drm_skipped} DRM-protected SoundCloud result(s) skipped")
-
-                best_title = ranked[0].get("title") if ranked else "unknown"
-                raise RuntimeError(
-                    f"No playable SoundCloud result for '{query}' "
-                    f"(best match: {best_title or 'unknown'}): "
-                    f"{' | '.join(errors) if errors else 'no playable results'}"
-                )
+            if drm_skipped:
+                errors.insert(0, f"{drm_skipped} DRM-protected SoundCloud result(s) skipped")
+            raise RuntimeError(
+                f"No playable SoundCloud result for '{query}': "
+                f"{' | '.join(errors) if errors else 'no playable results'}"
+            )
         return await loop.run_in_executor(None, extract)
 
     async def _extract_archive(self, query: str) -> Track:
