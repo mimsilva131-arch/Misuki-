@@ -1467,13 +1467,6 @@ class ContentModal(
         required=True
     )
 
-    title_url_input = discord.ui.TextInput(
-        label="Title URL",
-        placeholder="https://example.com",
-        max_length=500,
-        required=False
-    )
-
     def __init__(
         self,
         cog,
@@ -1492,7 +1485,6 @@ class ContentModal(
         if data is not None:
             self.title_input.default = data.title
             self.description_input.default = data.description
-            self.title_url_input.default = data.title_url
 
     async def on_submit(
         self,
@@ -1512,19 +1504,6 @@ class ContentModal(
 
             return
 
-        title_url = (
-            self.title_url_input.value.strip()
-        )
-
-        if not valid_url(title_url):
-
-            await interaction.response.send_message(
-                "❌ The title URL is invalid.",
-                ephemeral=True
-            )
-
-            return
-
         data.title = (
             self.title_input.value.strip()
         )
@@ -1532,8 +1511,6 @@ class ContentModal(
         data.description = (
             self.description_input.value.strip()
         )
-
-        data.title_url = title_url
 
         await interaction.response.edit_message(
             embed=build_builder_embed(
