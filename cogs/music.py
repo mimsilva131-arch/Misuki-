@@ -3,6 +3,7 @@
 # =========================================================
 
 import asyncio
+import re
 import requests
 from dataclasses import dataclass, field
 from typing import Optional
@@ -40,6 +41,7 @@ class Track:
     stream_url: str
     duration: Optional[int] = None
     requester_id: Optional[int] = None
+    http_headers: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -62,38 +64,106 @@ class Music(commands.Cog):
     def player_for(self, guild_id: int) -> GuildPlayer:
         return self.players.setdefault(guild_id, GuildPlayer())
 
+    @staticmethod
+    def _normalize_search_text(value: str) -> str:
+        value = value.lower()
+        value = re.sub(r"[^a-z0-9À-ÿ]+", " ", value)
+        return re.sub(r"\s+", " ", value).strip()
+
+    @classmethod
+    def _score_soundcloud_result(cls, query: str, candidate: dict) -> int:
+        wanted = cls._normalize_search_text(query)
+        title = cls._normalize_search_text(str(candidate.get("title") or ""))
+        if not wanted or not title:
+            return -1
+
+        wanted_tokens = [token for token in wanted.split() if len(token) > 1]
+        title_tokens = set(title.split())
+        score = sum(8 for token in wanted_tokens if token in title_tokens)
+
+        if title == wanted:
+            score += 100
+        elif wanted in title:
+            score += 45
+
+        artist = cls._normalize_search_text(
+            str(candidate.get("artist") or candidate.get("uploader") or "")
+        )
+        if artist and artist in wanted:
+            score += 15
+
+        for marker, penalty in (
+            ("cover", 18),
+            ("remix", 12),
+            ("sped up", 10),
+            ("slowed", 10),
+            ("live", 8),
+            ("karaoke", 20),
+            ("instrumental", 8),
+            ("nightcore", 12),
+        ):
+            if marker not in wanted and marker in title:
+                score -= penalty
+
+        return score
+
     async def _extract_soundcloud(self, query: str) -> Track:
         loop = asyncio.get_running_loop()
 
         def extract():
-            with yt_dlp.YoutubeDL(YTDL_OPTIONS) as ytdl:
-                info = ytdl.extract_info(f"scsearch3:{query}", download=False)
+            options = dict(YTDL_OPTIONS)
+            options["extract_flat"] = False
+            with yt_dlp.YoutubeDL(options) as ytdl:
+                info = ytdl.extract_info(f"scsearch10:{query}", download=False)
                 entries = [entry for entry in (info.get("entries") or []) if entry]
                 if not entries:
                     raise RuntimeError("No SoundCloud results")
 
+                ranked = sorted(
+                    entries,
+                    key=lambda entry: self._score_soundcloud_result(query, entry),
+                    reverse=True,
+                )
+
                 last_error = None
-                for candidate in entries:
+                for candidate in ranked[:5]:
                     try:
-                        if candidate.get("url"):
-                            stream_url = candidate["url"]
-                        else:
-                            resolved = ytdl.extract_info(candidate.get("webpage_url"), download=False)
+                        stream_url = candidate.get("url")
+                        resolved = candidate
+
+                        if not stream_url or not candidate.get("http_headers"):
+                            resolved = ytdl.extract_info(
+                                candidate.get("webpage_url"),
+                                download=False,
+                            )
                             stream_url = resolved.get("url")
 
                         if not stream_url:
                             raise RuntimeError("No playable SoundCloud stream")
 
+                        headers = {
+                            str(key): str(value)
+                            for key, value in (resolved.get("http_headers") or {}).items()
+                        }
+
                         return Track(
-                            title=str(candidate.get("title") or "Unknown track"),
-                            webpage_url=str(candidate.get("webpage_url") or ""),
+                            title=str(resolved.get("title") or candidate.get("title") or "Unknown track"),
+                            webpage_url=str(
+                                resolved.get("webpage_url")
+                                or candidate.get("webpage_url")
+                                or ""
+                            ),
                             stream_url=stream_url,
-                            duration=candidate.get("duration"),
+                            duration=resolved.get("duration") or candidate.get("duration"),
+                            http_headers=headers,
                         )
                     except Exception as error:
                         last_error = error
 
-                raise RuntimeError(f"No playable SoundCloud result: {last_error}")
+                best_title = str(ranked[0].get("title") or "Unknown track")
+                raise RuntimeError(
+                    f"No playable SoundCloud result for '{query}' (best match: {best_title}): {last_error}"
+                )
 
         return await loop.run_in_executor(None, extract)
 
@@ -144,6 +214,10 @@ class Music(commands.Cog):
                             webpage_url=str(info.get("webpage_url") or f"https://archive.org/details/{identifier}"),
                             stream_url=stream_url,
                             duration=info.get("duration"),
+                            http_headers={
+                                str(key): str(value)
+                                for key, value in (info.get("http_headers") or {}).items()
+                            },
                         )
                     except Exception as error:
                         last_error = error
@@ -234,10 +308,21 @@ class Music(commands.Cog):
                 print(f"⚠️ Could not continue music queue in guild {guild_id}: {callback_error}")
 
         try:
+            ffmpeg_options = dict(FFMPEG_OPTIONS)
+            if track.http_headers:
+                header_lines = "".join(
+                    f"{key}: {value}\r\n"
+                    for key, value in track.http_headers.items()
+                )
+                ffmpeg_options["before_options"] = (
+                    f"-headers {header_lines!r} "
+                    + ffmpeg_options["before_options"]
+                )
+
             source = discord.FFmpegPCMAudio(
                 track.stream_url,
                 executable=self.ffmpeg_executable,
-                **FFMPEG_OPTIONS,
+                **ffmpeg_options,
             )
             voice.play(source, after=after)
         except Exception as error:
@@ -355,9 +440,14 @@ class Music(commands.Cog):
             player.current = track
             await self._play_next(interaction.guild.id)
 
+            await asyncio.sleep(0.75)
             if player.voice is None or not player.voice.is_playing():
                 player.current = None
-                raise RuntimeError("The audio stream could not be started")
+                await interaction.followup.send(
+                    "❌ I found the track, but the audio stream could not be played.",
+                    ephemeral=True,
+                )
+                return
 
             embed = discord.Embed(
                 title="🎵 Now Playing",
