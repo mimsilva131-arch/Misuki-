@@ -1,9 +1,8 @@
-const CACHE_NAME = "misuki-pwa-v5";
+const CACHE_NAME = "misuki-pwa-v6";
 const APP_SHELL = [
     "/app",
     "/manifest.json",
-    "/assets/images/pwa-192.png?v=2",
-    "/assets/images/pwa-512.png?v=2",
+    "/assets/images/icon.png?v=3",
     "/assets/images/favicon.png?v=7"
 ];
 
@@ -72,8 +71,8 @@ self.addEventListener("push", function (event) {
     const title = data.title || "Misuki";
     const options = {
         body: data.body || "",
-        icon: data.icon || "/assets/images/favicon.png?v=7",
-        badge: data.badge || "/assets/images/favicon.png?v=7",
+        icon: data.icon || "/assets/images/icon.png?v=3",
+        badge: data.badge || "/assets/images/icon.png?v=3",
         tag: data.tag || "misuki-notification",
         renotify: true,
         data: {
