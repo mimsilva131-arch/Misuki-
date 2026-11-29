@@ -16,7 +16,7 @@ from discord.ext import commands
 from dotenv import load_dotenv
 
 from cogs.utility import get_server_translation, get_bot_permissions_for_interaction
-from database_failover import connect_database, failover_monitor
+from backend.database_failover import connect_database, failover_monitor
 
 
 load_dotenv(override=False)
