@@ -53,6 +53,6 @@ body{min-height:100dvh;background:radial-gradient(circle at 50% -10%,rgba(88,101
 <script>
 (async()=>{try{const r=await fetch('/api/bot-status',{cache:'no-store'});const d=await r.json();const online=String(d.status||'').toLowerCase()==='online';document.getElementById('statusText').textContent=online?'Misuki is online':'Misuki is currently offline';document.getElementById('statusDot').classList.toggle('online',online)}catch(e){document.getElementById('statusText').textContent='Bot status unavailable'}})();
 </script>
-<script src="/js/pwa.js?v=6" defer></script>
+<script src="/js/pwa.js?v=7" defer></script>
 </body>
 </html>
