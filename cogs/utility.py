@@ -59,7 +59,7 @@ BOT_COMMAND_PERMISSIONS = {
     "ticket": {"manage_channels"},
     "verify": {"manage_roles"},
     "warn": {"moderate_members"},
-    "warnings": {"moderate_members},
+    "warnings": {"moderate_members"},
     "unwarn": {"moderate_members"},
     "clearwarnings": {"moderate_members"},
     "clear": {"manage_messages"},
