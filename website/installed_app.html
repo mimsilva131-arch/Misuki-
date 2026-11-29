@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d12">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/png" href="/assets/images/icon.png?v=3">
+<title>Misuki</title>
+<style>
+:root{color-scheme:dark;--bg:#080a10;--card:rgba(255,255,255,.055);--border:rgba(255,255,255,.09);--muted:rgba(245,247,251,.62);--blue:#5865f2}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:var(--bg);color:#f5f7fb;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+body{min-height:100dvh;background:radial-gradient(circle at 50% -10%,rgba(88,101,242,.22),transparent 42%),var(--bg)}
+.app{min-height:100dvh;max-width:760px;margin:auto;padding:calc(22px + env(safe-area-inset-top)) 18px calc(88px + env(safe-area-inset-bottom))}
+.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:26px}.brand{display:flex;align-items:center;gap:12px}.brand img{width:46px;height:46px;border-radius:13px;object-fit:contain}.brand strong{font-size:20px}.brand small{display:block;color:var(--muted);margin-top:2px}
+.iconbtn{width:42px;height:42px;border:1px solid var(--border);border-radius:12px;background:var(--card);color:#fff;font-size:18px}
+.hero{padding:24px;border:1px solid var(--border);border-radius:24px;background:linear-gradient(145deg,rgba(88,101,242,.18),rgba(255,255,255,.045));box-shadow:0 24px 70px rgba(0,0,0,.24);margin-bottom:18px}
+.eyebrow{font-size:12px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:#bfc7ff}.hero h1{font-size:clamp(30px,8vw,46px);line-height:1.02;margin:8px 0 10px}.hero p{margin:0;color:var(--muted);line-height:1.6}
+.status{display:flex;align-items:center;gap:8px;margin-top:18px;font-size:13px}.dot{width:9px;height:9px;border-radius:50%;background:#7c8799}.dot.online{background:#45d483;box-shadow:0 0 12px rgba(69,212,131,.55)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.card{padding:18px;border:1px solid var(--border);border-radius:18px;background:var(--card)}.card h2{font-size:16px;margin:0 0 7px}.card p{margin:0;color:var(--muted);font-size:13px;line-height:1.5}.card a{display:block;color:#fff;text-decoration:none}
+.action{margin-top:12px;min-height:46px;display:flex;align-items:center;justify-content:center;border-radius:12px;background:var(--blue);font-weight:750}.secondary{background:rgba(255,255,255,.07);border:1px solid var(--border)}
+.bottom{position:fixed;left:50%;bottom:calc(10px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(720px,calc(100% - 24px));display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:7px;border:1px solid var(--border);border-radius:18px;background:rgba(10,12,18,.88);backdrop-filter:blur(20px);box-shadow:0 18px 50px rgba(0,0,0,.45)}
+.bottom a{min-height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--muted);text-decoration:none;font-size:11px;border-radius:12px}.bottom a:hover,.bottom a.active{background:rgba(88,101,242,.16);color:#fff}.bottom b{font-size:17px}
+@media(max-width:430px){.grid{grid-template-columns:1fr}.hero{padding:20px}.app{padding-left:14px;padding-right:14px}}
+</style>
+</head>
+<body>
+<div class="app">
+<header class="top">
+  <div class="brand"><img src="/assets/images/icon.png?v=3" alt="Misuki"><div><strong>Misuki</strong><small>Discord bot control</small></div></div>
+  <button class="iconbtn" onclick="location.href='/menu'" aria-label="Menu">☰</button>
+</header>
+<section class="hero">
+  <div class="eyebrow">Misuki App</div>
+  <h1>Everything in one place.</h1>
+  <p>Manage your Misuki servers, check the bot and access the dashboard from a fast mobile-first interface.</p>
+  <div class="status"><span id="statusDot" class="dot"></span><span id="statusText">Checking bot status…</span></div>
+</section>
+<section class="grid">
+  <a class="card" href="/dashboard"><h2>🛠️ Dashboard</h2><p>Manage authorized servers and Misuki settings.</p><span class="action">Open dashboard</span></a>
+  <a class="card" href="/statistics"><h2>📊 Statistics</h2><p>See Misuki activity and service information.</p><span class="action secondary">View statistics</span></a>
+  <a class="card" href="/documentation"><h2>📚 Documentation</h2><p>Guides and information about using Misuki.</p><span class="action secondary">Open docs</span></a>
+  <a class="card" href="/support"><h2>💬 Support</h2><p>Get help when you need it.</p><span class="action secondary">Get support</span></a>
+</section>
+</div>
+<nav class="bottom" aria-label="App navigation">
+  <a href="/installed-app" class="active"><b>⌂</b>Home</a>
+  <a href="/dashboard"><b>▣</b>Dashboard</a>
+  <a href="/"><b>◉</b>Website</a>
+</nav>
+<script>
+(async()=>{try{const r=await fetch('/api/bot-status',{cache:'no-store'});const d=await r.json();const online=String(d.status||'').toLowerCase()==='online';document.getElementById('statusText').textContent=online?'Misuki is online':'Misuki is currently offline';document.getElementById('statusDot').classList.toggle('online',online)}catch(e){document.getElementById('statusText').textContent='Bot status unavailable'}})();
+</script>
+<script src="/js/pwa.js?v=6" defer></script>
+</body>
+</html>
