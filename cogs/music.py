@@ -3,8 +3,10 @@
 # =========================================================
 
 import asyncio
+import ctypes.util
 import re
 import requests
+import shlex
 import subprocess
 from dataclasses import dataclass, field
 from typing import Optional
@@ -58,6 +60,40 @@ class Music(commands.Cog):
         self.players: dict[int, GuildPlayer] = {}
         self._extract_lock = asyncio.Lock()
         self.ffmpeg_executable = imageio_ffmpeg.get_ffmpeg_exe()
+        self.opus_library = self._load_opus()
+
+        print(
+            f"🎵 Music cog loaded. FFmpeg={self.ffmpeg_executable!r}, "
+            f"opus_loaded={discord.opus.is_loaded()}, opus_library={self.opus_library!r}"
+        )
+
+    @staticmethod
+    def _load_opus() -> Optional[str]:
+        if discord.opus.is_loaded():
+            return "already-loaded"
+
+        candidates = [
+            ctypes.util.find_library("opus"),
+            "libopus.so.0",
+            "libopus.so",
+            "/usr/lib/x86_64-linux-gnu/libopus.so.0",
+            "/usr/lib/aarch64-linux-gnu/libopus.so.0",
+        ]
+
+        seen = set()
+        for candidate in candidates:
+            if not candidate or candidate in seen:
+                continue
+            seen.add(candidate)
+            try:
+                discord.opus.load_opus(candidate)
+                print(f"🎵 Loaded Discord Opus library: {candidate}")
+                return candidate
+            except Exception as error:
+                print(f"⚠️ Could not load Opus library {candidate!r}: {error}")
+
+        print("❌ No system Opus library could be loaded by discord.py.")
+        return None
 
     def player_for(self, guild_id: int) -> GuildPlayer:
         return self.players.setdefault(guild_id, GuildPlayer())
@@ -84,7 +120,10 @@ class Music(commands.Cog):
         artist = cls._normalize_search_text(str(candidate.get("artist") or candidate.get("uploader") or ""))
         if artist and artist in wanted:
             score += 15
-        for marker, penalty in (("cover",18),("remix",12),("sped up",10),("slowed",10),("live",8),("karaoke",20),("instrumental",8),("nightcore",12)):
+        for marker, penalty in (
+            ("cover",18),("remix",12),("sped up",10),("slowed",10),
+            ("live",8),("karaoke",20),("instrumental",8),("nightcore",12)
+        ):
             if marker not in wanted and marker in title:
                 score -= penalty
         return score
@@ -266,7 +305,7 @@ class Music(commands.Cog):
                 f"{key}: {value}\r\n" for key, value in safe_headers.items()
             )
             ffmpeg_options["before_options"] = (
-                f"-headers {__import__('shlex').quote(header_lines)} "
+                f"-headers {shlex.quote(header_lines)} "
                 + ffmpeg_options["before_options"]
             )
 
@@ -279,18 +318,14 @@ class Music(commands.Cog):
             f"opus_loaded={discord.opus.is_loaded()}"
         )
 
-        stderr_pipe = subprocess.PIPE
         try:
-            # Feed already encoded Opus frames to Discord instead of making
-            # discord.py/PyNaCl decode PCM and encode it again. This removes
-            # one entire codec layer and is especially useful on constrained
-            # Render instances.
-            source = discord.FFmpegOpusAudio(
+            if not discord.opus.is_loaded():
+                return False, "Discord Opus encoder is not available on this host."
+
+            source = discord.FFmpegPCMAudio(
                 track.stream_url,
                 executable=self.ffmpeg_executable,
-                stderr=stderr_pipe,
-                bitrate=128,
-                codec="libopus",
+                stderr=subprocess.PIPE,
                 **ffmpeg_options,
             )
             voice.play(source, after=lambda error: self._after_playback(guild_id, error))
@@ -329,8 +364,9 @@ class Music(commands.Cog):
             return False, "FFmpeg did not start producing audio."
 
         print(
-            f"🔊 Voice playback active: speaking={getattr(voice, 'is_connected', lambda: False)()} "
-            f"playing={voice.is_playing()} paused={voice.is_paused()}"
+            f"🔊 Voice playback active: connected={voice.is_connected()} "
+            f"playing={voice.is_playing()} paused={voice.is_paused()} "
+            f"opus_loaded={discord.opus.is_loaded()}"
         )
         return True, ""
 
@@ -378,7 +414,10 @@ class Music(commands.Cog):
             if ok:
                 if candidate is not track:
                     player.current = candidate
-                print(f"🎵 Audio playback started with candidate {index + 1}/{len(candidates)}: {candidate.title!r}")
+                print(
+                    f"🎵 Audio playback started with candidate "
+                    f"{index + 1}/{len(candidates)}: {candidate.title!r}"
+                )
                 return True
 
             print(
@@ -622,4 +661,3 @@ class Music(commands.Cog):
 
 async def setup(bot: commands.Bot):
     await bot.add_cog(Music(bot))
-    print("🎵 Music cog loaded.")
