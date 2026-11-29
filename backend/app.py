@@ -8050,6 +8050,17 @@ def send_web_push_notification(user_id, title, body, url="/advertise/status"):
 
 
 @app.route(
+    "/manifest.json"
+)
+def pwa_manifest():
+    return send_from_directory(
+        BASE_DIR,
+        "manifest.json",
+        mimetype="application/manifest+json"
+    )
+
+
+@app.route(
     "/service-worker.js"
 )
 def notification_service_worker():
