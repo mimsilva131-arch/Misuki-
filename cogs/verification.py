@@ -13,6 +13,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from dotenv import load_dotenv
+from database_failover import connect_database
 
 
 # =========================================================
@@ -43,10 +44,7 @@ def get_database_connection():
             "DATABASE_URL não está configurado."
         )
 
-    return psycopg2.connect(
-        DATABASE_URL,
-        connect_timeout=10
-    )
+    return connect_database()
 
 
 # =========================================================
