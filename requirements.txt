@@ -3,10 +3,10 @@ requests
 psycopg2-binary
 python-dotenv
 gunicorn
-discord.py
+discord.py[voice] @ git+https://github.com/Snazzah/discord.py.git@283cafbd45f967fad61fbd14580dca1302122f34
 asyncpg
 pywebpush
 imageio-ffmpeg
 yt-dlp
 PyNaCl
-davey
+davey>=0.2.0
