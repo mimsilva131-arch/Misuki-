@@ -17,7 +17,9 @@
         img{width:88px;height:88px;border-radius:20px;margin-bottom:20px}
         h1{margin:0 0 12px;font-size:clamp(28px,7vw,42px)}
         p{margin:0 auto 20px;max-width:470px;color:rgba(245,247,251,.68);line-height:1.6}
-        .status{margin-top:20px;padding:12px;border-radius:12px;background:rgba(255,255,255,.06);color:rgba(245,247,251,.75);font-size:14px}
+        button{border:0;border-radius:12px;padding:13px 20px;background:#5865f2;color:#fff;font:600 15px system-ui,sans-serif;cursor:pointer}
+        button:disabled{opacity:.65;cursor:wait}
+        .status{margin-top:20px;padding:12px;border-radius:12px;background:rgba(255,255,255,.06);color:rgba(245,247,251,.75);font-size:14px;line-height:1.5}
         a{display:inline-block;margin-top:18px;color:#fff;text-decoration:none;opacity:.8}
         a:hover{opacity:1}
     </style>
@@ -26,11 +28,11 @@
 <main>
     <img src="/assets/images/pwa-192.png" alt="Misuki">
     <h1>Misuki</h1>
-    <p>A aplicação web do Misuki está pronta para ser instalada. O Chrome controla a confirmação final da instalação.</p>
-    <install id="misukiNativeInstall"></install>
+    <p>A aplicação Misuki pode ser instalada no Android através do Chrome.</p>
+    <button id="misukiInstallButton" type="button">Instalar Misuki</button>
     <div id="misukiPwaInstallStatus" class="status">A verificar a instalação…</div>
     <a href="/">Voltar ao Misuki</a>
 </main>
-<script src="/js/pwa.js?v=4" defer></script>
+<script src="/js/pwa.js?v=5" defer></script>
 </body>
 </html>
