@@ -6,6 +6,7 @@ import os
 import time
 
 import psycopg2
+from database_manager import get_connection
 
 import discord
 from discord import app_commands
