@@ -1011,6 +1011,7 @@ EXTENSIONS = [
     "cogs.impersonate",
     "cogs.maintenance",
     "cogs.music",
+    "cogs.games",
 ]
 
 
