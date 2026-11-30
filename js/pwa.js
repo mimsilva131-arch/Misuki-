@@ -2,11 +2,10 @@
     let deferredPrompt = null;
     let installButton = null;
     let statusElement = null;
-    let reloadingForServiceWorker = false;
-    let installInProgress = false;
+        let installInProgress = false;
 
     const INSTALL_STATE_KEY = "misuki_pwa_installed_v3";
-    const PWA_BUILD = "v13";
+    const PWA_BUILD = "v14";
 
     const isStandalone = () =>
         window.matchMedia("(display-mode: standalone)").matches ||
@@ -280,19 +279,13 @@
         showAlreadyInstalled();
     });
 
-    navigator.serviceWorker?.addEventListener("controllerchange", () => {
-        if (reloadingForServiceWorker) return;
-        reloadingForServiceWorker = true;
-        window.location.reload();
-    });
-
     window.addEventListener("load", async () => {
         bindInstallUi();
 
         if ("serviceWorker" in navigator) {
             try {
                 const registration = await navigator.serviceWorker.register(
-                    "/service-worker.js?v=19",
+                    "/service-worker.js?v=20",
                     { scope: "/" }
                 );
                 await Promise.race([registration.update(), new Promise(resolve => setTimeout(resolve, 3000))]);
