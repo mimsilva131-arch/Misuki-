@@ -98,10 +98,14 @@ def check_primary() -> bool:
         with _lock:
             _state["consecutive_failures"] += 1
             _state["last_primary_failure"] = now
+        with _lock:
+            failures = _state["consecutive_failures"]
         print(
             "⚠️ Primary database health check failed "
-            f"({ _state['consecutive_failures'] }/{_FAILURE_THRESHOLD}): {exc}"
+            f"({failures}/{_FAILURE_THRESHOLD}): {exc}"
         )
+        if failures >= _FAILURE_THRESHOLD:
+            activate_emergency()
         return False
 
 
