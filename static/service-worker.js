@@ -1,8 +1,6 @@
-const CACHE_NAME = "misuki-pwa-v15";
+const CACHE_NAME = "misuki-pwa-v16";
 const APP_SHELL = [
-    "/app",
-    "/installed-app",
-    "/manifest.json",
+    "/manifest.json?v=16",
     "/assets/images/icon.png?v=3",
     "/assets/images/favicon.png?v=7"
 ];
@@ -41,7 +39,6 @@ self.addEventListener("fetch", (event) => {
         fetch(event.request)
             .then((response) => {
                 if (response.ok && (
-                    event.request.mode === "navigate" ||
                     url.pathname === "/manifest.json"
                 )) {
                     const copy = response.clone();
