@@ -8236,6 +8236,25 @@ def read_notifications():
         return jsonify({"error": "Could not update notifications."}), 500
 
 
+@app.route("/api/notifications/subscribe", methods=["DELETE"])
+def unsubscribe_notifications():
+    user=get_user()
+    if not user:
+        return jsonify({"error":"Login required."}),401
+    payload=request.get_json(silent=True) or {}
+    endpoint=str(payload.get("endpoint") or "").strip()
+    if not endpoint:
+        return jsonify({"error":"Invalid notification subscription."}),400
+    try:
+        with database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute("DELETE FROM notification_subscriptions WHERE user_id=%s AND endpoint=%s",(str(user.get("id")),endpoint))
+            connection.commit()
+        return jsonify({"success":True})
+    except Exception as error:
+        print(f"❌ Notification unsubscribe error: {error}")
+        return jsonify({"error":"Could not disable notifications."}),500
+
 @app.route(
     "/api/notifications/subscribe",
     methods=["POST"]
