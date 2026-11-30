@@ -8282,7 +8282,7 @@ def subscribe_notifications():
     now = utc_now().isoformat()
 
     try:
-        with database_connection() as connection:
+        with managed_database_connection(application_name="misuki-notifications") as connection:
             with connection.cursor() as cursor:
                 cursor.execute(
                     """
@@ -8755,19 +8755,17 @@ def _check_health_database():
     if now - _health_db_cache["checked_at"] < HEALTH_DB_CACHE_TTL:
         return _health_db_cache["status"]
 
-    database_url = os.getenv("DATABASE_URL")
-    if not database_url:
+    try:
+        # Health must use the same managed primary/fallback path as the
+        # application instead of checking DATABASE_URL directly.
+        with managed_database_connection(application_name="misuki-health") as connection:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT 1")
+        status = "operational"
+    except Exception as error:
+        print(f"⚠️ Health database check failed: {error}")
         status = "down"
-    else:
-        try:
-            with psycopg2.connect(
-                database_url, sslmode="require", connect_timeout=2, application_name="misuki-health"
-            ) as connection:
-                with connection.cursor() as cursor:
-                    cursor.execute("SELECT 1")
-            status = "operational"
-        except Exception:
-            status = "down"
+
     _health_db_cache["checked_at"] = now
     _health_db_cache["status"] = status
     return status
