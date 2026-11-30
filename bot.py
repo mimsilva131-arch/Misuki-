@@ -52,7 +52,16 @@ RUNTIME_STATUS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "
 def write_runtime_status(status):
     try:
         os.makedirs(os.path.dirname(RUNTIME_STATUS_FILE), exist_ok=True)
-        payload = {"status": str(status), "last_seen": time.time(), "version": MISUKI_VERSION}
+        now = time.time()
+        payload = {
+            "status": str(status),
+            "last_seen": now,
+            "version": MISUKI_VERSION,
+            "gateway_connected": bool(GATEWAY_CONNECTED),
+            "ready": bool(bot.is_ready()) if "bot" in globals() else False,
+            "guild_count": len(bot.guilds) if "bot" in globals() else 0,
+            "latency": round(bot.latency * 1000) if "bot" in globals() and bot.is_ready() else None,
+        }
         temporary_file = RUNTIME_STATUS_FILE + ".tmp"
         with open(temporary_file, "w", encoding="utf-8") as file:
             json.dump(payload, file)
@@ -731,13 +740,13 @@ async def website_heartbeat_loop():
     await bot.wait_until_ready()
     while not bot.is_closed():
         try:
-            status = "Online" if bot.is_ready() else "Offline"
+            status = "Online" if GATEWAY_CONNECTED and bot.is_ready() else "Offline"
             write_runtime_status(status)
         except asyncio.CancelledError:
             raise
         except Exception as error:
             print(f"⚠️ Website bot heartbeat failed: {error}")
-        await asyncio.sleep(60)
+        await asyncio.sleep(10)
 
 
 async def heartbeat_loop():
