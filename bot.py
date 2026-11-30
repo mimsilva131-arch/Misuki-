@@ -16,7 +16,7 @@ from discord.ext import commands
 from dotenv import load_dotenv
 
 from cogs.utility import get_server_translation, get_bot_permissions_for_interaction
-from database_manager import get_connection as get_database_connection
+from database_manager import get_connection as _managed_get_database_connection
 
 
 load_dotenv(override=False)
@@ -438,7 +438,7 @@ def get_uptime():
 
 
 def get_database_connection():
-    return get_database_connection()
+    return _managed_get_database_connection(application_name="misuki-bot")
 
 
 def initialize_statistics_database():
