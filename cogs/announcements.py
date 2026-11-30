@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 import discord
 import psycopg2
+from database_manager import get_connection
 
 from discord import app_commands
 from discord.ext import commands
