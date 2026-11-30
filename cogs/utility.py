@@ -661,9 +661,10 @@ TRANSLATIONS = {
 
 
 def get_db_connection():
-    if not DATABASE_URL:
+    try:
+        return get_connection(application_name="misuki-utility")
+    except Exception:
         return None
-    return psycopg2.connect(DATABASE_URL, connect_timeout=10)
 
 
 def initialize_preferences_database():
