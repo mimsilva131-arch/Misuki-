@@ -9068,6 +9068,31 @@ def _app_music_authorized_guilds(user):
         if guild_id in bot_guilds
     ]
 
+@app.route("/api/app/profile", methods=["GET"])
+def app_profile():
+    user = get_user()
+    if not user:
+        return jsonify({"authenticated": False}), 401
+
+    avatar_url = None
+    if user.get("id") and user.get("avatar"):
+        avatar_url = (
+            f"https://cdn.discordapp.com/avatars/"
+            f"{user['id']}/{user['avatar']}.png?size=128"
+        )
+
+    return jsonify({
+        "authenticated": True,
+        "user": {
+            "id": str(user.get("id") or ""),
+            "username": user.get("username") or "",
+            "global_name": user.get("global_name") or "",
+            "avatar_url": avatar_url,
+        },
+        "plan": "free",
+    })
+
+
 @app.route("/api/app/music/guilds", methods=["GET"])
 def app_music_guilds():
     user = get_user()
