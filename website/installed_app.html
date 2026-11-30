@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#080a10">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="manifest" href="/manifest.json">
+<link rel="manifest" href="/manifest.json?v=16">
 <link rel="icon" href="/assets/images/icon.png?v=3">
 <title>Misuki</title>
 <style>
@@ -30,7 +30,7 @@ button,input,select{font:inherit}button{cursor:pointer}.refresh,.primary,.contro
 </style>
 </head>
 <body>
-<div class="version">v1.4.0</div>
+<div class="version">v1.5.0</div>
 <div class="app">
 <header><div class="brand"><img src="/assets/images/icon.png?v=3" alt="Misuki"><div><strong>Misuki</strong><span>Control centre</span></div></div><button class="control" style="margin-left:auto;padding:9px 12px;border-radius:12px" onclick="showView('settings')">⚙ Settings</button></header>
 <main>
@@ -91,7 +91,7 @@ function togglePause(){musicControl(currentPaused?"resume":"pause")}
 function setVolume(value){currentVolume=Number(value);clearTimeout(window.volumeTimer);window.volumeTimer=setTimeout(()=>musicControl("volume",{volume:currentVolume}),180)}
 function refreshAll(){refreshData();loadMusicGuilds();loadMusicState()}
 applyTheme();applyAppLanguage();renderHealthHistory();refreshData();loadMusicGuilds();loadMusicState();loadProfile();loadLicenseSpending();musicTimer=setInterval(loadMusicState,1500);
-if("serviceWorker"in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js?v=15",{scope:"/"}).catch(()=>{}))}
+if("serviceWorker"in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js?v=16",{scope:"/"}).then(reg=>reg.update()).catch(()=>{}))}
 </script>
 <div id="planModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="planTitle" onclick="if(event.target===this)closePlanModal()"><div class="modal modal-wide"><h3 id="planTitle">Plans & benefits</h3><p>Compare the available Misuki plans. Your current plan is highlighted.</p><div class="plans"><div class="plan-card current"><h4>Misuki Free</h4><div class="plan-price">Free</div><ul><li>Core Misuki app</li><li>System monitoring</li><li>Music controls</li><li>Basic support access</li></ul><button class="plan-button" onclick="closePlanModal()">Current plan</button></div><div class="plan-card"><h4>Misuki Plus</h4><div class="plan-price">Coming soon</div><ul><li>Everything in Free</li><li>Advanced features</li><li>More customization</li><li>Priority support</li></ul><button class="plan-button" disabled style="opacity:.55;cursor:not-allowed">Coming soon</button></div></div><button class="refresh" onclick="closePlanModal()">Close</button></div></div><div id="clearDataModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="clearDataTitle" onclick="if(event.target===this)closeClearDataModal()"><div class="modal"><h3 id="clearDataTitle">Clear local data?</h3><p>This will remove your app preferences and local health history from this device. Your Discord account, servers, music data and Misuki server data will not be affected.</p><div class="modal-actions"><button class="modal-cancel" onclick="closeClearDataModal()">Cancel</button><button class="modal-danger" onclick="confirmClearLocalData()">Clear data</button></div></div></div></body>
 </html>
