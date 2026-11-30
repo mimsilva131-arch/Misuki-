@@ -11,7 +11,7 @@ from urllib.parse import urlencode
 import requests
 import psycopg2
 import psycopg2.extras
-from psycopg2.pool import ThreadedConnectionPool
+from database_manager import get_connection as managed_database_connection, fallback_configured
 
 from flask import (
     Flask,
@@ -23,7 +23,6 @@ from flask import (
 )
 
 from dotenv import load_dotenv
-from backend.database_failover import connect_database
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 
@@ -257,31 +256,7 @@ discord_http = requests.Session()
 # DATABASE CONNECTION POOL
 # =========================================================
 
-db_pool = None
-
-
-if DATABASE_URL:
-
-    try:
-
-        db_pool = ThreadedConnectionPool(
-            1,
-            10,
-            DATABASE_URL,
-            sslmode="require"
-        )
-
-        print(
-            "✅ PostgreSQL connection pool created."
-        )
-
-    except Exception as error:
-
-        print(
-            f"❌ PostgreSQL pool error: {error}"
-        )
-
-        db_pool = None
+db_pool = bool(os.getenv("DATABASE_URL") or fallback_configured())
 
 
 # =========================================================
@@ -290,8 +265,9 @@ if DATABASE_URL:
 
 @contextmanager
 def database_connection():
-    """Use the primary PostgreSQL or the validated emergency fallback."""
-    connection = connect_database()
+    if not db_pool:
+        raise RuntimeError("PostgreSQL connection is not configured.")
+    connection = managed_database_connection(application_name="misuki-oauth2")
     try:
         yield connection
     except Exception:
@@ -301,11 +277,6 @@ def database_connection():
             pass
         raise
     finally:
-        try:
-            if not connection.closed:
-                connection.rollback()
-        except Exception:
-            pass
         try:
             connection.close()
         except Exception:
