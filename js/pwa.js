@@ -6,7 +6,7 @@
     let installInProgress = false;
 
     const INSTALL_STATE_KEY = "misuki_pwa_installed_v3";
-    const PWA_BUILD = "v10";
+    const PWA_BUILD = "v11";
 
     const isStandalone = () =>
         window.matchMedia("(display-mode: standalone)").matches ||
@@ -292,7 +292,7 @@
         if ("serviceWorker" in navigator) {
             try {
                 const registration = await navigator.serviceWorker.register(
-                    "/service-worker.js?v=10",
+                    "/service-worker.js?v=11",
                     { scope: "/" }
                 );
                 await Promise.race([registration.update(), new Promise(resolve => setTimeout(resolve, 3000))]);
