@@ -541,6 +541,9 @@ def database_availability_guard():
 
     # The error page and its assets must remain reachable while PostgreSQL is down.
     excluded_paths = {
+        "/",
+        "/login",
+        "/advertise",
         "/database-error",
         "/health",
         "/manifest.json",
@@ -3005,7 +3008,11 @@ def is_admin(user=None):
 
     if user is None:
 
+        try:
         user = get_user()
+    except Exception as error:
+        print(f"⚠️ Homepage user lookup unavailable: {error}")
+        user = None
 
     if not user:
         return False
