@@ -148,16 +148,24 @@ const status=val(runtime.status||bot.status,"Unavailable");
 const latency=val(runtime.latency??bot.latency,"Unavailable");
 const uptime=val(runtime.uptime,"Unavailable");
 const database=val(current.database,"Unavailable");
-const botOnline=String(status).toLowerCase()==="online";
+const apiOperational=String(current.api||health.status||"").toLowerCase()==="operational";
 const databaseOk=String(database).toLowerCase()==="operational";
-const overallOk=botOnline&&databaseOk;
+const botOnline=String(status).toLowerCase()==="online";
+const sitePulseOk=Boolean(healthResult&&healthResult.ok&&apiOperational);
+const overallOk=sitePulseOk&&databaseOk&&botOnline;
+
+// The headline/status colour is a single system verdict. The individual
+// Bot/Database rows still show which component is responsible for a problem.
+// This prevents a red system indicator from simultaneously claiming that
+// the whole service is simply "online".
+const overallState=!sitePulseOk?"Site unavailable":!databaseOk?"Database degraded":!botOnline?"Bot offline":"Online";
 
 setText("headline",overallOk?"All systems operational":"Misuki needs attention");
 setText("summary",overallOk?"Everything is running normally.":"One or more Misuki services need attention.");
-setText("statusText",botOnline?"Misuki is online":"Misuki is currently offline");
+setText("statusText",overallOk?"Misuki is online":overallState);
 setText("pulseHeadline",overallOk?"Misuki is healthy":"Misuki needs attention");
-setText("pulseSummary",overallOk?"Everything is running normally.":"Check the system health below for the affected service.");
-setText("pulseState",overallOk?"Systems operational":botOnline?"Bot online · attention needed":"Bot offline");
+setText("pulseSummary",overallOk?"Everything is running normally.":"The system pulse is following the live site, database and bot state.");
+setText("pulseState",overallOk?"Systems operational":overallState);
 document.getElementById("pulseDot").className="dot "+(overallOk?"online":"offline");
 document.getElementById("statusDot").className="dot "+(overallOk?"online":"offline");
 
