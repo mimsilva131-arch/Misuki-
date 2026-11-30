@@ -96,7 +96,8 @@
                 cookies: "Cookies",
                 logout: "Logout",
                 login: "Login with Discord",
-                license_management: "License Management"
+                license_management: "License Management",
+                download_app: "Download the APP"
             },
 
             licenses: {
@@ -530,7 +531,8 @@
                 cookies: "Cookies",
                 logout: "Terminar sessão",
                 login: "Entrar com o Discord",
-                license_management: "Gestão de licenças"
+                license_management: "Gestão de licenças",
+                download_app: "Descarregar a APP"
             },
 
             licenses: {
@@ -962,7 +964,8 @@
                 cookies: "Cookies",
                 logout: "Abmelden",
                 login: "Mit Discord anmelden",
-                license_management: "Lizenzverwaltung"
+                license_management: "Lizenzverwaltung",
+                download_app: "APP herunterladen"
             },
 
             licenses: {
@@ -1393,7 +1396,8 @@
                 cookies: "Cookies",
                 logout: "Cerrar sesión",
                 login: "Iniciar sesión con Discord",
-                license_management: "Gestión de licencias"
+                license_management: "Gestión de licencias",
+                download_app: "Descargar la APP"
             },
 
             licenses: {
@@ -1823,7 +1827,8 @@
                 cookies: "Cookies",
                 logout: "Se déconnecter",
                 login: "Se connecter avec Discord",
-                license_management: "Gestion des licences"
+                license_management: "Gestion des licences",
+                download_app: "Télécharger l’APP"
             },
 
             licenses: {
