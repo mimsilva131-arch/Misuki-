@@ -1059,3 +1059,28 @@ header.container {
 .language-dropdown button {
     min-height: 42px;
 }
+
+
+/* APP DOWNLOAD MENU ITEM */
+.menu .menu-app-link {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.menu-app-icon {
+    width: 20px;
+    height: 20px;
+    flex: 0 0 20px;
+    display: grid;
+    place-items: center;
+    color: currentColor;
+}
+.menu-app-icon svg {
+    width: 19px;
+    height: 19px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
