@@ -443,6 +443,13 @@ def maintenance_guard():
     if not state.get("active"):
         return None
 
+    scope=state.get("scope") or "both"
+    if path.startswith("/app") or path.startswith("/installed-app"):
+        if scope not in {"app","both"}:
+            return None
+    elif scope == "app":
+        return None
+
     return _maintenance_response(state)
 
 
@@ -479,7 +486,7 @@ def maintenance_api():
 
     active = bool(payload.get("active"))
     scope = str(payload.get("scope") or "both").lower()
-    if scope not in {"bot", "site", "both"}:
+    if scope not in {"bot", "site", "app", "both"}:
         scope = "both"
 
     with MAINTENANCE_LOCK:
