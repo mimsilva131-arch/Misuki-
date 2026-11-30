@@ -16,6 +16,7 @@ from discord.ext import commands
 from dotenv import load_dotenv
 
 from cogs.utility import get_server_translation, get_bot_permissions_for_interaction
+from database_manager import get_connection as get_database_connection
 
 
 load_dotenv(override=False)
