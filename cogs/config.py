@@ -146,7 +146,10 @@ class Config(commands.Cog):
 
                 unverified_log_channel_id INTEGER,
 
-                ticket_category_id INTEGER
+                ticket_category_id INTEGER,
+                games_all_channel_id INTEGER,
+                games_animal_channel_id INTEGER,
+                games_economy_channel_id INTEGER
             )
         """)
 
@@ -210,6 +213,9 @@ class Config(commands.Cog):
             "verified_log_channel_id": "INTEGER",
             "unverified_log_channel_id": "INTEGER",
             "ticket_category_id": "INTEGER",
+            "games_all_channel_id": "INTEGER",
+            "games_animal_channel_id": "INTEGER",
+            "games_economy_channel_id": "INTEGER",
         }
 
         for column, data_type in migrations.items():
@@ -1359,6 +1365,7 @@ class MainSetupView(discord.ui.View):
             ("verification", text["setup_verification"], "🔐", discord.ButtonStyle.secondary, 2),
             ("jail", text["setup_jail"], "⛓️", discord.ButtonStyle.secondary, 3),
             ("stats", text["setup_stats"], "📊", discord.ButtonStyle.secondary, 3),
+            ("games", "Games", "🎮", discord.ButtonStyle.success, 3),
             ("announcements", text["setup_announcements"], "📢", discord.ButtonStyle.secondary, 3),
         ]
 
@@ -2226,6 +2233,19 @@ class SimpleCategoryButton(discord.ui.Button):
         # -------------------------------------------------
         # TICKETS
         # -------------------------------------------------
+
+        if self.category == "games":
+            guild = interaction.guild
+            def cv(value):
+                return f"<#{value}>" if value else "Not configured"
+            embed = discord.Embed(title="🎮 Games", description=(
+                "Choose which game channel to configure.\n\n"
+                f"**All Games:** {cv(self.config.get_channel_value(guild.id, 'games_all_channel_id'))}\n"
+                f"**Animal Streak:** {cv(self.config.get_channel_value(guild.id, 'games_animal_channel_id'))}\n"
+                f"**Economy:** {cv(self.config.get_channel_value(guild.id, 'games_economy_channel_id'))}"
+            ), color=discord.Color.blurple())
+            await interaction.response.edit_message(embed=embed, view=GamesConfigView(self.config))
+            return
 
         if self.category == "tickets":
 
@@ -3175,3 +3195,53 @@ async def setup(
     await bot.add_cog(
         Config(bot)
     )
+
+class GamesConfigView(discord.ui.View):
+    def __init__(self, config):
+        super().__init__(timeout=600)
+        self.add_item(GameChannelButton(config, "All Games", "games_all_channel_id", "🎮"))
+        self.add_item(GameChannelButton(config, "Animal Streak", "games_animal_channel_id", "🐾"))
+        self.add_item(GameChannelButton(config, "Economy", "games_economy_channel_id", "💰"))
+        self.add_item(BackButton(config))
+
+class GameChannelButton(discord.ui.Button):
+    def __init__(self, config, label, setting, emoji):
+        self.config = config
+        self.setting = setting
+        self.label_name = label
+        super().__init__(label=label, emoji=emoji, style=discord.ButtonStyle.secondary)
+    async def callback(self, interaction):
+        current = self.config.get_channel_value(interaction.guild.id, self.setting)
+        current_text = f"<#{current}>" if current else "Not configured"
+        embed = discord.Embed(title=f"{self.emoji} {self.label_name}", description=f"**Current:** {current_text}\n\nSelect the channel to use for this game.", color=discord.Color.blurple())
+        await interaction.response.edit_message(embed=embed, view=GameChannelSelectionView(self.config, self.label_name, self.setting))
+
+class GameChannelSelectionView(discord.ui.View):
+    def __init__(self, config, label, setting):
+        super().__init__(timeout=600)
+        self.add_item(GameChannelPicker(config, label, setting))
+        self.add_item(RemoveChannelButton(config, label, setting))
+        self.add_item(BackToGamesButton(config))
+
+class GameChannelPicker(discord.ui.ChannelSelect):
+    def __init__(self, config, label, setting):
+        self.config = config
+        self.label_name = label
+        self.setting = setting
+        super().__init__(placeholder="Select a channel...", channel_types=[discord.ChannelType.text], min_values=1, max_values=1)
+    async def callback(self, interaction):
+        channel = self.values[0]
+        await self.config.save_channel(interaction.guild.id, interaction.user.id, self.setting, channel.id)
+        embed = discord.Embed(title="✅ Game Channel Saved", description=f"**{self.label_name}** is now {channel.mention}.", color=discord.Color.green())
+        await interaction.response.edit_message(embed=embed, view=GamesConfigView(self.config))
+
+class BackToGamesButton(discord.ui.Button):
+    def __init__(self, config):
+        self.config = config
+        super().__init__(label="Back", emoji="◀️", style=discord.ButtonStyle.secondary)
+    async def callback(self, interaction):
+        guild = interaction.guild
+        def cv(value):
+            return f"<#{value}>" if value else "Not configured"
+        embed = discord.Embed(title="🎮 Games", description=("Choose which game channel to configure.\n\n" f"**All Games:** {cv(self.config.get_channel_value(guild.id, 'games_all_channel_id'))}\n" f"**Animal Streak:** {cv(self.config.get_channel_value(guild.id, 'games_animal_channel_id'))}\n" f"**Economy:** {cv(self.config.get_channel_value(guild.id, 'games_economy_channel_id'))}"), color=discord.Color.blurple())
+        await interaction.response.edit_message(embed=embed, view=GamesConfigView(self.config))
