@@ -9567,7 +9567,8 @@ def app_license_spending():
 
 @app.route("/api/app/news", methods=["GET"])
 def app_news():
-    """Return staff-published news for the standalone app."""
+    """Return staff-published news and the authenticated user's unread count."""
+    user=get_user()
     try:
         with database_connection() as connection:
             with connection.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cursor:
@@ -9578,20 +9579,81 @@ def app_news():
                         body TEXT NOT NULL,
                         tag TEXT NOT NULL DEFAULT 'NEWS',
                         author_id TEXT NOT NULL,
+                        author_name TEXT NOT NULL DEFAULT 'Misuki Staff',
                         created_at TEXT NOT NULL
                     )
                 """)
+                cursor.execute("ALTER TABLE app_news_items ADD COLUMN IF NOT EXISTS author_name TEXT NOT NULL DEFAULT 'Misuki Staff'")
                 cursor.execute("""
-                    SELECT id, title, body, tag, created_at
+                    CREATE TABLE IF NOT EXISTS app_news_reads (
+                        user_id TEXT NOT NULL,
+                        news_id INTEGER NOT NULL REFERENCES app_news_items(id) ON DELETE CASCADE,
+                        read_at TEXT NOT NULL,
+                        PRIMARY KEY(user_id, news_id)
+                    )
+                """)
+                cursor.execute("""
+                    SELECT id, title, body, tag, author_name, created_at
                     FROM app_news_items
                     ORDER BY created_at DESC, id DESC
                     LIMIT 50
                 """)
                 rows=cursor.fetchall()
-        return jsonify({"ok":True,"items":rows})
+                unread=0
+                if user:
+                    cursor.execute("""
+                        SELECT COUNT(*) AS count
+                        FROM app_news_items n
+                        LEFT JOIN app_news_reads r ON r.news_id=n.id AND r.user_id=%s
+                        WHERE r.news_id IS NULL
+                    """,(str(user.get("id")),))
+                    unread=int(cursor.fetchone()["count"] or 0)
+        items=[]
+        for row in rows:
+            item=dict(row)
+            created=str(item.get("created_at") or "")
+            item["date"]=created[:10] if created else ""
+            item["summary"]=str(item.get("body") or "").replace("\n"," ").strip()
+            if len(item["summary"])>180:
+                item["summary"]=item["summary"][:177].rstrip()+"..."
+            items.append(item)
+        return jsonify({"ok":True,"items":items,"unread":unread})
     except Exception as error:
         print(f"❌ App news error: {error}")
-        return jsonify({"ok":False,"items":[],"error":"News is temporarily unavailable."}),503
+        return jsonify({"ok":False,"items":[],"unread":0,"error":"News is temporarily unavailable."}),503
+
+@app.route("/api/app/news/read", methods=["POST"])
+def app_news_read():
+    user=get_user()
+    if not user:
+        return jsonify({"ok":False,"error":"Login required."}),401
+    payload=request.get_json(silent=True) or {}
+    ids=payload.get("ids") or []
+    if not isinstance(ids,list):
+        ids=[ids]
+    try:
+        news_ids=[int(x) for x in ids if str(x).isdigit()]
+        with database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute("""
+                    CREATE TABLE IF NOT EXISTS app_news_reads (
+                        user_id TEXT NOT NULL,
+                        news_id INTEGER NOT NULL REFERENCES app_news_items(id) ON DELETE CASCADE,
+                        read_at TEXT NOT NULL,
+                        PRIMARY KEY(user_id, news_id)
+                    )
+                """)
+                for news_id in news_ids:
+                    cursor.execute("""
+                        INSERT INTO app_news_reads(user_id,news_id,read_at)
+                        VALUES(%s,%s,%s)
+                        ON CONFLICT(user_id,news_id) DO UPDATE SET read_at=EXCLUDED.read_at
+                    """,(str(user.get("id")),news_id,utc_now().isoformat()))
+            connection.commit()
+        return jsonify({"ok":True})
+    except Exception as error:
+        print(f"❌ App news read error: {error}")
+        return jsonify({"ok":False,"error":"Could not update news status."}),500
 
 @app.route("/api/app/news", methods=["POST"])
 def app_news_create():
@@ -9606,9 +9668,11 @@ def app_news_create():
         return jsonify({"ok":False,"error":"Title and body are required."}),400
     if len(title)>160 or len(body)>5000:
         return jsonify({"ok":False,"error":"News content is too long."}),400
+    author_name=str(user.get("global_name") or user.get("username") or "Misuki Staff").strip()[:100] or "Misuki Staff"
+    now=utc_now().isoformat()
     try:
         with database_connection() as connection:
-            with connection.cursor() as cursor:
+            with connection.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cursor:
                 cursor.execute("""
                     CREATE TABLE IF NOT EXISTS app_news_items (
                         id SERIAL PRIMARY KEY,
@@ -9616,17 +9680,42 @@ def app_news_create():
                         body TEXT NOT NULL,
                         tag TEXT NOT NULL DEFAULT 'NEWS',
                         author_id TEXT NOT NULL,
+                        author_name TEXT NOT NULL DEFAULT 'Misuki Staff',
                         created_at TEXT NOT NULL
                     )
                 """)
+                cursor.execute("ALTER TABLE app_news_items ADD COLUMN IF NOT EXISTS author_name TEXT NOT NULL DEFAULT 'Misuki Staff'")
                 cursor.execute("""
-                    INSERT INTO app_news_items(title,body,tag,author_id,created_at)
-                    VALUES(%s,%s,%s,%s,%s)
+                    INSERT INTO app_news_items(title,body,tag,author_id,author_name,created_at)
+                    VALUES(%s,%s,%s,%s,%s,%s)
                     RETURNING id
-                """,(title,body,tag,str(user.get("id")),utc_now().isoformat()))
-                news_id=cursor.fetchone()[0]
+                """,(title,body,tag,str(user.get("id")),author_name,now))
+                news_id=int(cursor.fetchone()["id"])
+                cursor.execute("""
+                    CREATE TABLE IF NOT EXISTS notification_subscriptions (
+                        id SERIAL PRIMARY KEY,user_id TEXT NOT NULL,endpoint TEXT UNIQUE NOT NULL,
+                        p256dh TEXT NOT NULL,auth TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL
+                    )
+                """)
+                cursor.execute("SELECT DISTINCT user_id FROM notification_subscriptions")
+                subscribed_users=[str(row["user_id"]) for row in cursor.fetchall()]
+                cursor.execute("""
+                    CREATE TABLE IF NOT EXISTS notifications (
+                        id SERIAL PRIMARY KEY,user_id TEXT NOT NULL,type TEXT NOT NULL,title_key TEXT NOT NULL,
+                        body_key TEXT NOT NULL,payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+                        url TEXT NOT NULL DEFAULT '/app',is_read BOOLEAN NOT NULL DEFAULT FALSE,created_at TEXT NOT NULL
+                    )
+                """)
+                for uid in subscribed_users:
+                    cursor.execute("""
+                        INSERT INTO notifications(user_id,type,title_key,body_key,payload,url,is_read,created_at)
+                        VALUES(%s,'app_news',%s,%s,%s,'/app',FALSE,%s)
+                    """,(uid,"news:"+str(news_id),title,json.dumps({"news_id":news_id,"tag":tag}),now))
             connection.commit()
-        return jsonify({"ok":True,"id":news_id})
+        push_count=0
+        for uid in subscribed_users:
+            push_count += send_web_push_notification(uid,"Misuki News",title,"/app")
+        return jsonify({"ok":True,"id":news_id,"notifications":len(subscribed_users),"push_sent":push_count})
     except Exception as error:
         print(f"❌ App news publish error: {error}")
         return jsonify({"ok":False,"error":"Could not publish the news item."}),500
