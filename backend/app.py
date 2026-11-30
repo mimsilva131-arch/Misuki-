@@ -656,13 +656,21 @@ def bot_status():
 @app.route("/app")
 def pwa_app_shell():
     """Stable standalone entry point for both new and existing Misuki PWA installs."""
-    return render_template("installed_app.html")
+    response = make_response(render_template("installed_app.html"))
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Expires"] = "0"
+    return response
 
 
 @app.route("/installed-app")
 def installed_app():
     """Dedicated mobile-first entry point for the installed Misuki PWA."""
-    return render_template("installed_app.html")
+    response = make_response(render_template("installed_app.html"))
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Expires"] = "0"
+    return response
 
 
 @app.route("/database-error")
