@@ -378,7 +378,18 @@ def _promote_backup_b():
             raise RuntimeError("Fallback database has no application tables.")
 
         # A is the immutable pre-failure safety snapshot. B becomes the
-        # operational copy, starting from A's exact state.
+        # operational copy. If Neon disappeared before A could be captured,
+        # the already-connected fallback is the last safe state available;
+        # preserve that state as A before entering emergency mode.
+        with fallback.cursor(cursor_factory=BaseCursor) as cur:
+            cur.execute("SELECT to_regnamespace('misuki_backup_a')")
+            a_exists = cur.fetchone()[0] is not None
+
+        if not a_exists:
+            _snapshot_into_schema(fallback, fallback, "misuki_backup_a", tables)
+
+        # Restore the operational public tables from A. This makes the
+        # promotion deterministic and leaves A untouched as the safety copy.
         with fallback.cursor(cursor_factory=BaseCursor) as cur:
             for table in tables:
                 cur.execute(
