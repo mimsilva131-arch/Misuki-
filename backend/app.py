@@ -643,8 +643,8 @@ def bot_status():
 
 @app.route("/app")
 def pwa_app_shell():
-    """Browser install page for the Misuki PWA."""
-    return render_template("pwa.html")
+    """Stable standalone entry point for both new and existing Misuki PWA installs."""
+    return render_template("installed_app.html")
 
 
 @app.route("/installed-app")
