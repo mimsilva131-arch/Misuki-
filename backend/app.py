@@ -563,6 +563,7 @@ def database_availability_guard():
         "/call",
         "/api/bot-status",
         "/api/notifications/public-key",
+        "/api/notifications/subscribe",
         "/maintenance",
         "/api/maintenance",
         "/installed-app",
