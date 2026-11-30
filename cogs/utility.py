@@ -14,6 +14,7 @@ import json
 from zoneinfo import ZoneInfo
 
 import psycopg2
+from database_manager import get_connection
 from discord import app_commands
 import discord
 from discord.ext import commands
