@@ -8997,13 +8997,21 @@ def _health_payload():
             "incidents": saved.get("incidents", []),
         })
 
+    # The overall health verdict must reflect the live site/API pulse,
+    # database state and Discord bot heartbeat together. The API being reachable
+    # by itself does not mean the whole Misuki service is healthy.
+    overall_operational = all(
+        statuses.get(name) == "operational"
+        for name in ("api", "database", "bot")
+    )
+
     return {
         "days": days,
         "current": statuses,
         "today": today,
         "updated_at": datetime.now(timezone.utc).isoformat(),
         "app_version": MISUKI_VERSION,
-        "status": "operational" if statuses["api"] == "operational" else "degraded",
+        "status": "operational" if overall_operational else "degraded",
         "bot": bot_status,
         "database_failover": database_failover_status(),
     }
