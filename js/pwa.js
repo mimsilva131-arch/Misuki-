@@ -5,7 +5,7 @@
         let installInProgress = false;
 
     const INSTALL_STATE_KEY = "misuki_pwa_installed_v3";
-    const PWA_BUILD = "v12";
+    const PWA_BUILD = "v14";
 
     const isStandalone = () =>
         window.matchMedia("(display-mode: standalone)").matches ||
