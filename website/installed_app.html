@@ -124,7 +124,51 @@ function updateNotificationSetting(){const b=document.getElementById("notificati
 async function toggleNotificationSetting(){const current=localStorage.getItem("misuki_notifications_enabled")==="1";if(current){localStorage.setItem("misuki_notifications_enabled","0");updateNotificationSetting();try{const reg=await navigator.serviceWorker.getRegistration();const sub=await reg?.pushManager?.getSubscription();if(sub){await fetch("/api/notifications/subscribe",{method:"DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify({endpoint:sub.endpoint})});await sub.unsubscribe()}}catch(e){}loadAppNotifications();return}const enabled=await enablePushNotifications();if(enabled){localStorage.setItem("misuki_notifications_enabled","1")}else{localStorage.setItem("misuki_notifications_enabled","0")}updateNotificationSetting();loadAppNotifications()}
 function toggleNotifications(){document.getElementById("notificationPanel")?.classList.toggle("open");loadAppNotifications()}
 function closeNotifications(){document.getElementById("notificationPanel")?.classList.remove("open")}
-async function enablePushNotifications(){try{if(!("Notification"in window)||!("serviceWorker"in navigator)||!("PushManager"in window)){alert("Notifications are not supported on this device.");return false}if(Notification.permission==="denied"){alert("Notifications are blocked for Misuki. Enable them in your device/browser settings.");return false}let permission=Notification.permission;if(permission!=="granted"){permission=await Notification.requestPermission()}if(permission!=="granted"){alert("Notification permission was not granted.");return false}const key=await fetch("/api/notifications/public-key",{cache:"no-store"}).then(r=>r.ok?r.json():null);if(!key?.public_key){alert("Notification service is temporarily unavailable.");return false}const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:urlBase64ToUint8Array(key.public_key)});const response=await fetch("/api/notifications/subscribe",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(sub.toJSON())});if(!response.ok)throw new Error("subscription");return true}catch(e){console.warn("Notification setup failed",e);alert("Could not enable Misuki notifications right now.");return false}}
+async function enablePushNotifications(){
+ try{
+  if(!("Notification"in window)||!("serviceWorker"in navigator)||!("PushManager"in window)){
+   alert("Notifications are not supported on this device.");
+   return false
+  }
+  let permission=Notification.permission;
+  if(permission==="denied"){
+   alert("Misuki notifications are currently blocked by Android/browser settings. Open the notification settings for Misuki and choose Allow, then try again.");
+   return false
+  }
+  permission=await Notification.requestPermission();
+  if(permission!=="granted"){
+   alert(permission==="denied"?"Misuki notifications were blocked. You can allow them later in Android/browser settings and try again.":"Notification permission was not granted.");
+   return false
+  }
+  const keyResponse=await fetch("/api/notifications/public-key",{cache:"no-store"});
+  if(!keyResponse.ok){
+   alert("Notification service is temporarily unavailable.");
+   return false
+  }
+  const key=await keyResponse.json();
+  if(!key?.public_key){
+   alert("Notification service is temporarily unavailable.");
+   return false
+  }
+  const reg=await navigator.serviceWorker.ready;
+  let sub=await reg.pushManager.getSubscription();
+  if(!sub)sub=await reg.pushManager.subscribe({
+   userVisibleOnly:true,
+   applicationServerKey:urlBase64ToUint8Array(key.public_key)
+  });
+  const response=await fetch("/api/notifications/subscribe",{
+   method:"POST",
+   headers:{"Content-Type":"application/json"},
+   body:JSON.stringify(sub.toJSON())
+  });
+  if(!response.ok)throw new Error("subscription");
+  return true
+ }catch(e){
+  console.warn("Notification setup failed",e);
+  alert("Could not enable Misuki notifications right now. Please try again.");
+  return false
+ }
+}
 function urlBase64ToUint8Array(base64String){const padding="=".repeat((4-base64String.length%4)%4);const base64=(base64String+padding).replace(/-/g,"+").replace(/_/g,"/");const raw=atob(base64);return Uint8Array.from([...raw].map(c=>c.charCodeAt(0)))}
 async function loadAppNotifications(){const p=document.getElementById("notificationPanel");try{const r=await fetch("/api/notifications",{cache:"no-store"});if(!r.ok)throw 0;const d=await r.json();const badge=document.getElementById("notificationBadge");if(badge){badge.textContent=d.unread||0;badge.hidden=!(d.unread>0)}if(!p)return;p.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>'+tr("Notifications")+'</b><button class="control" style="padding:6px 9px;border-radius:9px" onclick="markAllNotifications()">✓</button></div>'+(d.notifications||[]).map(n=>'<div class="notification-item '+(n.is_read?'':'unread')+'" data-id="'+n.id+'" onclick="markNotification('+n.id+')"><b>'+escapeHtml(n.title_key||"Notification")+'</b><small>'+escapeHtml(n.created_at||"")+'</small><p>'+escapeHtml(n.body_key||"")+'</p></div>').join("")||'<div class="empty">'+tr("No notifications yet.")+'</div>'}catch(e){if(p)p.innerHTML='<div class="empty">Sign in to view notifications.</div>'}}
 async function markNotification(id){await fetch("/api/notifications/read",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id})});loadAppNotifications()}
