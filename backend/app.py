@@ -3009,10 +3009,10 @@ def is_admin(user=None):
     if user is None:
 
         try:
-        user = get_user()
-    except Exception as error:
-        print(f"⚠️ Homepage user lookup unavailable: {error}")
-        user = None
+            user = get_user()
+        except Exception as error:
+            print(f"⚠️ Homepage user lookup unavailable: {error}")
+            user = None
 
     if not user:
         return False
