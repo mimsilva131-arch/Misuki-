@@ -292,7 +292,7 @@
         if ("serviceWorker" in navigator) {
             try {
                 const registration = await navigator.serviceWorker.register(
-                    "/service-worker.js?v=11",
+                    "/service-worker.js?v=12",
                     { scope: "/" }
                 );
                 await Promise.race([registration.update(), new Promise(resolve => setTimeout(resolve, 3000))]);
