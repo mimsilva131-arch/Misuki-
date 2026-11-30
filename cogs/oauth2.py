@@ -11,7 +11,7 @@ from urllib.parse import urlencode
 import requests
 import psycopg2
 import psycopg2.extras
-from psycopg2.pool import ThreadedConnectionPool
+from database_manager import get_connection as managed_database_connection, fallback_configured
 
 from flask import (
     Flask,
@@ -256,31 +256,7 @@ discord_http = requests.Session()
 # DATABASE CONNECTION POOL
 # =========================================================
 
-db_pool = None
-
-
-if DATABASE_URL:
-
-    try:
-
-        db_pool = ThreadedConnectionPool(
-            1,
-            10,
-            DATABASE_URL,
-            sslmode="require"
-        )
-
-        print(
-            "✅ PostgreSQL connection pool created."
-        )
-
-    except Exception as error:
-
-        print(
-            f"❌ PostgreSQL pool error: {error}"
-        )
-
-        db_pool = None
+db_pool = bool(DATABASE_URL or fallback_configured())
 
 
 # =========================================================
@@ -291,46 +267,27 @@ if DATABASE_URL:
 def database_connection():
 
     if not db_pool:
-
         raise RuntimeError(
-            "PostgreSQL connection pool is not available."
+            "PostgreSQL connection is not configured."
         )
 
     connection = None
-
     try:
-
-        connection = db_pool.getconn()
-
+        connection = managed_database_connection(application_name="misuki-oauth2")
         yield connection
-
     except Exception:
-
         if connection:
-
             try:
                 connection.rollback()
             except Exception:
                 pass
-
         raise
-
     finally:
-
         if connection:
-
             try:
-
-                db_pool.putconn(
-                    connection
-                )
-
-            except Exception as error:
-
-                print(
-                    f"❌ Failed to return "
-                    f"database connection: {error}"
-                )
+                connection.close()
+            except Exception:
+                pass
 
 
 # =========================================================
