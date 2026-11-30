@@ -69,13 +69,7 @@ def _connect(url: str, *, application_name: str = "misuki-db"):
 
 
 def check_primary() -> bool:
-    """Perform a lightweight primary health check.
-
-    A single transient error is not enough to switch databases. The primary
-    must fail the configured threshold of consecutive checks.
-    """
     now = time.time()
-
     with _lock:
         if now - _state["last_primary_ok"] < _HEALTH_TTL:
             return True
@@ -98,15 +92,17 @@ def check_primary() -> bool:
         with _lock:
             _state["consecutive_failures"] += 1
             _state["last_primary_failure"] = now
+            failures = _state["consecutive_failures"]
         print(
             "⚠️ Primary database health check failed "
-            f"({_state['consecutive_failures']}/{_FAILURE_THRESHOLD}): {exc}"
+            f"({failures}/{_FAILURE_THRESHOLD}): {exc}"
         )
+        if failures >= _FAILURE_THRESHOLD:
+            activate_emergency()
         return False
 
 
 def activate_emergency() -> bool:
-    """Switch to the configured emergency database after repeated failure."""
     if not FALLBACK_URL:
         return False
 
@@ -133,7 +129,6 @@ def activate_emergency() -> bool:
 
 
 def try_recover_primary() -> bool:
-    """Return to Neon only after a successful independent health check."""
     if not PRIMARY_URL:
         return False
     try:
@@ -154,16 +149,11 @@ def try_recover_primary() -> bool:
 
 
 def get_connection(*, application_name: str = "misuki"):
-    """Get a connection from the currently active database."""
     with _lock:
         active = _state["active"]
 
     if active == "fallback":
-        try:
-            return _connect(FALLBACK_URL, application_name=application_name)
-        except Exception as fallback_error:
-            print(f"❌ Fallback database connection failed: {fallback_error}")
-            raise
+        return _connect(FALLBACK_URL, application_name=application_name)
 
     try:
         return _connect(PRIMARY_URL, application_name=application_name)
@@ -192,4 +182,3 @@ def connection(*, application_name: str = "misuki"):
             conn.close()
         except Exception:
             pass
-"
