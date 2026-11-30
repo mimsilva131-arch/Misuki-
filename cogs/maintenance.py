@@ -107,7 +107,7 @@ class Maintenance(commands.Cog):
 
     async def _sync_site(self):
         payload = {
-            "active": self.active and self.scope in {"site", "both"},
+            "active": self.active and self.scope in {"site", "app", "both"},
             "estimated": self.estimated,
             "changes": self.changes,
             "scope": self.scope,
@@ -190,7 +190,7 @@ class Maintenance(commands.Cog):
             if self.active:
                 if self.duration_seconds > 0 and time.time() >= self.started_at + self.duration_seconds:
                     await self._finish_maintenance(self.changes, automatic=True)
-                elif self.scope in {"site", "both"}:
+                elif self.scope in {"site", "app", "both"}:
                     await self._sync_site()
             await asyncio.sleep(10)
 
