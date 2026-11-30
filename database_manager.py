@@ -1,0 +1,616 @@
+"""Misuki PostgreSQL failover coordinator.
+
+Neon is the primary. Each Render environment supplies its own Supabase
+PostgreSQL URL as the emergency store.  The coordinator keeps generation A
+as a safety snapshot, promotes generation B after a second consecutive
+primary failure, journals committed writes while in emergency mode, and
+rebuilds Neon from generation C (B + journal) after recovery.
+
+This is event-driven: there are no periodic backups.
+"""
+
+from __future__ import annotations
+
+import io
+import os
+import re
+import threading
+import time
+from contextlib import contextmanager
+
+import psycopg2
+from psycopg2 import sql
+from psycopg2.extensions import cursor as BaseCursor
+from psycopg2.extensions import connection as BaseConnection
+from dotenv import load_dotenv
+
+load_dotenv(override=False)
+
+PRIMARY_URL = (os.getenv("DATABASE_URL") or "").strip()
+FALLBACK_URL = (
+    os.getenv("SUPABASE_DB_URL")
+    or os.getenv("DATABASE_FALLBACK_URL")
+    or ""
+).strip()
+
+_HEALTH_TTL = float(os.getenv("DATABASE_FAILOVER_HEALTH_TTL", "5"))
+_FAILURE_THRESHOLD = max(2, int(os.getenv("DATABASE_FAILOVER_FAILURE_THRESHOLD", "2")))
+_CONNECT_TIMEOUT = max(2, int(os.getenv("DATABASE_CONNECT_TIMEOUT", "5")))
+
+_lock = threading.RLock()
+_state = {
+    "active": "primary",
+    "consecutive_failures": 0,
+    "last_primary_ok": 0.0,
+    "last_primary_failure": 0.0,
+    "emergency_started": 0.0,
+    "generation": "A",
+    "a_ready": False,
+    "b_ready": False,
+    "recovery_in_progress": False,
+}
+
+_WRITE_RE = re.compile(
+    r"^\\s*(INSERT|UPDATE|DELETE|TRUNCATE|CREATE|ALTER|DROP|GRANT|REVOKE|COMMENT|REFRESH|CALL)\\b",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def fallback_configured() -> bool:
+    return bool(FALLBACK_URL)
+
+
+def status() -> dict:
+    with _lock:
+        return {
+            **_state,
+            "fallback_configured": fallback_configured(),
+            "primary_configured": bool(PRIMARY_URL),
+        }
+
+
+def _connect(url: str, *, application_name: str = "misuki-db", logging=False):
+    if not url:
+        raise RuntimeError("Database connection string is not configured.")
+    return psycopg2.connect(
+        url,
+        sslmode="require",
+        connect_timeout=_CONNECT_TIMEOUT,
+        application_name=application_name,
+        cursor_factory=FailoverCursor if logging else BaseCursor,
+    )
+
+
+class FailoverCursor(BaseCursor):
+    """Cursor that journals successful writes while fallback is active."""
+
+    def execute(self, query, vars=None):
+        result = super().execute(query, vars)
+        self._journal_if_needed(query, vars)
+        return result
+
+    def executemany(self, query, vars_list):
+        result = super().executemany(query, vars_list)
+        try:
+            if _WRITE_RE.match(_query_text(query)):
+                for params in vars_list:
+                    self._journal_sql(_mogrify(self, query, params))
+        except Exception as exc:
+            print(f"⚠️ Emergency journal could not record executemany: {exc}")
+        return result
+
+    def _journal_if_needed(self, query, vars):
+        try:
+            text_query = _query_text(query)
+            if not _WRITE_RE.match(text_query):
+                return
+            if "misuki_failover_journal" in text_query.lower():
+                return
+            with _lock:
+                emergency = _state["active"] == "fallback"
+            if emergency:
+                self._journal_sql(_mogrify(self, query, vars))
+        except Exception as exc:
+            print(f"⚠️ Emergency journal could not record write: {exc}")
+
+    def _journal_sql(self, rendered_sql: str):
+        conn = self.connection
+        if conn.closed:
+            return
+        with conn.cursor(cursor_factory=BaseCursor) as journal_cursor:
+            journal_cursor.execute(
+                """
+                INSERT INTO misuki_failover_journal
+                    (created_at, sql_text)
+                VALUES (%s, %s)
+                """,
+                (time.time(), rendered_sql),
+            )
+
+
+class ManagedConnection(BaseConnection):
+    """Connection subclass used so every application cursor is journal-aware."""
+
+    pass
+
+
+def _query_text(query) -> str:
+    if isinstance(query, bytes):
+        return query.decode("utf-8", "replace")
+    return str(query)
+
+
+def _mogrify(cursor, query, vars):
+    if vars is None:
+        return _query_text(query)
+    rendered = cursor.mogrify(query, vars)
+    return rendered.decode("utf-8", "replace") if isinstance(rendered, bytes) else str(rendered)
+
+
+def _connect_managed(url: str, application_name: str):
+    if not url:
+        raise RuntimeError("Database connection string is not configured.")
+    return psycopg2.connect(
+        url,
+        sslmode="require",
+        connect_timeout=_CONNECT_TIMEOUT,
+        application_name=application_name,
+        cursor_factory=FailoverCursor,
+    )
+
+
+def _ensure_failover_metadata(conn):
+    with conn.cursor(cursor_factory=BaseCursor) as cur:
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS misuki_failover_journal (
+                id BIGSERIAL PRIMARY KEY,
+                created_at DOUBLE PRECISION NOT NULL,
+                sql_text TEXT NOT NULL
+            )
+            """
+        )
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS misuki_failover_state (
+                id INTEGER PRIMARY KEY,
+                active TEXT NOT NULL,
+                generation TEXT NOT NULL,
+                updated_at DOUBLE PRECISION NOT NULL
+            )
+            """
+        )
+    conn.commit()
+
+
+def _public_tables(conn):
+    with conn.cursor(cursor_factory=BaseCursor) as cur:
+        cur.execute(
+            """
+            SELECT tablename
+            FROM pg_catalog.pg_tables
+            WHERE schemaname = 'public'
+              AND tablename NOT LIKE 'misuki_failover_%'
+            ORDER BY tablename
+            """
+        )
+        return [row[0] for row in cur.fetchall()]
+
+
+def _columns(conn, table):
+    with conn.cursor(cursor_factory=BaseCursor) as cur:
+        cur.execute(
+            """
+            SELECT column_name, data_type, udt_name
+            FROM information_schema.columns
+            WHERE table_schema='public' AND table_name=%s
+            ORDER BY ordinal_position
+            """,
+            (table,),
+        )
+        return cur.fetchall()
+
+
+def _verify_schema(primary, fallback):
+    primary_tables = _public_tables(primary)
+    fallback_tables = set(_public_tables(fallback))
+    missing = [t for t in primary_tables if t not in fallback_tables]
+    if missing:
+        raise RuntimeError(
+            "Fallback schema is missing tables: " + ", ".join(missing[:20])
+        )
+
+    for table in primary_tables:
+        if _columns(primary, table) != _columns(fallback, table):
+            raise RuntimeError(f"Fallback schema mismatch in public.{table}")
+    return primary_tables
+
+
+def _snapshot_into_schema(source_conn, target_conn, schema_name: str, tables):
+    with target_conn.cursor(cursor_factory=BaseCursor) as cur:
+        cur.execute(sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(sql.Identifier(schema_name)))
+        cur.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema_name)))
+
+    for table in tables:
+        with target_conn.cursor(cursor_factory=BaseCursor) as cur:
+            cur.execute(
+                sql.SQL("CREATE TABLE {}.{} (LIKE public.{} INCLUDING DEFAULTS)").format(
+                    sql.Identifier(schema_name),
+                    sql.Identifier(table),
+                    sql.Identifier(table),
+                )
+            )
+
+        buffer = io.StringIO()
+        with source_conn.cursor(cursor_factory=BaseCursor) as src:
+            src.copy_expert(
+                sql.SQL("COPY public.{} TO STDOUT WITH CSV").format(sql.Identifier(table)),
+                buffer,
+            )
+        buffer.seek(0)
+        with target_conn.cursor(cursor_factory=BaseCursor) as dst:
+            dst.copy_expert(
+                sql.SQL("COPY {}.{} FROM STDIN WITH CSV").format(
+                    sql.Identifier(schema_name), sql.Identifier(table)
+                ),
+                buffer,
+            )
+    target_conn.commit()
+
+
+def _replace_public_from_source(source_conn, target_conn, tables):
+    with target_conn.cursor(cursor_factory=BaseCursor) as cur:
+        if tables:
+            cur.execute(
+                sql.SQL("TRUNCATE TABLE {} CASCADE").format(
+                    sql.SQL(", ").join(
+                        sql.Identifier("public", table) for table in tables
+                    )
+                )
+            )
+
+    for table in tables:
+        buffer = io.StringIO()
+        with source_conn.cursor(cursor_factory=BaseCursor) as src:
+            src.copy_expert(
+                sql.SQL("COPY public.{} TO STDOUT WITH CSV").format(sql.Identifier(table)),
+                buffer,
+            )
+        buffer.seek(0)
+        with target_conn.cursor(cursor_factory=BaseCursor) as dst:
+            dst.copy_expert(
+                sql.SQL("COPY public.{} FROM STDIN WITH CSV").format(sql.Identifier(table)),
+                buffer,
+            )
+
+    _repair_sequences(target_conn, tables)
+    target_conn.commit()
+
+
+def _repair_sequences(conn, tables):
+    with conn.cursor(cursor_factory=BaseCursor) as cur:
+        for table in tables:
+            cur.execute(
+                """
+                SELECT column_name
+                FROM information_schema.columns
+                WHERE table_schema='public' AND table_name=%s
+                ORDER BY ordinal_position
+                """,
+                (table,),
+            )
+            for (column,) in cur.fetchall():
+                cur.execute(
+                    "SELECT pg_get_serial_sequence(%s, %s)",
+                    (f"public.{table}", column),
+                )
+                row = cur.fetchone()
+                if not row or not row[0]:
+                    continue
+                sequence = row[0]
+                cur.execute(
+                    sql.SQL("SELECT MAX({}) FROM public.{}").format(
+                        sql.Identifier(column), sql.Identifier(table)
+                    )
+                )
+                maximum = cur.fetchone()[0]
+                if maximum is not None:
+                    cur.execute("SELECT setval(%s::regclass, %s, true)", (sequence, int(maximum)))
+
+
+def _validate_same_data(left, right, tables):
+    for table in tables:
+        with left.cursor(cursor_factory=BaseCursor) as lc, right.cursor(cursor_factory=BaseCursor) as rc:
+            lc.execute(
+                sql.SQL("SELECT count(*) FROM public.{}").format(sql.Identifier(table))
+            )
+            rc.execute(
+                sql.SQL("SELECT count(*) FROM public.{}").format(sql.Identifier(table))
+            )
+            if lc.fetchone()[0] != rc.fetchone()[0]:
+                raise RuntimeError(f"Row-count mismatch after recovery in public.{table}")
+
+
+def _clear_schema(conn, schema_name):
+    with conn.cursor(cursor_factory=BaseCursor) as cur:
+        cur.execute(sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(sql.Identifier(schema_name)))
+    conn.commit()
+
+
+def _prepare_backup_a():
+    if not FALLBACK_URL or not PRIMARY_URL:
+        return False
+
+    primary = fallback = None
+    try:
+        primary = _connect(PRIMARY_URL, application_name="misuki-backup-a-source")
+        fallback = _connect(FALLBACK_URL, application_name="misuki-backup-a-store")
+        _ensure_failover_metadata(fallback)
+        tables = _verify_schema(primary, fallback)
+        _snapshot_into_schema(primary, fallback, "misuki_backup_a", tables)
+        with _lock:
+            _state["a_ready"] = True
+            _state["generation"] = "A"
+        print("🛟 Backup A prepared from healthy Neon state.")
+        return True
+    except Exception as exc:
+        print(f"⚠️ Could not prepare Backup A: {exc}")
+        return False
+    finally:
+        for conn in (primary, fallback):
+            if conn:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+
+
+def _promote_backup_b():
+    if not FALLBACK_URL:
+        return False
+
+    fallback = None
+    try:
+        fallback = _connect(FALLBACK_URL, application_name="misuki-backup-b-promotion")
+        _ensure_failover_metadata(fallback)
+        tables = _public_tables(fallback)
+        if not tables:
+            raise RuntimeError("Fallback database has no application tables.")
+
+        # A is the immutable pre-failure safety snapshot. B becomes the
+        # operational copy. If Neon disappeared before A could be captured,
+        # the already-connected fallback is the last safe state available;
+        # preserve that state as A before entering emergency mode.
+        with fallback.cursor(cursor_factory=BaseCursor) as cur:
+            cur.execute("SELECT to_regnamespace('misuki_backup_a')")
+            a_exists = cur.fetchone()[0] is not None
+
+        if not a_exists:
+            _snapshot_into_schema(fallback, fallback, "misuki_backup_a", tables)
+
+        # Restore the operational public tables from A. This makes the
+        # promotion deterministic and leaves A untouched as the safety copy.
+        with fallback.cursor(cursor_factory=BaseCursor) as cur:
+            for table in tables:
+                cur.execute(
+                    sql.SQL("TRUNCATE TABLE public.{} CASCADE").format(sql.Identifier(table))
+                )
+                cur.execute(
+                    sql.SQL("INSERT INTO public.{} SELECT * FROM misuki_backup_a.{}").format(
+                        sql.Identifier(table), sql.Identifier(table)
+                    )
+                )
+        _repair_sequences(fallback, tables)
+        fallback.commit()
+
+        with fallback.cursor(cursor_factory=BaseCursor) as cur:
+            cur.execute("TRUNCATE misuki_failover_journal")
+        fallback.commit()
+
+        with _lock:
+            _state["active"] = "fallback"
+            _state["emergency_started"] = time.time()
+            _state["generation"] = "B"
+            _state["b_ready"] = True
+        print("🚨 Backup B promoted; Emergency Journal is now active.")
+        return True
+    except Exception as exc:
+        print(f"❌ Backup B promotion failed: {exc}")
+        return False
+    finally:
+        if fallback:
+            try:
+                fallback.close()
+            except Exception:
+                pass
+
+
+def activate_emergency() -> bool:
+    with _lock:
+        if _state["active"] == "fallback":
+            return True
+        failures = _state["consecutive_failures"]
+        a_ready = _state["a_ready"]
+
+    if failures < _FAILURE_THRESHOLD:
+        return False
+    if not a_ready and not _prepare_backup_a():
+        return False
+    return _promote_backup_b()
+
+
+def check_primary() -> bool:
+    now = time.time()
+    with _lock:
+        if _state["active"] == "primary" and now - _state["last_primary_ok"] < _HEALTH_TTL:
+            return True
+
+    if not PRIMARY_URL:
+        return False
+
+    try:
+        with _connect(PRIMARY_URL, application_name="misuki-primary-health") as conn:
+            with conn.cursor(cursor_factory=BaseCursor) as cur:
+                cur.execute("SELECT 1")
+                cur.fetchone()
+
+        with _lock:
+            had_a = _state["a_ready"]
+            _state["consecutive_failures"] = 0
+            _state["last_primary_ok"] = now
+            _state["last_primary_failure"] = 0.0
+            active = _state["active"]
+
+        # A was only a warning-state snapshot. If Neon recovered before
+        # promotion, delete it immediately.
+        if active == "primary" and had_a:
+            delete_backup_a()
+        return True
+
+    except Exception as exc:
+        with _lock:
+            _state["consecutive_failures"] += 1
+            _state["last_primary_failure"] = now
+            failures = _state["consecutive_failures"]
+
+        print(
+            "⚠️ Primary database health check failed "
+            f"({failures}/{_FAILURE_THRESHOLD}): {exc}"
+        )
+
+        # First failure = weak signal: take A, but keep Neon primary.
+        if failures == 1:
+            _prepare_backup_a()
+            return False
+
+        activate_emergency()
+        return False
+
+
+def delete_backup_a():
+    if not FALLBACK_URL:
+        return
+    try:
+        with _connect(FALLBACK_URL, application_name="misuki-delete-backup-a") as conn:
+            _clear_schema(conn, "misuki_backup_a")
+        with _lock:
+            _state["a_ready"] = False
+        print("🧹 Backup A removed after primary recovery.")
+    except Exception as exc:
+        print(f"⚠️ Could not remove Backup A: {exc}")
+
+
+def _rebuild_primary_from_fallback():
+    primary = fallback = None
+    try:
+        primary = _connect(PRIMARY_URL, application_name="misuki-recovery-target")
+        fallback = _connect(FALLBACK_URL, application_name="misuki-recovery-source")
+        _ensure_failover_metadata(fallback)
+        tables = _verify_schema(primary, fallback)
+
+        # C is a frozen snapshot of the active B + all committed journaled
+        # writes. The public fallback tables already contain B + journal.
+        _snapshot_into_schema(fallback, fallback, "misuki_backup_c", tables)
+
+        # Rebuild Neon from C.
+        _replace_public_from_source(fallback, primary, tables)
+        _validate_same_data(fallback, primary, tables)
+
+        # Only after validation is A discarded. B remains as the latest
+        # emergency copy and C is kept as the recovery audit snapshot.
+        delete_backup_a()
+
+        with fallback.cursor(cursor_factory=BaseCursor) as cur:
+            cur.execute("TRUNCATE misuki_failover_journal")
+        fallback.commit()
+
+        return True
+    except Exception as exc:
+        print(f"❌ Primary recovery validation failed: {exc}")
+        return False
+    finally:
+        for conn in (primary, fallback):
+            if conn:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+
+
+def try_recover_primary() -> bool:
+    with _lock:
+        if _state["active"] != "fallback" or _state["recovery_in_progress"]:
+            return _state["active"] == "primary"
+        _state["recovery_in_progress"] = True
+
+    try:
+        if not PRIMARY_URL:
+            return False
+
+        with _connect(PRIMARY_URL, application_name="misuki-primary-recovery-check") as conn:
+            with conn.cursor(cursor_factory=BaseCursor) as cur:
+                cur.execute("SELECT 1")
+                cur.fetchone()
+
+        if not _rebuild_primary_from_fallback():
+            return False
+
+        with _lock:
+            _state["active"] = "primary"
+            _state["consecutive_failures"] = 0
+            _state["last_primary_ok"] = time.time()
+            _state["last_primary_failure"] = 0.0
+            _state["emergency_started"] = 0.0
+            _state["generation"] = "C"
+            _state["b_ready"] = True
+        print("🟢 Neon restored from Backup C (Backup B + Emergency Journal).")
+        return True
+    finally:
+        with _lock:
+            _state["recovery_in_progress"] = False
+
+
+def get_connection(*, application_name: str = "misuki"):
+    with _lock:
+        active = _state["active"]
+
+    if active == "fallback":
+        return _connect_managed(FALLBACK_URL, application_name)
+
+    try:
+        return _connect_managed(PRIMARY_URL, application_name)
+    except Exception as primary_error:
+        print(f"⚠️ Primary database connection failed: {primary_error}")
+        with _lock:
+            _state["consecutive_failures"] += 1
+            failures = _state["consecutive_failures"]
+
+        if failures == 1:
+            _prepare_backup_a()
+
+        if failures >= _FAILURE_THRESHOLD and activate_emergency():
+            return _connect_managed(FALLBACK_URL, application_name)
+
+        raise
+
+
+@contextmanager
+def connection(*, application_name: str = "misuki"):
+    conn = get_connection(application_name=application_name)
+    try:
+        yield conn
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        raise
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+
+def recover_if_possible() -> bool:
+    return try_recover_primary()
