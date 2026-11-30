@@ -291,12 +291,6 @@
 
         if ("serviceWorker" in navigator) {
             try {
-                // One-time migration: remove stale Misuki registrations/caches so Chrome cannot keep an older PWA shell.
-                const registrations = await navigator.serviceWorker.getRegistrations();
-                await Promise.all(registrations.map(registration => registration.unregister()));
-                const cacheNames = await caches.keys();
-                await Promise.all(cacheNames.filter(name => name.startsWith("misuki-pwa-")).map(name => caches.delete(name)));
-
                 const registration = await navigator.serviceWorker.register(
                     "/service-worker.js?v=10",
                     { scope: "/" }
