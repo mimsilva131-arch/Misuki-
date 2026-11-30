@@ -51,6 +51,9 @@ ROLE_OPTIONS = [
 # CHANNEL OPTIONS
 # =========================================================
 
+GAME_CHANNEL_SETTINGS = {"games_all_channel_id", "games_animal_channel_id", "games_economy_channel_id"}
+
+
 CHANNEL_OPTIONS = [
     (
         "Configuration Logs",
@@ -473,10 +476,7 @@ class Config(commands.Cog):
         setting
     ):
 
-        allowed_settings = {
-            option[1]
-            for option in CHANNEL_OPTIONS
-        }
+        allowed_settings = {option[1] for option in CHANNEL_OPTIONS} | GAME_CHANNEL_SETTINGS
 
         if setting not in allowed_settings:
 
@@ -668,10 +668,7 @@ class Config(commands.Cog):
         channel_id
     ):
 
-        allowed_settings = {
-            option[1]
-            for option in CHANNEL_OPTIONS
-        }
+        allowed_settings = {option[1] for option in CHANNEL_OPTIONS} | GAME_CHANNEL_SETTINGS
 
         if setting not in allowed_settings:
 
