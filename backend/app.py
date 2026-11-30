@@ -21,6 +21,7 @@ from pywebpush import webpush, WebPushException
 import psycopg2
 import psycopg2.extras
 from psycopg2.pool import ThreadedConnectionPool
+from database_manager import check_primary, get_connection as managed_database_connection, status as database_failover_status
 
 from flask import (
     Flask,
@@ -526,12 +527,7 @@ def _database_is_available():
         available = False
     else:
         try:
-            with psycopg2.connect(
-                DATABASE_URL,
-                sslmode="require",
-                connect_timeout=2,
-                application_name="misuki-availability"
-            ) as connection:
+            with managed_database_connection(application_name="misuki-availability") as connection:
                 with connection.cursor() as cursor:
                     cursor.execute("SELECT 1")
             available = True
@@ -8982,12 +8978,7 @@ def start_discord_bot():
     # already handles database-backed features independently and Discord
     # commands do not require PostgreSQL just to be registered/synchronised.
     try:
-        lock_connection = psycopg2.connect(
-            DATABASE_URL,
-            sslmode="require",
-            connect_timeout=3,
-            application_name="misuki-bot-lock"
-        )
+        lock_connection = managed_database_connection(application_name="misuki-bot-lock")
         with lock_connection.cursor() as cursor:
             cursor.execute(
                 "SELECT pg_try_advisory_lock(%s)",
