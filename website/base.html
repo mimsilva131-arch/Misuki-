@@ -355,6 +355,22 @@
         Documentation
     </a>
 
+    <a
+        href="/app"
+        class="{{ 'active' if request.path == '/app' or request.path == '/installed-app' else '' }}"
+        data-i18n="nav.download_app"
+        class="menu-app-link {{ 'active' if request.path == '/app' or request.path == '/installed-app' else '' }}"
+    >
+        <span class="menu-app-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" focusable="false">
+                <path d="M12 3v11"></path>
+                <path d="m7 9 5 5 5-5"></path>
+                <path d="M5 19h14"></path>
+            </svg>
+        </span>
+        <span data-i18n="nav.download_app">Download the APP</span>
+    </a>
+
 
     <a
         href="/support"
