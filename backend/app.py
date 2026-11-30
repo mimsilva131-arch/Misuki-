@@ -6278,6 +6278,7 @@ def statistics_api():
         "database_status": "Operational",
 
         "api_status": "Unavailable",
+        "app_status": "Operational",
 
         "misuki_version": MISUKI_VERSION,
 
@@ -9553,3 +9554,104 @@ def app_license_spending():
         "currency": currency,
         "purchases": history,
     })
+# =========================================================
+# STANDALONE APP — NEWS / LICENSES
+# =========================================================
+
+@app.route("/api/app/news", methods=["GET"])
+def app_news():
+    """Return staff-published news for the standalone app."""
+    try:
+        with database_connection() as connection:
+            with connection.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cursor:
+                cursor.execute("""
+                    CREATE TABLE IF NOT EXISTS app_news_items (
+                        id SERIAL PRIMARY KEY,
+                        title TEXT NOT NULL,
+                        body TEXT NOT NULL,
+                        tag TEXT NOT NULL DEFAULT 'NEWS',
+                        author_id TEXT NOT NULL,
+                        created_at TEXT NOT NULL
+                    )
+                """)
+                cursor.execute("""
+                    SELECT id, title, body, tag, created_at
+                    FROM app_news_items
+                    ORDER BY created_at DESC, id DESC
+                    LIMIT 50
+                """)
+                rows=cursor.fetchall()
+        return jsonify({"ok":True,"items":rows})
+    except Exception as error:
+        print(f"❌ App news error: {error}")
+        return jsonify({"ok":False,"items":[],"error":"News is temporarily unavailable."}),503
+
+@app.route("/api/app/news", methods=["POST"])
+def app_news_create():
+    user=get_user()
+    if not user or not is_admin(user):
+        return jsonify({"ok":False,"error":"Staff access required."}),403
+    payload=request.get_json(silent=True) or {}
+    title=str(payload.get("title") or "").strip()
+    body=str(payload.get("body") or "").strip()
+    tag=str(payload.get("tag") or "NEWS").strip()[:32] or "NEWS"
+    if not title or not body:
+        return jsonify({"ok":False,"error":"Title and body are required."}),400
+    if len(title)>160 or len(body)>5000:
+        return jsonify({"ok":False,"error":"News content is too long."}),400
+    try:
+        with database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute("""
+                    CREATE TABLE IF NOT EXISTS app_news_items (
+                        id SERIAL PRIMARY KEY,
+                        title TEXT NOT NULL,
+                        body TEXT NOT NULL,
+                        tag TEXT NOT NULL DEFAULT 'NEWS',
+                        author_id TEXT NOT NULL,
+                        created_at TEXT NOT NULL
+                    )
+                """)
+                cursor.execute("""
+                    INSERT INTO app_news_items(title,body,tag,author_id,created_at)
+                    VALUES(%s,%s,%s,%s,%s)
+                    RETURNING id
+                """,(title,body,tag,str(user.get("id")),utc_now().isoformat()))
+                news_id=cursor.fetchone()[0]
+            connection.commit()
+        return jsonify({"ok":True,"id":news_id})
+    except Exception as error:
+        print(f"❌ App news publish error: {error}")
+        return jsonify({"ok":False,"error":"Could not publish the news item."}),500
+
+@app.route("/api/app/news/access", methods=["GET"])
+def app_news_access():
+    user=get_user()
+    return jsonify({"authenticated":bool(user),"staff":bool(user and is_admin(user))})
+
+@app.route("/api/app/licenses", methods=["GET"])
+def app_licenses():
+    user=get_user()
+    if not user:
+        return jsonify({"authenticated":False}),401
+    guilds=_app_music_authorized_guilds(user)
+    ids=[str(g["id"]) for g in guilds]
+    if not ids:
+        return jsonify({"ok":True,"licenses":[]})
+    try:
+        with database_connection() as connection:
+            with connection.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cursor:
+                cursor.execute("""
+                    SELECT guild_id, status, expires_at, created_at
+                    FROM licenses
+                    WHERE guild_id = ANY(%s)
+                    ORDER BY created_at DESC
+                """,(ids,))
+                rows=cursor.fetchall()
+        names={str(g["id"]):g["name"] for g in guilds}
+        return jsonify({"ok":True,"licenses":[dict(row,server_name=names.get(str(row["guild_id"]),"Discord Server")) for row in rows]})
+    except Exception as error:
+        print(f"❌ App license list error: {error}")
+        return jsonify({"ok":False,"licenses":[],"error":"Licenses are temporarily unavailable."}),503
+
+
