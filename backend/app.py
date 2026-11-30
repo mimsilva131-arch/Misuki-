@@ -9099,6 +9099,169 @@ def stop_discord_bot():
 
 
 # =========================================================
+
+# =========================================================
+# STANDALONE APP — ECONOMY / ANIMAL TEMPLE / RANKINGS
+# =========================================================
+
+GAMES_DB = os.path.join(BASE_DIR, "data", "misuki_games.db")
+APP_JOBS = [
+    (1, "🧹 Cleaner", 100, 60),
+    (3, "📦 Warehouse Worker", 180, 90),
+    (5, "🛒 Cashier", 280, 120),
+    (8, "🔧 Technician", 420, 180),
+    (12, "💻 Developer", 650, 240),
+    (16, "🧑‍💼 Manager", 900, 300),
+    (20, "🚀 Executive", 1300, 420),
+]
+APP_ANIMALS = [
+    (1, "🐶 Dog"), (3, "🐱 Cat"), (7, "🦊 Fox"),
+    (14, "🐺 Wolf"), (30, "🦅 Eagle"), (60, "🐯 Tiger"), (100, "🐉 Dragon"),
+]
+
+def _app_game_user():
+    user=get_user()
+    if not user:
+        return None
+    try:
+        return int(str(user.get("id")))
+    except (TypeError,ValueError):
+        return None
+
+def _app_game_rows(user_id=None):
+    if not os.path.isfile(GAMES_DB):
+        return []
+    db=sqlite3.connect(GAMES_DB)
+    db.row_factory=sqlite3.Row
+    try:
+        if user_id is None:
+            rows=db.execute("SELECT guild_id,user_id,xp,balance,level,streak,best_streak,last_streak_date,animal,work_at FROM profiles").fetchall()
+        else:
+            rows=db.execute("SELECT guild_id,user_id,xp,balance,level,streak,best_streak,last_streak_date,animal,work_at FROM profiles WHERE user_id=?",(user_id,)).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        db.close()
+
+def _app_game_name(user_id):
+    try:
+        if "bot" in globals():
+            u=bot.get_user(int(user_id))
+            if u:
+                return getattr(u,"display_name",None) or getattr(u,"name",None) or str(user_id)
+    except Exception:
+        pass
+    return f"User {user_id}"
+
+def _app_job(level):
+    available=[job for job in APP_JOBS if level>=job[0]]
+    return available[-1] if available else APP_JOBS[0]
+
+@app.route("/api/app/economy",methods=["GET"])
+def app_economy():
+    user_id=_app_game_user()
+    if user_id is None:
+        return jsonify({"authenticated":False}),401
+    rows=_app_game_rows(user_id)
+    return jsonify({
+        "ok":True,"authenticated":True,"currency":"MC","currency_name":"Misuki Coins",
+        "balance":sum(int(r.get("balance") or 0) for r in rows),
+        "xp":sum(int(r.get("xp") or 0) for r in rows),
+        "level":max([int(r.get("level") or 1) for r in rows] or [1]),
+        "streak":max([int(r.get("streak") or 0) for r in rows] or [0]),
+        "best_streak":max([int(r.get("best_streak") or 0) for r in rows] or [0]),
+        "animals":sorted({r.get("animal") for r in rows if r.get("animal")}),
+        "server_count":len(rows),
+    })
+
+@app.route("/api/app/economy/work",methods=["POST"])
+def app_economy_work():
+    user_id=_app_game_user()
+    if user_id is None:
+        return jsonify({"authenticated":False}),401
+    payload=request.get_json(silent=True) or {}
+    try:
+        guild_id=int(payload.get("guild_id"))
+    except (TypeError,ValueError):
+        return jsonify({"ok":False,"error":"A server is required."}),400
+    allowed={str(g.get("id")) for g in get_user_guilds()} & {str(g.get("id")) for g in get_bot_guilds()}
+    if str(guild_id) not in allowed:
+        return jsonify({"ok":False,"error":"You are not authorized for that server."}),403
+    if not os.path.isfile(GAMES_DB):
+        return jsonify({"ok":False,"error":"Economy is not initialized yet."}),503
+    db=sqlite3.connect(GAMES_DB)
+    try:
+        db.execute("INSERT OR IGNORE INTO profiles (guild_id,user_id) VALUES (?,?)",(guild_id,user_id))
+        row=db.execute("SELECT xp,balance,level,work_at FROM profiles WHERE guild_id=? AND user_id=?",(guild_id,user_id)).fetchone()
+        xp,balance,level,work_at=row
+        now=time.time()
+        job=_app_job(int(level or 1))
+        if work_at and now<float(work_at):
+            return jsonify({"ok":False,"error":"cooldown","remaining":max(1,int(float(work_at)-now))}),429
+        amount=random.randint(max(50,job[2]-40),job[2]+80)
+        gained=random.randint(12,24)
+        new_xp=int(xp or 0)+gained
+        thresholds=[0,100,250,500,850,1300,1850,2500,3250,4100,5100,6300,7700,9300,11100,13200,15600,18300,21300,24600,28200]
+        new_level=1
+        for n,t in enumerate(thresholds,1):
+            if new_xp>=t:new_level=n
+            else:break
+        db.execute("UPDATE profiles SET balance=?,xp=?,level=?,work_at=? WHERE guild_id=? AND user_id=?",(int(balance or 0)+amount,new_xp,new_level,now+job[3],guild_id,user_id))
+        db.commit()
+        return jsonify({"ok":True,"amount":amount,"balance":int(balance or 0)+amount,"xp":new_xp,"level":new_level,"job":job[1]})
+    finally:
+        db.close()
+
+@app.route("/api/app/economy/checkin",methods=["POST"])
+def app_economy_checkin():
+    user_id=_app_game_user()
+    if user_id is None:
+        return jsonify({"authenticated":False}),401
+    payload=request.get_json(silent=True) or {}
+    try:guild_id=int(payload.get("guild_id"))
+    except (TypeError,ValueError):return jsonify({"ok":False,"error":"A server is required."}),400
+    allowed={str(g.get("id")) for g in get_user_guilds()} & {str(g.get("id")) for g in get_bot_guilds()}
+    if str(guild_id) not in allowed:return jsonify({"ok":False,"error":"You are not authorized for that server."}),403
+    db=sqlite3.connect(GAMES_DB)
+    try:
+        db.execute("INSERT OR IGNORE INTO profiles (guild_id,user_id) VALUES (?,?)",(guild_id,user_id))
+        row=db.execute("SELECT streak,best_streak,last_streak_date,animal FROM profiles WHERE guild_id=? AND user_id=?",(guild_id,user_id)).fetchone()
+        streak,best,last_date,animal=row
+        today=datetime.now(timezone.utc).date()
+        if last_date==today.isoformat():
+            return jsonify({"ok":False,"error":"already_checked_in"}),409
+        previous=datetime.fromisoformat(last_date).date() if last_date else None
+        new_streak=int(streak or 0)+1 if previous and (today-previous).days==1 else 1
+        new_best=max(int(best or 0),new_streak)
+        new_animal=animal
+        for threshold,name in APP_ANIMALS:
+            if new_streak>=threshold:new_animal=name
+        db.execute("UPDATE profiles SET streak=?,best_streak=?,last_streak_date=?,animal=? WHERE guild_id=? AND user_id=?",(new_streak,new_best,today.isoformat(),new_animal,guild_id,user_id))
+        db.commit()
+        return jsonify({"ok":True,"streak":new_streak,"best_streak":new_best,"animal":new_animal})
+    finally:db.close()
+
+@app.route("/api/app/animals",methods=["GET"])
+def app_animals():
+    user_id=_app_game_user()
+    if user_id is None:return jsonify({"authenticated":False}),401
+    rows=_app_game_rows(user_id)
+    best=max([int(r.get("best_streak") or 0) for r in rows] or [0])
+    return jsonify({"ok":True,"best_streak":best,"animals":[{"threshold":t,"name":n,"unlocked":best>=t} for t,n in APP_ANIMALS]})
+
+@app.route("/api/app/leaderboard",methods=["GET"])
+def app_leaderboard():
+    if _app_game_user() is None:return jsonify({"authenticated":False}),401
+    aggregate={}
+    for row in _app_game_rows():
+        uid=int(row["user_id"]); item=aggregate.setdefault(uid,{"user_id":uid,"balance":0,"xp":0,"level":1,"best_streak":0})
+        item["balance"]+=int(row.get("balance") or 0); item["xp"]+=int(row.get("xp") or 0)
+        item["level"]=max(item["level"],int(row.get("level") or 1)); item["best_streak"]=max(item["best_streak"],int(row.get("best_streak") or 0))
+    category=request.args.get("category","balance")
+    if category not in {"balance","level","xp","best_streak"}:category="balance"
+    ranked=sorted(aggregate.values(),key=lambda x:(-x[category],x["user_id"]))[:20]
+    for item in ranked:item["name"]=_app_game_name(item["user_id"])
+    return jsonify({"ok":True,"category":category,"items":ranked})
+
 # STANDALONE APP MUSIC API
 # =========================================================
 
