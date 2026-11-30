@@ -1,4 +1,4 @@
-const CACHE_NAME = "misuki-pwa-v13";
+const CACHE_NAME = "misuki-pwa-v14";
 const APP_SHELL = [
     "/app",
     "/installed-app",
