@@ -27,7 +27,9 @@ FALLBACK_URL = (
 ).strip()
 
 _HEALTH_TTL = float(os.getenv("DATABASE_FAILOVER_HEALTH_TTL", "5"))
-_FAILURE_THRESHOLD = max(1, int(os.getenv("DATABASE_FAILOVER_FAILURE_THRESHOLD", "2")))
+_FAILURE_THRESHOLD = max(1, int(os.getenv("DATABASE_FAILOVER_FAILURE_THRESHOLD", "1")))
+
+print(f"🛟 Database fallback configured: {bool(FALLBACK_URL)}")
 
 _lock = threading.RLock()
 _state = {
