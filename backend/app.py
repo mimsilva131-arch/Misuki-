@@ -9036,6 +9036,130 @@ def stop_discord_bot():
         bot_lock_connection = None
 
 
+# =========================================================
+# STANDALONE APP MUSIC API
+# =========================================================
+
+MUSIC_COMMANDS_DIR = os.path.join(BASE_DIR, "data", "music_commands")
+MUSIC_STATE_FILE = os.path.join(BASE_DIR, "data", "music_state.json")
+os.makedirs(MUSIC_COMMANDS_DIR, exist_ok=True)
+
+def _app_music_authorized_guilds(user):
+    user_guilds = {
+        str(guild.get("id")): guild
+        for guild in get_user_guilds()
+        if guild.get("id")
+    }
+    bot_guilds = {
+        str(guild.get("id")): guild
+        for guild in get_bot_guilds()
+        if guild.get("id")
+    }
+    return [
+        {"id": guild_id, "name": bot_guilds[guild_id].get("name") or user_guilds[guild_id].get("name") or "Discord Server"}
+        for guild_id in user_guilds
+        if guild_id in bot_guilds
+    ]
+
+@app.route("/api/app/music/guilds", methods=["GET"])
+def app_music_guilds():
+    user = get_user()
+    if not user:
+        return jsonify({"authenticated": False, "guilds": []}), 401
+    return jsonify({"authenticated": True, "guilds": _app_music_authorized_guilds(user)})
+
+@app.route("/api/app/music/state", methods=["GET"])
+def app_music_state():
+    user = get_user()
+    if not user:
+        return jsonify({"authenticated": False}), 401
+
+    guild_id = str(request.args.get("guild_id") or "").strip()
+    if not guild_id:
+        return jsonify({"ok": False, "error": "A server is required."}), 400
+
+    allowed = {item["id"] for item in _app_music_authorized_guilds(user)}
+    if guild_id not in allowed:
+        return jsonify({"ok": False, "error": "You are not a member of that server or Misuki is not installed there."}), 403
+
+    try:
+        with open(MUSIC_STATE_FILE, "r", encoding="utf-8") as file:
+            state = json.load(file)
+    except (OSError, ValueError):
+        state = {"guilds": {}}
+
+    guild_state = (state.get("guilds") or {}).get(guild_id) or {
+        "playing": False,
+        "paused": False,
+        "loop": False,
+        "volume": 100,
+        "voice_channel_id": None,
+        "voice_channel_name": None,
+        "current": None,
+        "queue": [],
+    }
+    return jsonify({"ok": True, "guild": guild_state})
+
+@app.route("/api/app/music/control", methods=["POST"])
+def app_music_control():
+    user = get_user()
+    if not user:
+        return jsonify({"ok": False, "authenticated": False}), 401
+
+    payload = request.get_json(silent=True) or {}
+    action = str(payload.get("action") or "").strip().lower()
+    guild_id = str(payload.get("guild_id") or "").strip()
+    allowed_actions = {"play", "pause", "resume", "skip", "stop", "loop", "shuffle", "remove", "volume", "leave"}
+
+    if action not in allowed_actions or not guild_id:
+        return jsonify({"ok": False, "error": "Invalid music request."}), 400
+
+    allowed = {item["id"] for item in _app_music_authorized_guilds(user)}
+    if guild_id not in allowed:
+        return jsonify({"ok": False, "error": "You are not authorized for that server."}), 403
+
+    command = {
+        "id": secrets.token_hex(12),
+        "action": action,
+        "guild_id": guild_id,
+        "user_id": str(user.get("id") or ""),
+        "created_at": time.time(),
+    }
+
+    if action == "play":
+        query = str(payload.get("query") or "").strip()
+        if not query or len(query) > 500:
+            return jsonify({"ok": False, "error": "Enter a valid song name or supported URL."}), 400
+        command["query"] = query
+    elif action == "remove":
+        try:
+            index = int(payload.get("index"))
+        except (TypeError, ValueError):
+            return jsonify({"ok": False, "error": "Invalid queue position."}), 400
+        command["index"] = index
+    elif action == "volume":
+        try:
+            volume = max(0, min(200, int(payload.get("volume"))))
+        except (TypeError, ValueError):
+            return jsonify({"ok": False, "error": "Invalid volume."}), 400
+        command["volume"] = volume
+
+    command_path = os.path.join(MUSIC_COMMANDS_DIR, command["id"] + ".json")
+    temporary_path = command_path + ".tmp"
+    try:
+        with open(temporary_path, "w", encoding="utf-8") as file:
+            json.dump(command, file, ensure_ascii=False)
+        os.replace(temporary_path, command_path)
+    except Exception as error:
+        try:
+            os.remove(temporary_path)
+        except OSError:
+            pass
+        print(f"❌ Could not queue app music command: {error}")
+        return jsonify({"ok": False, "error": "The music request could not be queued."}), 500
+
+    return jsonify({"ok": True, "queued": True, "action": action})
+
 if __name__ == "__main__":
 
     print(
