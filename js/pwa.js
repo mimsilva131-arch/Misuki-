@@ -5,7 +5,7 @@
     let reloadingForServiceWorker = false;
     let installInProgress = false;
 
-    const INSTALL_STATE_KEY = "misuki_pwa_installed";
+    const INSTALL_STATE_KEY = "misuki_pwa_installed_v2";
 
     const isStandalone = () =>
         window.matchMedia("(display-mode: standalone)").matches ||
@@ -256,7 +256,7 @@
         if (isStandalone() || wasInstalled()) {
             showAlreadyInstalled();
         } else if (result.installabilityCore && (result.beforeInstallPrompt || result.webInstallApi)) {
-            setStatus("Ready to install.");
+            setStatus("Install Misuki from Chrome’s menu.");
         }
 
         return result;
@@ -291,7 +291,7 @@
         if ("serviceWorker" in navigator) {
             try {
                 const registration = await navigator.serviceWorker.register(
-                    "/service-worker.js?v=8",
+                    "/service-worker.js?v=9",
                     { scope: "/" }
                 );
                 await Promise.race([registration.update(), new Promise(resolve => setTimeout(resolve, 3000))]);
@@ -304,7 +304,7 @@
         }
 
         bindInstallUi();
-        setStatus("Install check complete.");
+        setStatus("Install options are ready.");
         runDiagnostics().catch(error => console.warn("Misuki PWA diagnostics failed:", error));
     });
 })();
