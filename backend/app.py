@@ -6331,21 +6331,7 @@ def statistics_api():
 
     try:
 
-        database_url = os.getenv(
-            "DATABASE_URL"
-        )
-
-        if not database_url:
-
-            raise RuntimeError(
-                "DATABASE_URL não está configurado."
-            )
-
-
-        with psycopg2.connect(
-            database_url,
-            connect_timeout=2
-        ) as connection:
+        with managed_database_connection(application_name="misuki-stats") as connection:
 
             with connection.cursor() as cursor:
 
@@ -8763,12 +8749,14 @@ def _check_health_database():
         status = "down"
     else:
         try:
-            with psycopg2.connect(
-                database_url, sslmode="require", connect_timeout=2, application_name="misuki-health"
-            ) as connection:
-                with connection.cursor() as cursor:
-                    cursor.execute("SELECT 1")
-            status = "operational"
+            current = database_failover_status()
+            if current.get("active") == "fallback":
+                from database_manager import try_recover_primary
+                try_recover_primary()
+            if check_primary() or database_failover_status().get("active") == "fallback":
+                status = "operational"
+            else:
+                status = "down"
         except Exception:
             status = "down"
     _health_db_cache["checked_at"] = now
@@ -9009,12 +8997,7 @@ def start_discord_bot():
     # already handles database-backed features independently and Discord
     # commands do not require PostgreSQL just to be registered/synchronised.
     try:
-        lock_connection = psycopg2.connect(
-            DATABASE_URL,
-            sslmode="require",
-            connect_timeout=3,
-            application_name="misuki-bot-lock"
-        )
+        lock_connection = managed_database_connection(application_name="misuki-bot-lock")
         with lock_connection.cursor() as cursor:
             cursor.execute(
                 "SELECT pg_try_advisory_lock(%s)",
