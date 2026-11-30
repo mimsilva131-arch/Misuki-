@@ -53,58 +53,6 @@
         installButton = document.getElementById("misukiInstallButton");
         statusElement = document.getElementById("misukiPwaInstallStatus");
 
-        if (!installButton && (location.pathname === "/" || location.pathname === "/app")) {
-            const wrap = document.createElement("div");
-            wrap.id = "misukiPwaInstallUi";
-            wrap.innerHTML = `
-                <button id="misukiInstallButton" type="button" aria-label="Install Misuki">
-                    Install Misuki
-                </button>
-                <div id="misukiPwaInstallStatus" role="status" aria-live="polite"></div>
-            `;
-
-            Object.assign(wrap.style, {
-                position: "fixed",
-                left: "50%",
-                bottom: "18px",
-                transform: "translateX(-50%)",
-                zIndex: "2147483647",
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                gap: "8px",
-                width: "min(92vw, 360px)"
-            });
-
-            const button = wrap.querySelector("button");
-            Object.assign(button.style, {
-                border: "0",
-                borderRadius: "12px",
-                padding: "12px 20px",
-                background: "#5865f2",
-                color: "#fff",
-                font: "600 15px system-ui, sans-serif",
-                boxShadow: "0 8px 24px rgba(0,0,0,.25)",
-                cursor: "pointer"
-            });
-
-            const status = wrap.querySelector("[role='status']");
-            Object.assign(status.style, {
-                display: "none",
-                maxWidth: "100%",
-                padding: "9px 12px",
-                borderRadius: "10px",
-                background: "rgba(11,13,18,.94)",
-                color: "rgba(245,247,251,.9)",
-                font: "13px/1.45 system-ui, sans-serif",
-                textAlign: "center"
-            });
-
-            document.body.appendChild(wrap);
-            installButton = button;
-            statusElement = status;
-        }
-
         if (wasInstalled()) {
             showAlreadyInstalled();
         }
