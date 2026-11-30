@@ -9295,3 +9295,43 @@ if __name__ == "__main__":
         port=PORT,
         debug=False
     )
+
+
+# =========================================================
+# APP LICENSE SPENDING — OWNER ONLY
+# =========================================================
+
+@app.route("/api/app/license-spending", methods=["GET"])
+def app_license_spending():
+    user = get_user()
+    if not user:
+        return jsonify({"authenticated": False}), 401
+
+    if not OWNER_DISCORD_ID or str(user.get("id") or "") != str(OWNER_DISCORD_ID):
+        return jsonify({"authenticated": True, "authorized": False}), 403
+
+    raw_total = os.getenv("MISUKI_TOTAL_SPENT", "0").strip()
+    try:
+        total = float(raw_total)
+    except (TypeError, ValueError):
+        total = 0.0
+
+    currency = (os.getenv("MISUKI_SPENDING_CURRENCY", "EUR") or "EUR").strip().upper()
+    history = []
+    raw_history = (os.getenv("MISUKI_SPENDING_HISTORY_JSON", "") or "").strip()
+    if raw_history:
+        try:
+            parsed = json.loads(raw_history)
+            if isinstance(parsed, list):
+                history = parsed[:25]
+        except Exception:
+            history = []
+
+    return jsonify({
+        "authenticated": True,
+        "authorized": True,
+        "license": os.getenv("MISUKI_LICENSE_NAME", "Misuki License"),
+        "total_spent": round(total, 2),
+        "currency": currency,
+        "purchases": history,
+    })
