@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#080a10">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="manifest" href="/manifest.json?v=20">
+<link rel="manifest" href="/manifest.json?v=19">
 <link rel="icon" href="/assets/images/icon.png?v=3">
 <title>Misuki</title>
 <style>
@@ -30,7 +30,7 @@ button,input,select{font:inherit}button{cursor:pointer}.refresh,.primary,.contro
 </style>
 </head>
 <body>
-<div class="version">v1.5.2</div>
+<div class="version">v1.5.1</div>
 <div class="app">
 <header><div class="brand"><img src="/assets/images/icon.png?v=3" alt="Misuki"><div><strong>Misuki</strong><span>Control centre</span></div></div><button class="control" style="margin-left:auto;padding:9px 12px;border-radius:12px" onclick="showView('settings')">⚙ Settings</button></header>
 <main>
@@ -60,7 +60,7 @@ button,input,select{font:inherit}button{cursor:pointer}.refresh,.primary,.contro
 <div class="card" style="margin-bottom:10px"><div class="label">PLAN</div><div class="value small" id="currentPlanLabel">Misuki Free</div><p class="notice">Choose a plan below to compare features and benefits. Your current plan is highlighted.</p><button class="refresh" onclick="openPlanModal()">View plans & benefits</button></div><div id="licenseSpendingCard" class="card" style="margin-bottom:10px;display:none"><div class="label">LICENSE</div><div class="value small">💳 Real spending</div><div class="rows" style="margin-top:10px"><div class="row"><span>Total spent</span><b id="licenseTotalSpent">—</b></div><div class="row"><span>License</span><b id="licenseName">—</b></div></div><p class="notice">Private financial information. Only the Misuki license owner can see this section.</p></div>
 <div class="card" style="margin-bottom:10px"><div class="label">LANGUAGE</div><div class="row" style="margin-top:10px"><span>App language</span><select id="languageSelect" class="language-select" style="width:auto;min-width:170px" onchange="setAppLanguage(this.value)"><option value="en">English</option><option value="pt">Português</option><option value="de">Deutsch</option><option value="es">Español</option><option value="fr">Français</option></select></div><p class="notice">Choose the language used by the app interface. English remains the default.</p></div><div class="card" style="margin-bottom:10px"><div class="label">APPEARANCE</div><div class="row" style="margin-top:10px"><span>Theme</span><select id="themeSelect" class="select" style="width:auto;margin:0;min-width:145px" onchange="setTheme(this.value)"><option value="dark">Dark</option><option value="light">Light</option><option value="system">System</option></select></div></div>
 <div class="card" style="margin-bottom:10px"><div class="label">DATA & PRIVACY</div><div class="rows" style="margin-top:10px"><div class="row"><span>Local app data</span><b id="localDataState">Stored on this device</b></div><button class="refresh" onclick="openClearDataModal()">Clear local app data</button></div><p class="notice">This clears local preferences and health history from this device. It does not delete your Discord account, server data or Misuki server data.</p></div>
-<div class="card" style="margin-bottom:10px"><div class="label">ABOUT MISUKI</div><div class="rows" style="margin-top:10px"><div class="row"><span>App version</span><b>1.5.2</b></div><div class="row"><span>Application</span><b>Misuki Control Centre</b></div><div class="row"><span>Default language</span><b>English</b></div></div></div>
+<div class="card" style="margin-bottom:10px"><div class="label">ABOUT MISUKI</div><div class="rows" style="margin-top:10px"><div class="row"><span>App version</span><b>1.0.1</b></div><div class="row"><span>Application</span><b>Misuki Control Centre</b></div><div class="row"><span>Default language</span><b>English</b></div></div></div>
 <div class="card"><div class="label">SUPPORT</div><p class="notice">Need help with Misuki, the app or music controls? Sign in with Discord and use the Misuki support channels available to your account.</p><a class="login" href="/login?next=/app">Open support access</a></div>
 </section>
 
@@ -96,7 +96,7 @@ function togglePause(){musicControl(currentPaused?"resume":"pause")}
 function setVolume(value){currentVolume=Number(value);clearTimeout(window.volumeTimer);window.volumeTimer=setTimeout(()=>musicControl("volume",{volume:currentVolume}),180)}
 function refreshAll(){refreshData();loadMusicGuilds();loadMusicState();loadNews()}
 applyTheme();applyAppLanguage();renderHealthHistory();refreshData();loadMusicGuilds();loadMusicState();loadProfile();loadLicenseSpending();musicTimer=setInterval(loadMusicState,1500);
-if("serviceWorker"in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js?v=20",{scope:"/"}).then(reg=>reg.update()).catch(()=>{}))}
+if("serviceWorker"in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js?v=19",{scope:"/"}).then(reg=>reg.update()).catch(()=>{}))}
 </script>
 <div id="planModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="planTitle" onclick="if(event.target===this)closePlanModal()"><div class="modal modal-wide"><h3 id="planTitle">Plans & benefits</h3><p>Compare the available Misuki plans. Your current plan is highlighted.</p><div class="plans"><div class="plan-card current"><h4>Misuki Free</h4><div class="plan-price">Free</div><ul><li>Core Misuki app</li><li>System monitoring</li><li>Music controls</li><li>Basic support access</li></ul><button class="plan-button" onclick="closePlanModal()">Current plan</button></div><div class="plan-card"><h4>Misuki Plus</h4><div class="plan-price">Coming soon</div><ul><li>Everything in Free</li><li>Advanced features</li><li>More customization</li><li>Priority support</li></ul><button class="plan-button" disabled style="opacity:.55;cursor:not-allowed">Coming soon</button></div></div><button class="refresh" onclick="closePlanModal()">Close</button></div></div><div id="clearDataModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="clearDataTitle" onclick="if(event.target===this)closeClearDataModal()"><div class="modal"><h3 id="clearDataTitle">Clear local data?</h3><p>This will remove your app preferences and local health history from this device. Your Discord account, servers, music data and Misuki server data will not be affected.</p><div class="modal-actions"><button class="modal-cancel" onclick="closeClearDataModal()">Cancel</button><button class="modal-danger" onclick="confirmClearLocalData()">Clear data</button></div></div></div></body>
 </html>
