@@ -8891,6 +8891,53 @@ def start_health_monitor():
     thread.start()
 
 
+def get_bot_runtime_status():
+    """Read the Discord bot's process-independent runtime heartbeat."""
+    path = os.path.join(BASE_DIR, "data", "bot_runtime_status.json")
+    try:
+        with open(path, "r", encoding="utf-8") as file:
+            payload = json.load(file)
+    except (OSError, ValueError):
+        return {
+            "status": "Offline",
+            "latency": None,
+            "uptime": None,
+            "version": MISUKI_VERSION,
+            "guild_count": 0,
+            "last_seen": 0,
+            "gateway_connected": False,
+            "ready": False,
+        }
+
+    last_seen = float(payload.get("last_seen") or 0)
+    age = time.time() - last_seen if last_seen else float("inf")
+    # A stale heartbeat must not be presented as online.
+    status = str(payload.get("status") or "Offline")
+    if age > 45 or not payload.get("gateway_connected") or not payload.get("ready"):
+        status = "Offline"
+
+    uptime_seconds = max(0, int(time.time() - APP_START_TIME))
+    if last_seen and age <= 45:
+        uptime_seconds = max(0, int(time.time() - max(0, time.time() - age)))
+
+    return {
+        "status": status,
+        "latency": payload.get("latency"),
+        "uptime": payload.get("uptime") or f"{uptime_seconds}s",
+        "version": payload.get("version") or MISUKI_VERSION,
+        "guild_count": int(payload.get("guild_count") or 0),
+        "last_seen": last_seen,
+        "gateway_connected": bool(payload.get("gateway_connected")),
+        "ready": bool(payload.get("ready")),
+    }
+
+
+@app.route("/api/bot-status")
+def bot_status_api():
+    bot = get_bot_runtime_status()
+    return jsonify({"ok": True, **bot})
+
+
 def _health_payload():
     bot_status = get_bot_runtime_status()
     statuses = {
@@ -8928,7 +8975,7 @@ def _health_payload():
         "current": statuses,
         "today": today,
         "updated_at": datetime.now(timezone.utc).isoformat(),
-        "app_version": "1.0.0",
+        "app_version": MISUKI_VERSION,\n        "status": "operational" if statuses["api"] == "operational" else "degraded",\n        "bot": bot_status,\n        "database_failover": database_failover_status(),
     }
 
 
