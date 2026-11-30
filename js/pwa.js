@@ -5,7 +5,8 @@
     let reloadingForServiceWorker = false;
     let installInProgress = false;
 
-    const INSTALL_STATE_KEY = "misuki_pwa_installed_v2";
+    const INSTALL_STATE_KEY = "misuki_pwa_installed_v3";
+    const PWA_BUILD = "v10";
 
     const isStandalone = () =>
         window.matchMedia("(display-mode: standalone)").matches ||
@@ -290,8 +291,14 @@
 
         if ("serviceWorker" in navigator) {
             try {
+                // One-time migration: remove stale Misuki registrations/caches so Chrome cannot keep an older PWA shell.
+                const registrations = await navigator.serviceWorker.getRegistrations();
+                await Promise.all(registrations.map(registration => registration.unregister()));
+                const cacheNames = await caches.keys();
+                await Promise.all(cacheNames.filter(name => name.startsWith("misuki-pwa-")).map(name => caches.delete(name)));
+
                 const registration = await navigator.serviceWorker.register(
-                    "/service-worker.js?v=9",
+                    "/service-worker.js?v=10",
                     { scope: "/" }
                 );
                 await Promise.race([registration.update(), new Promise(resolve => setTimeout(resolve, 3000))]);
@@ -304,7 +311,7 @@
         }
 
         bindInstallUi();
-        setStatus("Install options are ready.");
+        setStatus(`Misuki PWA build ${PWA_BUILD} is active.`);
         runDiagnostics().catch(error => console.warn("Misuki PWA diagnostics failed:", error));
     });
 })();
