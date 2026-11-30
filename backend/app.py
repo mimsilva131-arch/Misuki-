@@ -436,7 +436,7 @@ def maintenance_guard():
     """Serve the standalone maintenance page before normal site routes."""
     path = request.path
 
-    if path in {"/maintenance", "/api/maintenance", "/call", "/manifest.json", "/service-worker.js", "/installed-app"}:
+    if path in {"/maintenance", "/api/maintenance", "/call", "/manifest.json", "/service-worker.js"}:
         return None
 
     state = get_maintenance_state()
