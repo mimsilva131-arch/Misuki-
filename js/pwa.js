@@ -291,11 +291,11 @@
         if ("serviceWorker" in navigator) {
             try {
                 const registration = await navigator.serviceWorker.register(
-                    "/service-worker.js?v=7",
+                    "/service-worker.js?v=8",
                     { scope: "/" }
                 );
-                await registration.update();
-                await navigator.serviceWorker.ready;
+                await Promise.race([registration.update(), new Promise(resolve => setTimeout(resolve, 3000))]);
+                await Promise.race([navigator.serviceWorker.ready, new Promise(resolve => setTimeout(resolve, 3000))]);
                 setTimeout(() => registration.update().catch(() => {}), 1000);
                 setInterval(() => registration.update().catch(() => {}), 15 * 60 * 1000);
             } catch (error) {
@@ -304,6 +304,7 @@
         }
 
         bindInstallUi();
-        await runDiagnostics();
+        setStatus("Install check complete.");
+        runDiagnostics().catch(error => console.warn("Misuki PWA diagnostics failed:", error));
     });
 })();
