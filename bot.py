@@ -750,56 +750,20 @@ async def website_heartbeat_loop():
 
 
 async def heartbeat_loop():
-    """Keep the website's Discord bot activity heartbeat independent from heavy statistics work."""
+    """Keep the Discord bot heartbeat independent from PostgreSQL."""
     await bot.wait_until_ready()
     while not bot.is_closed():
-        connection = None
         try:
-            heartbeat = time.time()
-            # discord.py's ready state is the authoritative signal that the
-            # bot can operate normally. GATEWAY_CONNECTED is only a transient
-            # event flag and can briefly become false during automatic
-            # reconnects even though the bot remains usable.
-            status = "Online" if bot.is_ready() else "Offline"
-            uptime = get_uptime()
-            latency = round(bot.latency * 1000)
-            connection = get_database_connection()
-            with connection.cursor() as cursor:
-                cursor.execute("""
-                    UPDATE bot_statistics
-                    SET bot_status = %s,
-                        latency = %s,
-                        uptime = %s,
-                        version = %s,
-                        last_seen = %s,
-                        runtime_id = %s,
-                        updated_at = %s
-                    WHERE id = 1
-                      AND runtime_id = %s
-                """, (
-                    status,
-                    latency,
-                    uptime,
-                    MISUKI_VERSION,
-                    heartbeat,
-                    BOT_INSTANCE_ID,
-                    heartbeat,
-                    BOT_INSTANCE_ID,
-                ))
-            connection.commit()
+            # This heartbeat is deliberately runtime-file based. The website
+            # uses it to determine whether the Discord Gateway is alive, so a
+            # PostgreSQL outage must never stop or delay the bot heartbeat.
+            status = "Online" if GATEWAY_CONNECTED and bot.is_ready() else "Offline"
+            write_runtime_status(status)
         except asyncio.CancelledError:
             raise
         except Exception as error:
-            print(f"⚠️ Bot heartbeat paused while PostgreSQL is unavailable: {error}")
-            # Neon quota/outage: wait 15 minutes before the next database
-            # attempt. Do not add the normal 5-minute sleep after this wait.
-            retry_delay = 900
-        else:
-            retry_delay = 300
-        finally:
-            if connection:
-                connection.close()
-        await asyncio.sleep(retry_delay)
+            print(f"⚠️ Bot heartbeat failed: {error}")
+        await asyncio.sleep(10)
 
 
 async def sync_owner_license_command_permissions():
