@@ -22,15 +22,16 @@ import imageio_ffmpeg
 import yt_dlp
 
 YTDL_OPTIONS = {
+    # Prefer the highest-quality audio-only stream while avoiding video.
     "format": "bestaudio[acodec!=none]/bestaudio/best",
     "noplaylist": True,
     "quiet": True,
     "no_warnings": True,
     "source_address": "0.0.0.0",
-    "socket_timeout": 12,
-    "retries": 2,
-    "fragment_retries": 2,
-    "extractor_retries": 2,
+    "socket_timeout": 8,
+    "retries": 1,
+    "fragment_retries": 1,
+    "extractor_retries": 1,
     "skip_unavailable_fragments": True,
 }
 
@@ -386,7 +387,10 @@ class Music(commands.Cog):
             drm_skipped = 0
 
             with yt_dlp.YoutubeDL(YTDL_OPTIONS) as ytdl:
-                for candidate in ranked[:10]:
+                # Resolve only a small number of the best matches. Resolving ten
+                # complete streams made /play unnecessarily slow; alternatives are
+                # kept for reliability when the selected stream fails.
+                for candidate in ranked[:3]:
                     title = str(candidate.get("title") or "Unknown track")
                     webpage_url = str(candidate.get("webpage_url") or candidate.get("url") or "")
                     try:
@@ -578,17 +582,21 @@ class Music(commands.Cog):
         return True, ""
 
     def _after_playback(self, guild_id: int, error):
+        player = self.players.get(guild_id)
+        if player is None:
+            return
+
         player.source_wrapper = None
         if error:
             print(
                 f"⚠️ Music playback error in guild {guild_id}: "
                 f"{type(error).__name__}: {error}"
             )
-        player = self.players.get(guild_id)
-        if player is None:
-            return
-        if not player.loop:
-            player.current = None
+
+        # The callback runs on discord.py's audio thread. Always hand queue
+        # advancement back to the bot loop, and let _play_next own the current
+        # track state. This is especially important for /skip, where stop()
+        # triggers this callback.
         future = asyncio.run_coroutine_threadsafe(
             self._play_next(guild_id),
             self.bot.loop,
@@ -606,6 +614,8 @@ class Music(commands.Cog):
         if player is None or player.voice is None or not player.voice.is_connected():
             return False
 
+        # Do not rely on the caller clearing current first. The same transition
+        # is used by natural track completion and by /skip.
         if player.current is not None and player.loop:
             track = player.current
         elif player.queue:
@@ -901,7 +911,9 @@ class Music(commands.Cog):
             await interaction.response.send_message("❌ Nothing is currently playing.", ephemeral=True)
             return
         player.loop = False
-        player.current = None
+        # stop() invokes the audio callback, which advances the queue. Do not
+        # clear current here; _play_next will atomically replace it with the
+        # next queued track.
         player.voice.stop()
         player.last_activity = asyncio.get_running_loop().time()
         await interaction.response.send_message("⏭️ Track skipped.")
