@@ -561,7 +561,12 @@ def database_availability_guard():
         "/maintenance",
         "/api/maintenance",
         "/installed-app",
+        # The standalone app must remain usable while PostgreSQL is unavailable.
+        # Its app APIs use Discord/session data and handle database failures themselves.
     }
+
+    if path.startswith("/api/app/"):
+        return None
 
     if (
         path in excluded_paths
