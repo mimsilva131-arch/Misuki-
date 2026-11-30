@@ -157,7 +157,7 @@ setText("summary",overallOk?"Everything is running normally.":"One or more Misuk
 setText("statusText",botOnline?"Misuki is online":"Misuki is currently offline");
 setText("pulseHeadline",overallOk?"Misuki is healthy":"Misuki needs attention");
 setText("pulseSummary",overallOk?"Everything is running normally.":"Check the system health below for the affected service.");
-setText("pulseState",botOnline?"Systems responding":"Bot offline");
+setText("pulseState",overallOk?"Systems operational":botOnline?"Bot online · attention needed":"Bot offline");
 document.getElementById("pulseDot").className="dot "+(overallOk?"online":"offline");
 document.getElementById("statusDot").className="dot "+(overallOk?"online":"offline");
 
