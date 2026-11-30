@@ -13,6 +13,7 @@ from discord.ext import commands
 from cogs.utility import get_server_translation
 
 import psycopg2
+from database_manager import get_connection
 from dotenv import load_dotenv
 
 
