@@ -48,7 +48,7 @@ class TriggerManager(commands.Cog):
     def get_connection(self):
         if not DATABASE_URL:
             raise RuntimeError("DATABASE_URL não está configurado.")
-        return psycopg2.connect(DATABASE_URL, connect_timeout=10)
+        return get_connection(application_name="misuki-triggers")
 
     def create_database(self):
         try:
