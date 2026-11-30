@@ -73,10 +73,7 @@ def get_database_connection():
             "DATABASE_URL is not configured."
         )
 
-    return psycopg2.connect(
-        DATABASE_URL,
-        connect_timeout=10
-    )
+    return get_connection(application_name="misuki-announcements")
 
 
 # =========================================================
