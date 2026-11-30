@@ -43,10 +43,7 @@ def increment_activity_stat(stat_name):
 
     try:
 
-        connection = psycopg2.connect(
-            DATABASE_URL,
-            sslmode="require"
-        )
+        connection = get_connection(application_name="misuki-tickets")
 
         cursor = connection.cursor()
 
