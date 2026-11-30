@@ -28,33 +28,37 @@ body{min-height:100dvh;background:radial-gradient(circle at 50% -10%,rgba(88,101
 </style>
 </head>
 <body>
-<div class="version" aria-label="App version">v1.0.0</div>
+<div class="version" aria-label="App version">v1.1.0</div>
 <div class="app">
 <header class="top">
   <div class="brand"><img src="/assets/images/icon.png?v=3" alt="Misuki"><div><strong>Misuki</strong><small>Discord bot control</small></div></div>
-  <button class="iconbtn" onclick="location.href='/menu'" aria-label="Menu">☰</button>
+  <button class="iconbtn" onclick="document.getElementById('appMenu').classList.toggle('open')" aria-label="Menu">☰</button>
 </header>
 <section class="hero">
   <div class="eyebrow">Misuki App</div>
-  <h1>Everything in one place.</h1>
-  <p>Manage your Misuki servers, check the bot and access the dashboard from a fast mobile-first interface.</p>
+  <h1>Misuki, without the website.</h1>
+  <p>A standalone Misuki app. No install checker, no language redirect, no website shell.</p>
   <div class="status"><span id="statusDot" class="dot"></span><span id="statusText">Checking bot status…</span></div>
 </section>
-<section class="grid">
-  <a class="card" href="/dashboard"><h2>🛠️ Dashboard</h2><p>Manage authorized servers and Misuki settings.</p><span class="action">Open dashboard</span></a>
-  <a class="card" href="/statistics"><h2>📊 Statistics</h2><p>See Misuki activity and service information.</p><span class="action secondary">View statistics</span></a>
-  <a class="card" href="/documentation"><h2>📚 Documentation</h2><p>Guides and information about using Misuki.</p><span class="action secondary">Open docs</span></a>
-  <a class="card" href="/support"><h2>💬 Support</h2><p>Get help when you need it.</p><span class="action secondary">Get support</span></a>
+<section id="appMenu" class="grid">
+  <a class="card" href="/installed-app#dashboard"><h2>🛠️ Dashboard</h2><p>Manage authorized servers and Misuki settings.</p><span class="action">Open dashboard</span></a>
+  <a class="card" href="/installed-app#statistics"><h2>📊 Statistics</h2><p>See Misuki activity and service information.</p><span class="action secondary">View statistics</span></a>
+  <a class="card" href="/installed-app#documentation"><h2>📚 Documentation</h2><p>Guides and information about using Misuki.</p><span class="action secondary">Open docs</span></a>
+  <a class="card" href="/installed-app#support"><h2>💬 Support</h2><p>Get help when you need it.</p><span class="action secondary">Get support</span></a>
 </section>
 </div>
 <nav class="bottom" aria-label="App navigation">
   <a href="/installed-app" class="active"><b>⌂</b>Home</a>
   <a href="/dashboard"><b>▣</b>Dashboard</a>
-  <a href="/"><b>◉</b>Website</a>
+  <a href="/installed-app"><b>◉</b>Website</a>
 </nav>
 <script>
 (async()=>{try{const r=await fetch('/api/bot-status',{cache:'no-store'});const d=await r.json();const online=String(d.status||'').toLowerCase()==='online';document.getElementById('statusText').textContent=online?'Misuki is online':'Misuki is currently offline';document.getElementById('statusDot').classList.toggle('online',online)}catch(e){document.getElementById('statusText').textContent='Bot status unavailable'}})();
 </script>
-<script src="/js/pwa.js?v=11" defer></script>
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("/service-worker.js?v=12", {scope:"/"}).catch(() => {}));
+}
+</script>
 </body>
 </html>
