@@ -20,6 +20,7 @@ import requests
 from pywebpush import webpush, WebPushException
 import psycopg2
 import psycopg2.extras
+from database_manager import check_primary, get_connection as managed_database_connection, status as database_failover_status
 from psycopg2.pool import ThreadedConnectionPool
 
 from flask import (
@@ -516,28 +517,17 @@ _database_availability_cache = {
 
 
 def _database_is_available():
-    """Check PostgreSQL briefly and cache the result to avoid per-request DB traffic."""
+    """Check the active database, allowing the failover manager to recover the app."""
     now = time.time()
 
     if now - _database_availability_cache["checked_at"] < DATABASE_AVAILABILITY_CACHE_TTL:
         return _database_availability_cache["available"]
 
-    if not DATABASE_URL:
+    try:
+        available = bool(check_primary())
+    except Exception as error:
+        print(f"⚠️ Database availability check failed: {error}")
         available = False
-    else:
-        try:
-            with psycopg2.connect(
-                DATABASE_URL,
-                sslmode="require",
-                connect_timeout=2,
-                application_name="misuki-availability"
-            ) as connection:
-                with connection.cursor() as cursor:
-                    cursor.execute("SELECT 1")
-            available = True
-        except Exception as error:
-            print(f"⚠️ Database availability check failed: {error}")
-            available = False
 
     _database_availability_cache["checked_at"] = now
     _database_availability_cache["available"] = available
@@ -647,6 +637,36 @@ def get_bot_runtime_status():
     except Exception:
         return default
 
+
+@app.route("/api/app/news")
+def app_news():
+    """Small, dependency-free news feed for the standalone app."""
+    return jsonify({
+        "ok": True,
+        "items": [
+            {
+                "id": "misuki-app",
+                "title": "Misuki Control Centre",
+                "summary": "The standalone Misuki app is available with system health, music controls and statistics.",
+                "date": "2026-11-30",
+                "tag": "Product"
+            },
+            {
+                "id": "database-resilience",
+                "title": "Database resilience improvements",
+                "summary": "Misuki is being prepared for safer primary-database failover and recovery.",
+                "date": "2026-11-30",
+                "tag": "Infrastructure"
+            },
+            {
+                "id": "music",
+                "title": "Music controls in the app",
+                "summary": "Control playback from the Misuki app while the bot handles playback in Discord.",
+                "date": "2026-11-30",
+                "tag": "Feature"
+            }
+        ]
+    })
 
 @app.route("/api/bot-status")
 def bot_status():
