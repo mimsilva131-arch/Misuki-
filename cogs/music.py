@@ -4,7 +4,11 @@
 
 import asyncio
 import ctypes.util
+import json
+import os
+import random
 import re
+import time
 import requests
 import shlex
 import subprocess
@@ -51,6 +55,8 @@ class GuildPlayer:
     current: Optional[Track] = None
     voice: Optional[discord.VoiceClient] = None
     loop: bool = False
+    volume: float = 1.0
+    source_wrapper: Optional[discord.PCMVolumeTransformer] = None
     last_activity: float = field(default_factory=lambda: asyncio.get_running_loop().time())
 
 class Music(commands.Cog):
@@ -64,6 +70,11 @@ class Music(commands.Cog):
         self.idle_timeout = 60.0
         self._idle_task = asyncio.create_task(self._idle_disconnect_loop())
         self.opus_library = self._load_opus()
+        self.data_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
+        self.remote_commands_dir = os.path.join(self.data_dir, "music_commands")
+        self.remote_state_file = os.path.join(self.data_dir, "music_state.json")
+        os.makedirs(self.remote_commands_dir, exist_ok=True)
+        self._remote_task = asyncio.create_task(self._remote_control_loop())
 
         print(
             f"🎵 Music cog loaded. FFmpeg={self.ffmpeg_executable!r}, "
@@ -126,6 +137,168 @@ class Music(commands.Cog):
                     player.last_activity = now
         except asyncio.CancelledError:
             return
+
+
+    def _write_remote_state(self):
+        state = {"updated_at": time.time(), "guilds": {}}
+        for guild_id, player in self.players.items():
+            voice = player.voice
+            current = player.current
+            state["guilds"][str(guild_id)] = {
+                "playing": bool(voice and voice.is_connected() and voice.is_playing()),
+                "paused": bool(voice and voice.is_connected() and voice.is_paused()),
+                "loop": bool(player.loop),
+                "volume": round(float(player.volume) * 100),
+                "voice_channel_id": getattr(getattr(voice, "channel", None), "id", None),
+                "voice_channel_name": getattr(getattr(voice, "channel", None), "name", None),
+                "current": {
+                    "title": current.title,
+                    "url": current.webpage_url,
+                    "duration": current.duration,
+                    "requester_id": current.requester_id,
+                } if current else None,
+                "queue": [
+                    {"title": t.title, "url": t.webpage_url, "duration": t.duration, "requester_id": t.requester_id}
+                    for t in player.queue[:50]
+                ],
+            }
+        temporary = self.remote_state_file + ".tmp"
+        try:
+            with open(temporary, "w", encoding="utf-8") as file:
+                json.dump(state, file, ensure_ascii=False)
+            os.replace(temporary, self.remote_state_file)
+        except Exception as error:
+            print(f"⚠️ Could not write music state: {error}")
+
+    async def _remote_control_loop(self):
+        try:
+            while True:
+                await asyncio.sleep(0.35)
+                for filename in list(os.listdir(self.remote_commands_dir)):
+                    if not filename.endswith(".json"):
+                        continue
+                    path = os.path.join(self.remote_commands_dir, filename)
+                    try:
+                        with open(path, "r", encoding="utf-8") as file:
+                            command = json.load(file)
+                        os.remove(path)
+                        await self._handle_remote_command(command)
+                    except FileNotFoundError:
+                        continue
+                    except Exception as error:
+                        print(f"⚠️ Remote music command failed: {type(error).__name__}: {error}")
+                        try:
+                            os.remove(path)
+                        except OSError:
+                            pass
+                self._write_remote_state()
+        except asyncio.CancelledError:
+            return
+
+    async def _ensure_voice_for_member(self, guild: discord.Guild, member: discord.Member):
+        if member.voice is None or member.voice.channel is None:
+            raise RuntimeError("Join a voice channel first.")
+        channel = member.voice.channel
+        player = self.player_for(guild.id)
+        if guild.voice_client is not None:
+            voice = guild.voice_client
+            player.voice = voice
+            if voice.channel != channel:
+                raise RuntimeError("Misuki is already in another voice channel.")
+        else:
+            player.voice = await channel.connect()
+        return player
+
+    async def _handle_remote_command(self, command: dict):
+        try:
+            guild_id = int(command.get("guild_id"))
+            user_id = int(command.get("user_id"))
+        except (TypeError, ValueError):
+            return
+        guild = self.bot.get_guild(guild_id)
+        if guild is None:
+            return
+        member = guild.get_member(user_id)
+        if member is None:
+            return
+        action = str(command.get("action") or "").lower().strip()
+        player = self.player_for(guild_id)
+        try:
+            if action == "play":
+                player = await self._ensure_voice_for_member(guild, member)
+                query = str(command.get("query") or "").strip()
+                if not query:
+                    raise RuntimeError("Enter a song name or supported audio URL.")
+                track = await self._extract(query)
+                track.requester_id = user_id
+                player.last_activity = asyncio.get_running_loop().time()
+                was_playing = player.voice is not None and player.voice.is_playing()
+                if player.current is None and not was_playing:
+                    dave_ok, dave_reason = await self._wait_for_dave(player)
+                    if not dave_ok:
+                        raise RuntimeError(dave_reason)
+                    player.queue.insert(0, track)
+                    if not await self._play_next(guild_id):
+                        player.current = None
+                        raise RuntimeError("The track was found but playback could not be started.")
+                    started, reason = await self._wait_for_playback(player)
+                    if not started:
+                        raise RuntimeError(reason)
+                else:
+                    player.queue.append(track)
+                return
+            if action in {"pause", "resume", "skip", "stop", "loop", "shuffle", "leave"}:
+                if action == "pause":
+                    if not player.voice or not player.voice.is_playing():
+                        raise RuntimeError("Nothing is currently playing.")
+                    player.voice.pause()
+                elif action == "resume":
+                    if not player.voice or not player.voice.is_paused():
+                        raise RuntimeError("Playback is not paused.")
+                    player.voice.resume()
+                elif action == "skip":
+                    if not player.voice or not (player.voice.is_playing() or player.voice.is_paused()):
+                        raise RuntimeError("Nothing is currently playing.")
+                    player.loop = False
+                    player.current = None
+                    player.voice.stop()
+                elif action == "stop":
+                    player.queue.clear()
+                    player.current = None
+                    player.loop = False
+                    if player.voice and (player.voice.is_playing() or player.voice.is_paused()):
+                        player.voice.stop()
+                    player.source_wrapper = None
+                elif action == "loop":
+                    if not player.current:
+                        raise RuntimeError("Nothing is currently playing.")
+                    player.loop = not player.loop
+                elif action == "shuffle":
+                    random.shuffle(player.queue)
+                elif action == "leave":
+                    player.queue.clear()
+                    player.current = None
+                    player.loop = False
+                    if player.voice:
+                        await player.voice.disconnect()
+                    player.voice = None
+                player.last_activity = asyncio.get_running_loop().time()
+                return
+            if action == "remove":
+                index = int(command.get("index")) - 1
+                if index < 0 or index >= len(player.queue):
+                    raise RuntimeError("That queue position does not exist.")
+                player.queue.pop(index)
+                player.last_activity = asyncio.get_running_loop().time()
+                return
+            if action == "volume":
+                volume = max(0.0, min(2.0, float(command.get("volume")) / 100.0))
+                player.volume = volume
+                if player.source_wrapper is not None:
+                    player.source_wrapper.volume = volume
+                player.last_activity = asyncio.get_running_loop().time()
+        except Exception as error:
+            print(f"⚠️ Remote music action '{action}' failed in guild {guild_id}: {error}")
 
     def player_for(self, guild_id: int) -> GuildPlayer:
         return self.players.setdefault(guild_id, GuildPlayer())
@@ -360,7 +533,9 @@ class Music(commands.Cog):
                 stderr=subprocess.PIPE,
                 **ffmpeg_options,
             )
-            voice.play(source, after=lambda error: self._after_playback(guild_id, error))
+            wrapped_source = discord.PCMVolumeTransformer(source, volume=player.volume)
+            player.source_wrapper = wrapped_source
+            voice.play(wrapped_source, after=lambda error: self._after_playback(guild_id, error))
         except Exception as error:
             print(
                 f"❌ Could not start music in guild {guild_id}: "
@@ -403,6 +578,7 @@ class Music(commands.Cog):
         return True, ""
 
     def _after_playback(self, guild_id: int, error):
+        player.source_wrapper = None
         if error:
             print(
                 f"⚠️ Music playback error in guild {guild_id}: "
@@ -806,6 +982,8 @@ class Music(commands.Cog):
     async def cog_unload(self):
         if self._idle_task:
             self._idle_task.cancel()
+        if self._remote_task:
+            self._remote_task.cancel()
         for player in self.players.values():
             if player.voice:
                 try:
