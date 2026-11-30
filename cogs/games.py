@@ -274,7 +274,6 @@ class Games(commands.Cog):
         app_commands.Choice(name="Highest Level", value="level"),
         app_commands.Choice(name="Most XP", value="xp"),
         app_commands.Choice(name="Best Animal Streak", value="best_streak"),
-        app_commands.Choice(name="Blackjack Wins", value="blackjack_wins"),
     ])
     async def leaderboard(self, interaction, category: app_commands.Choice[str] | None = None):
         if interaction.guild is None:
@@ -286,7 +285,6 @@ class Games(commands.Cog):
             "level": ("⭐ Highest Level", lambda r: f"Level {r[0]}"),
             "xp": ("✨ Most XP", lambda r: f"{r[0]:,} XP"),
             "best_streak": ("🔥 Best Animal Streak", lambda r: f"{r[0]} days"),
-            "blackjack_wins": ("🃏 Blackjack Wins", lambda r: f"{r[0]} wins"),
         }
         title, formatter = labels[key]
         with self._connect() as db:
@@ -301,44 +299,6 @@ class Games(commands.Cog):
             lines.append(f"**{position}.** {name} — {formatter((value,))}")
         embed = discord.Embed(title=f"🏆 {title}", description="\n".join(lines) or "No game data yet.", color=discord.Color.blurple())
         await interaction.response.send_message(embed=embed)
-
-    @app_commands.command(name="blackjack", description="Play Blackjack using Misuki Coins.")
-    @app_commands.describe(bet="Amount of Misuki Coins to wager.")
-    async def blackjack(self, interaction, bet: app_commands.Range[int, 10, 100000]):
-        if not await self._require_channel(interaction, "economy"):
-            return
-        p = self._profile(interaction.guild.id, interaction.user.id)
-        if p["balance"] < bet:
-            await interaction.response.send_message(f"❌ You need {CURRENCY_SHORT} {bet:,}; your balance is {CURRENCY_SHORT} {p['balance']:,}.", ephemeral=True)
-            return
-        player = [random.randint(2, 11), random.randint(2, 11)]
-        dealer = [random.randint(2, 11), random.randint(2, 11)]
-        player_total = sum(player)
-        dealer_total = sum(dealer)
-        if player_total > 21:
-            result = "loss"
-        elif dealer_total > 21 or player_total > dealer_total:
-            result = "win"
-        elif player_total == dealer_total:
-            result = "draw"
-        else:
-            result = "loss"
-        if result == "win":
-            delta = bet
-            wins, losses, draws = p["blackjack_wins"] + 1, p["blackjack_losses"], p["blackjack_draws"]
-            result_text = f"🎉 You won **{CURRENCY_SHORT} {delta:,}**!"
-        elif result == "draw":
-            delta = 0
-            wins, losses, draws = p["blackjack_wins"], p["blackjack_losses"], p["blackjack_draws"] + 1
-            result_text = "🤝 Draw — your bet was returned."
-        else:
-            delta = -bet
-            wins, losses, draws = p["blackjack_wins"], p["blackjack_losses"] + 1, p["blackjack_draws"]
-            result_text = f"💸 You lost **{CURRENCY_SHORT} {bet:,}**."
-        self._update(interaction.guild.id, interaction.user.id, balance=p["balance"] + delta, blackjack_wins=wins, blackjack_losses=losses, blackjack_draws=draws)
-        await interaction.response.send_message(
-            f"🃏 **Blackjack**\nYour hand: **{player_total}**\nDealer hand: **{dealer_total}**\n\n{result_text}\nBalance: **{CURRENCY_SHORT} {p['balance'] + delta:,}**"
-        )
 
     @app_commands.command(name="money", description="View the Misuki license owner's real spending.")
     async def money(self, interaction):
