@@ -617,19 +617,26 @@ def get_bot_runtime_status():
             return default
 
         last_seen = float(payload.get("last_seen") or 0)
+        age = max(0, time.time() - last_seen) if last_seen else float("inf")
+        gateway_connected = bool(payload.get("gateway_connected", False))
+        ready = bool(payload.get("ready", False))
         status = str(payload.get("status") or "Offline")
 
-        # The bot heartbeat is independent of PostgreSQL. A stale file means
-        # the bot process is no longer publishing a live status.
-        if time.time() - last_seen > 330:
+        # The runtime heartbeat is intentionally independent of PostgreSQL.
+        # A healthy bot must have a fresh heartbeat AND an active Discord
+        # Gateway/ready state. A stale heartbeat is treated as offline quickly.
+        if age > 45 or not gateway_connected or not ready:
             status = "Offline"
 
         return {
             "status": status,
             "last_seen": last_seen,
-            "version": str(
-                payload.get("version") or MISUKI_VERSION
-            )
+            "heartbeat_age": round(age, 1) if age != float("inf") else None,
+            "gateway_connected": gateway_connected,
+            "ready": ready,
+            "guild_count": int(payload.get("guild_count") or 0),
+            "latency": payload.get("latency"),
+            "version": str(payload.get("version") or MISUKI_VERSION)
         }
     except Exception:
         return default
