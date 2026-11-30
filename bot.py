@@ -438,9 +438,7 @@ def get_uptime():
 
 
 def get_database_connection():
-    if not DATABASE_URL:
-        raise RuntimeError("DATABASE_URL não está configurado.")
-    return psycopg2.connect(DATABASE_URL, connect_timeout=10)
+    return get_database_connection()
 
 
 def initialize_statistics_database():
