@@ -21,11 +21,10 @@ import requests
 from pywebpush import webpush, WebPushException
 import psycopg2
 import psycopg2.extras
-# Always resolve the canonical root-level failover manager before the backend shim.
+# Resolve the canonical root-level failover manager before the backend shim.
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
-
 from database_manager import check_primary, get_connection as managed_database_connection, status as database_failover_status
 from psycopg2.pool import ThreadedConnectionPool
 
@@ -39,3 +38,9346 @@ from flask import (
     make_response,
     send_from_directory,
     g
+)
+
+from dotenv import load_dotenv
+from werkzeug.middleware.proxy_fix import ProxyFix
+
+
+APP_START_TIME = time.time()
+
+
+# =========================================================
+# ENVIRONMENT
+# =========================================================
+
+load_dotenv(
+    override=False
+)
+
+VERSION_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "misuki_version.json")
+
+def get_misuki_version():
+    try:
+        with open(VERSION_FILE, "r", encoding="utf-8") as file:
+            state = json.load(file)
+        version = str(state.get("bot_version") or "").strip()
+        if version:
+            return version
+    except Exception:
+        pass
+    return "1.0.0"
+
+MISUKI_VERSION = get_misuki_version()
+
+# =========================================================
+# PATHS
+# =========================================================
+
+BASE_DIR = os.path.dirname(
+    os.path.dirname(
+        os.path.abspath(__file__)
+    )
+)
+
+WEBSITE_DIR = os.path.join(
+    BASE_DIR,
+    "website"
+)
+
+CSS_DIR = os.path.join(
+    BASE_DIR,
+    "css"
+)
+
+JS_DIR = os.path.join(
+    BASE_DIR,
+    "js"
+)
+
+ASSETS_DIR = os.path.join(
+    BASE_DIR,
+    "assets"
+)
+
+STATIC_DIR = os.path.join(
+    BASE_DIR,
+    "static"
+)
+
+
+# =========================================================
+# CONFIGURATION
+# =========================================================
+
+CLIENT_ID = os.getenv(
+    "DISCORD_CLIENT_ID"
+)
+
+CLIENT_SECRET = os.getenv(
+    "DISCORD_CLIENT_SECRET"
+)
+
+# Mantido apenas para compatibilidade.
+# O LOGIN usa exclusivamente:
+# DISCORD_LOGIN_REDIRECT_URI
+DISCORD_REDIRECT_URI = os.getenv(
+    "DISCORD_REDIRECT_URI"
+)
+
+DISCORD_LOGIN_REDIRECT_URI = os.getenv(
+    "DISCORD_LOGIN_REDIRECT_URI"
+)
+
+BOT_TOKEN = (
+    os.getenv("DISCORD_BOT_TOKEN")
+    or os.getenv("DISCORD_TOKEN")
+)
+
+VAPID_PUBLIC_KEY = (
+    os.getenv("VAPID_PUBLIC_KEY")
+    or ""
+).strip()
+
+VAPID_PRIVATE_KEY = (
+    os.getenv("VAPID_PRIVATE_KEY")
+    or ""
+).strip()
+
+VAPID_SUBJECT = (
+    os.getenv(
+        "VAPID_SUBJECT",
+        "https://misuki.onrender.com"
+    )
+    or "https://misuki.onrender.com"
+).strip()
+
+DATABASE_URL = os.getenv(
+    "DATABASE_URL"
+)
+
+SECRET_KEY = os.getenv(
+    "FLASK_SECRET_KEY"
+)
+
+
+OWNER_DISCORD_ID = os.getenv("OWNER_ID", "").strip()
+
+ADMIN_DISCORD_IDS = {
+    str(admin_id).strip()
+    for admin_id in os.getenv(
+        "ADMIN_DISCORD_IDS",
+        ""
+    ).split(",")
+    if admin_id.strip()
+}
+
+if OWNER_DISCORD_ID:
+    ADMIN_DISCORD_IDS.add(OWNER_DISCORD_ID)
+
+try:
+    PORT = int(
+        os.getenv(
+            "PORT",
+            "5000"
+        )
+    )
+except (
+    ValueError,
+    TypeError
+):
+    PORT = 5000
+
+
+# =========================================================
+# PAYPAL CONFIGURATION
+# =========================================================
+
+PAYPAL_CLIENT_ID = (
+    os.getenv(
+        "PAYPAL_CLIENT_ID"
+    )
+    or ""
+).strip()
+
+PAYPAL_CLIENT_SECRET = (
+    os.getenv(
+        "PAYPAL_CLIENT_SECRET"
+    )
+    or ""
+).strip()
+
+PAYPAL_MODE = os.getenv(
+    "PAYPAL_MODE",
+    "live"
+).strip().lower()
+
+if PAYPAL_MODE not in (
+    "sandbox",
+    "live"
+):
+
+    PAYPAL_MODE = "sandbox"
+
+if PAYPAL_MODE == "live":
+
+    PAYPAL_API_BASE = (
+        "https://api-m.paypal.com"
+    )
+
+else:
+
+    PAYPAL_API_BASE = (
+        "https://api-m.sandbox.paypal.com"
+    )
+
+PAYPAL_CURRENCY = os.getenv(
+    "PAYPAL_CURRENCY",
+    "EUR"
+).strip().upper()
+
+if not PAYPAL_CURRENCY:
+
+    PAYPAL_CURRENCY = "EUR"
+
+
+# =========================================================
+# ADVERTISEMENT PRICES
+# =========================================================
+
+ADVERTISEMENT_PRICES = {
+    7: Decimal("0.99"),
+    14: Decimal("1.50"),
+    30: Decimal("2.50")
+}
+
+
+# =========================================================
+# COOKIE CONFIGURATION
+# =========================================================
+
+app = Flask(
+    __name__,
+    template_folder=WEBSITE_DIR,
+    static_folder=None
+)
+
+app.secret_key = SECRET_KEY
+
+COOKIE_SECURE = (
+    os.getenv(
+        "COOKIE_SECURE",
+        "true" if os.getenv("RENDER") else "false"
+    ).strip().lower()
+    == "true"
+)
+
+app.config["PROPAGATE_EXCEPTIONS"] = True
+
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+
+app.config["SESSION_COOKIE_SAMESITE"] = (
+    "None"
+    if COOKIE_SECURE
+    else "Lax"
+)
+
+app.config["SESSION_COOKIE_SECURE"] = (
+    COOKIE_SECURE
+)
+
+app.config["SESSION_REFRESH_EACH_REQUEST"] = True
+
+app.config["SESSION_COOKIE_NAME"] = (
+    "misuki_session"
+)
+
+app.config["PERMANENT_SESSION_LIFETIME"] = (
+    timedelta(days=30)
+)
+
+app.wsgi_app = ProxyFix(
+    app.wsgi_app,
+    x_for=1,
+    x_proto=1,
+    x_host=1
+)
+
+
+# =========================================================
+# REQUEST CACHE
+# =========================================================
+#
+# Estes caches existem apenas durante o request atual.
+#
+# Antes:
+#
+#   get_user()
+#       -> Discord API
+#
+#   is_admin()
+#       -> get_user()
+#       -> Discord API outra vez
+#
+# Agora:
+#
+#   get_user()
+#       -> Discord API
+#
+#   is_admin()
+#       -> usa o mesmo resultado
+#
+# O mesmo acontece com guilds do utilizador, guilds do bot
+# e licenças.
+# =========================================================
+
+
+# =========================================================
+# TEMPLATE HELPERS
+# =========================================================
+
+def format_short_datetime(value):
+    if not value:
+        return "—"
+
+    try:
+        if isinstance(value, datetime):
+            parsed = value
+        else:
+            text = str(value).strip()
+            parsed = datetime.fromisoformat(
+                text.replace("Z", "+00:00")
+            )
+
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+
+        return parsed.astimezone(timezone.utc).strftime(
+            "%d/%m/%Y %H:%M"
+        )
+
+    except Exception:
+        return str(value)
+
+
+app.jinja_env.filters["short_datetime"] = format_short_datetime
+
+# A fresh token is rendered into every write form. The database consumes it
+# atomically, so repeated clicks/retries with the same request token can never
+# create duplicate submissions.
+app.jinja_env.globals["submission_token"] = (
+    lambda: secrets.token_urlsafe(32)
+)
+
+
+@app.context_processor
+def inject_template_helpers():
+
+    return {
+        "is_admin": is_admin
+    }
+
+
+# =========================================================
+# BROWSER CACHE CONTROL
+# =========================================================
+#
+# HTML pages must always revalidate so a newly deployed version of the site
+# cannot remain stuck on an older cached base.html. Versioned CSS/JS assets
+# keep their own cache-busting query strings.
+# =========================================================
+
+@app.after_request
+def prevent_html_cache(response):
+    content_type = response.headers.get("Content-Type", "").lower()
+
+    if "text/html" in content_type:
+        response.headers["Cache-Control"] = (
+            "no-store, no-cache, must-revalidate, max-age=0"
+        )
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+
+    return response
+
+# =========================================================
+# MAINTENANCE MODE
+# =========================================================
+
+MAINTENANCE_API_TOKEN = os.getenv("DISCORD_BOT_TOKEN", "")
+MAINTENANCE_STATE = {
+    "active": False,
+    "estimated": "Not specified",
+    "changes": "Maintenance work in progress.",
+    "scope": "both",
+    "started_at": 0.0,
+    "duration_seconds": 0,
+    "bot_version": MISUKI_VERSION or "Unspecified",
+    "site_version": os.getenv("SITE_VERSION", "").strip() or "Unspecified",
+}
+MAINTENANCE_LOCK = threading.Lock()
+
+
+def get_maintenance_state():
+    with MAINTENANCE_LOCK:
+        state = dict(MAINTENANCE_STATE)
+
+    duration = float(state.get("duration_seconds") or 0)
+    started = float(state.get("started_at") or 0)
+    if state.get("active") and duration > 0 and started > 0:
+        if time.time() >= started + duration:
+            with MAINTENANCE_LOCK:
+                # The bot remains the source of Discord-side completion and
+                # announcements, but the site can safely expire its own page
+                # even if the web process has not received the next sync yet.
+                MAINTENANCE_STATE["active"] = False
+                state = dict(MAINTENANCE_STATE)
+
+    return state
+
+
+@app.before_request
+def maintenance_guard():
+    """Serve the standalone maintenance page before normal site routes."""
+    path = request.path
+
+    if path in {"/maintenance", "/api/maintenance", "/call", "/manifest.json", "/service-worker.js", "/installed-app"}:
+        return None
+
+    state = get_maintenance_state()
+    if not state.get("active"):
+        return None
+
+    return _maintenance_response(state)
+
+
+def _maintenance_response(state):
+    return render_template(
+        "maintenance.html",
+        estimated=state.get("estimated") or "Not specified",
+        changes=state.get("changes") or "Maintenance work in progress.",
+        scope=state.get("scope") or "both",
+        started_at=state.get("started_at") or 0,
+        bot_version=state.get("bot_version") or "Unspecified",
+        site_version=state.get("site_version") or "Unspecified",
+    ), 503
+
+
+@app.route("/maintenance")
+def maintenance_page():
+    state = get_maintenance_state()
+    if not state.get("active"):
+        return redirect("/")
+    return _maintenance_response(state)
+
+
+@app.route("/api/maintenance", methods=["POST"])
+def maintenance_api():
+    token = request.headers.get("X-Misuki-Bot-Token", "")
+    if not MAINTENANCE_API_TOKEN or not hmac.compare_digest(
+        token,
+        MAINTENANCE_API_TOKEN
+    ):
+        return jsonify({"error": "Unauthorized"}), 401
+
+    payload = request.get_json(silent=True) or {}
+
+    active = bool(payload.get("active"))
+    scope = str(payload.get("scope") or "both").lower()
+    if scope not in {"bot", "site", "both"}:
+        scope = "both"
+
+    with MAINTENANCE_LOCK:
+        MAINTENANCE_STATE.update({
+            "active": active,
+            "estimated": str(payload.get("estimated") or "Not specified"),
+            "changes": str(payload.get("changes") or "Maintenance work in progress."),
+            "scope": scope,
+            "started_at": float(payload.get("started_at") or time.time()),
+            "duration_seconds": max(0, int(payload.get("duration_seconds") or 0)),
+            "bot_version": str(payload.get("bot_version") or MISUKI_VERSION or "Unspecified"),
+            "site_version": str(
+                payload.get("site_version")
+                or os.getenv("SITE_VERSION", "").strip()
+                or "Unspecified"
+            ),
+        })
+
+    return jsonify({
+        "ok": True,
+        "active": active,
+        "scope": scope,
+    })
+
+
+# =========================================================
+# SERVICE AVAILABILITY / ERROR PAGES
+# =========================================================
+
+DATABASE_AVAILABILITY_CACHE_TTL = 10
+_database_availability_cache = {
+    "checked_at": 0.0,
+    "available": True,
+}
+
+
+def _database_is_available():
+    """Check the active database, allowing the failover manager to recover the app."""
+    now = time.time()
+
+    if now - _database_availability_cache["checked_at"] < DATABASE_AVAILABILITY_CACHE_TTL:
+        return _database_availability_cache["available"]
+
+    try:
+        available = bool(check_primary())
+    except Exception as error:
+        print(f"⚠️ Database availability check failed: {error}")
+        available = False
+
+    _database_availability_cache["checked_at"] = now
+    _database_availability_cache["available"] = available
+    return available
+
+
+@app.before_request
+def database_availability_guard():
+    """Redirect normal site pages to the standalone database error page."""
+    path = request.path
+
+    # The error page and its assets must remain reachable while PostgreSQL is down.
+    excluded_paths = {
+        "/",
+        "/login",
+        "/advertise",
+        "/database-error",
+        "/health",
+        "/manifest.json",
+        "/service-worker.js",
+        "/app",
+        "/api/health",
+        "/call",
+        "/api/bot-status",
+        "/maintenance",
+        "/api/maintenance",
+        "/installed-app",
+        # The standalone app must remain usable while PostgreSQL is unavailable.
+        # Its app APIs use Discord/session data and handle database failures themselves.
+    }
+
+    if path.startswith("/api/app/"):
+        return None
+
+    if (
+        path in excluded_paths
+        or path.startswith("/css/")
+        or path.startswith("/js/")
+        or path.startswith("/assets/")
+        or path.startswith("/static/")
+    ):
+        return None
+
+    if not _database_is_available():
+        return redirect("/database-error", code=302)
+
+    return None
+
+
+def _availability_error_response(
+    title,
+    message,
+    status_code
+):
+    # Deliberately use a standalone template. It must remain renderable when
+    # PostgreSQL is the component that failed.
+    return render_template(
+        "error.html",
+        title=title,
+        message=message,
+        status_code=status_code
+    ), status_code
+
+
+def get_bot_runtime_status():
+    """Read bot health without touching PostgreSQL."""
+    default = {
+        "status": "Offline",
+        "last_seen": 0,
+        "version": MISUKI_VERSION
+    }
+
+    try:
+        with open(
+            os.path.join(
+                BASE_DIR,
+                "data",
+                "bot_runtime_status.json"
+            ),
+            "r",
+            encoding="utf-8"
+        ) as file:
+            payload = json.load(file)
+
+        if not isinstance(payload, dict):
+            return default
+
+        last_seen = float(payload.get("last_seen") or 0)
+        age = max(0, time.time() - last_seen) if last_seen else float("inf")
+        gateway_connected = bool(payload.get("gateway_connected", False))
+        ready = bool(payload.get("ready", False))
+        status = str(payload.get("status") or "Offline")
+
+        # The runtime heartbeat is intentionally independent of PostgreSQL.
+        # A healthy bot must have a fresh heartbeat AND an active Discord
+        # Gateway/ready state. A stale heartbeat is treated as offline quickly.
+        if age > 45 or not gateway_connected or not ready:
+            status = "Offline"
+
+        return {
+            "status": status,
+            "last_seen": last_seen,
+            "heartbeat_age": round(age, 1) if age != float("inf") else None,
+            "gateway_connected": gateway_connected,
+            "ready": ready,
+            "guild_count": int(payload.get("guild_count") or 0),
+            "latency": payload.get("latency"),
+            "version": str(payload.get("version") or MISUKI_VERSION)
+        }
+    except Exception:
+        return default
+
+
+@app.route("/api/app/news")
+def app_news():
+    """Small, dependency-free news feed for the standalone app."""
+    return jsonify({
+        "ok": True,
+        "items": [
+            {
+                "id": "misuki-app",
+                "title": "Misuki Control Centre",
+                "summary": "The standalone Misuki app is available with system health, music controls and statistics.",
+                "date": "2026-11-30",
+                "tag": "Product"
+            },
+            {
+                "id": "database-resilience",
+                "title": "Database resilience improvements",
+                "summary": "Misuki is being prepared for safer primary-database failover and recovery.",
+                "date": "2026-11-30",
+                "tag": "Infrastructure"
+            },
+            {
+                "id": "music",
+                "title": "Music controls in the app",
+                "summary": "Control playback from the Misuki app while the bot handles playback in Discord.",
+                "date": "2026-11-30",
+                "tag": "Feature"
+            }
+        ]
+    })
+
+@app.route("/api/bot-status")
+def bot_status():
+    """Lightweight bot status endpoint; no PostgreSQL access."""
+    return jsonify(get_bot_runtime_status())
+
+
+@app.route("/app")
+def pwa_app_shell():
+    """Stable standalone entry point for both new and existing Misuki PWA installs."""
+    response = make_response(render_template("installed_app.html"))
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Expires"] = "0"
+    return response
+
+
+@app.route("/installed-app")
+def installed_app():
+    """Dedicated mobile-first entry point for the installed Misuki PWA."""
+    response = make_response(render_template("installed_app.html"))
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Expires"] = "0"
+    return response
+
+
+@app.route("/database-error")
+def database_error_page():
+    """Standalone availability page; deliberately independent from PostgreSQL."""
+    return _availability_error_response(
+        "Misuki Temporarily Unavailable",
+        "Misuki's database is temporarily unavailable. Our staff is already working on it. The service will resume responding as soon as the connection is restored.",
+        503
+    )
+
+
+@app.errorhandler(psycopg2.OperationalError)
+def handle_database_operational_error(error):
+    print(f"⚠️ PostgreSQL unavailable: {error}")
+    return _availability_error_response(
+        "Database Temporarily Unavailable",
+        "Misuki could not connect to the database at this time. "
+        "Please try again in a few minutes.",
+        503
+    )
+
+
+@app.errorhandler(psycopg2.InterfaceError)
+def handle_database_interface_error(error):
+    print(f"⚠️ PostgreSQL connection error: {error}")
+    return _availability_error_response(
+        "Database Temporarily Unavailable",
+        "The connection to Misuki's database was interrupted. "
+        "Please try again in a few minutes.",
+        503
+    )
+
+
+@app.errorhandler(404)
+def handle_not_found(error):
+    return _availability_error_response(
+        "🔎 Page Not Found",
+        "The page you are looking for does not exist or is no longer available.",
+        404
+    )
+
+
+@app.errorhandler(502)
+def handle_bad_gateway(error):
+    return _availability_error_response(
+        "⚠️ Bad Gateway",
+        "Misuki could not reach an upstream service at this time. Our staff is already working on it. Please try again in a few minutes.",
+        502
+    )
+
+
+@app.errorhandler(500)
+def handle_internal_server_error(error):
+    print(f"❌ Internal server error: {error}")
+    return _availability_error_response(
+        "⚠️ Something Went Wrong",
+        "Misuki encountered an unexpected error. "
+        "Please try again in a few moments.",
+        500
+    )
+
+
+@app.errorhandler(503)
+def handle_service_unavailable(error):
+    return _availability_error_response(
+        "🔧 Misuki Temporarily Unavailable",
+        "The service is temporarily unavailable. Our staff is already working on it. Please try again in a few minutes.",
+        503
+    )
+
+
+
+
+
+# =========================================================
+# STATIC FILES
+# =========================================================
+
+@app.route("/static/<path:filename>")
+def static_files(filename):
+
+    # Keep compatibility with both asset folder layouts.
+    root_file = os.path.join(
+        BASE_DIR,
+        filename
+    )
+
+    if os.path.isfile(root_file):
+
+        return send_from_directory(
+            BASE_DIR,
+            filename
+        )
+
+    return send_from_directory(
+        STATIC_DIR,
+        filename
+    )
+
+
+# =========================================================
+# STATIC CSS
+# =========================================================
+
+@app.route("/css/<path:filename>")
+def static_css(filename):
+
+    return send_from_directory(
+        CSS_DIR,
+        filename
+    )
+
+
+# =========================================================
+# STATIC JAVASCRIPT
+# =========================================================
+
+@app.route("/js/<path:filename>")
+def static_js(filename):
+
+    return send_from_directory(
+        JS_DIR,
+        filename
+    )
+
+
+# =========================================================
+# ASSETS
+# =========================================================
+
+@app.route("/favicon.ico")
+def favicon():
+    # Keep the browser's conventional favicon path working even when the
+    # browser ignores the HTML link or has an old cached favicon URL.
+    return send_from_directory(
+        os.path.join(ASSETS_DIR, "images"),
+        "favicon.png",
+        mimetype="image/png"
+    )
+
+
+@app.route("/assets/<path:filename>")
+def assets(filename):
+
+    return send_from_directory(
+        ASSETS_DIR,
+        filename
+    )
+
+
+# =========================================================
+# DISCORD API
+# =========================================================
+
+DISCORD_API = (
+    "https://discord.com/api/v10"
+)
+
+DISCORD_OAUTH_URL = (
+    "https://discord.com/oauth2/authorize"
+)
+
+DISCORD_TOKEN_URL = (
+    f"{DISCORD_API}/oauth2/token"
+)
+
+
+# =========================================================
+# DATABASE
+# =========================================================
+
+# PostgreSQL connection reuse
+#
+# The old implementation opened a brand-new TCP/PostgreSQL connection for
+# every query. With Neon, that creates unnecessary connection churn. Keep a
+# very small per-process pool instead. The pool is deliberately small because
+# Render can run more than one web worker and the Discord bot also uses the
+# database.
+DATABASE_POOL_MAX = max(
+    1,
+    min(
+        int(os.getenv("DATABASE_POOL_MAX", "2")),
+        4
+    )
+)
+
+_database_pool = None
+_database_pool_lock = threading.Lock()
+
+# Short cross-request caches. They deliberately live only in the web process:
+# they reduce repeated Neon reads while keeping the UI responsive. Writes
+# invalidate the affected cache immediately, so normal changes still appear
+# without waiting for the TTL.
+LICENSE_CACHE_TTL = max(
+    5,
+    min(
+        int(os.getenv("LICENSE_CACHE_TTL", "20")),
+        60
+    )
+)
+
+_license_memory_cache = {}
+_license_memory_cache_lock = threading.Lock()
+
+REVIEW_ANONYMOUS_CACHE_TTL = max(
+    5,
+    min(
+        int(os.getenv("REVIEW_ANONYMOUS_CACHE_TTL", "15")),
+        60
+    )
+)
+
+_review_anonymous_cache = {
+    "expires_at": 0.0,
+    "amount": 0,
+    "reviews": []
+}
+_review_anonymous_cache_lock = threading.Lock()
+
+STATISTICS_CACHE_TTL = max(
+    10,
+    min(
+        int(os.getenv("STATISTICS_CACHE_TTL", "30")),
+        120
+    )
+)
+
+_statistics_memory_cache = {
+    "expires_at": 0.0,
+    "snapshot": None
+}
+_statistics_memory_cache_lock = threading.Lock()
+
+
+def _get_database_pool():
+    global _database_pool
+
+    if not DATABASE_URL:
+        raise RuntimeError(
+            "DATABASE_URL is not configured."
+        )
+
+    if _database_pool is None:
+        with _database_pool_lock:
+            if _database_pool is None:
+                _database_pool = ThreadedConnectionPool(
+                    1,
+                    DATABASE_POOL_MAX,
+                    DATABASE_URL,
+                    sslmode="require",
+                    connect_timeout=3,
+                    application_name="misuki-web"
+                )
+
+    return _database_pool
+
+
+@contextmanager
+def database_connection():
+    """
+    Borrow a reusable connection and return it to the small pool.
+
+    This keeps the existing database call sites intact while avoiding a new
+    PostgreSQL connection for every request/query.
+    """
+    pool = _get_database_pool()
+    connection = pool.getconn()
+
+    try:
+        yield connection
+    except Exception:
+        try:
+            connection.rollback()
+        except Exception:
+            pass
+        raise
+    finally:
+        try:
+            if not connection.closed:
+                connection.rollback()
+        except Exception:
+            pass
+
+        try:
+            pool.putconn(
+                connection,
+                close=bool(connection.closed)
+            )
+        except Exception:
+            try:
+                connection.close()
+            except Exception:
+                pass
+
+
+# =========================================================
+# DATABASE SETUP
+# =========================================================
+
+def create_database():
+
+    if not DATABASE_URL:
+
+        print(
+            "⚠️ Database initialization skipped."
+        )
+
+        return
+
+    try:
+
+        with database_connection() as connection:
+
+            with connection.cursor() as cursor:
+
+                # -------------------------------------------------
+                # LICENSES
+                # -------------------------------------------------
+
+                cursor.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS licenses (
+
+                        guild_id BIGINT PRIMARY KEY,
+
+                        license_key TEXT UNIQUE NOT NULL,
+
+                        status TEXT NOT NULL
+                            DEFAULT 'active',
+
+                        expires_at TEXT,
+
+                        created_at TEXT NOT NULL
+
+                    )
+                    """
+                )
+
+                # -------------------------------------------------
+                # REVIEWS
+                # -------------------------------------------------
+
+                cursor.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS reviews (
+
+                        id SERIAL PRIMARY KEY,
+
+                        user_id TEXT NOT NULL,
+
+                        username TEXT NOT NULL,
+
+                        avatar TEXT,
+
+                        review TEXT NOT NULL,
+
+                        rating INTEGER NOT NULL,
+
+                        created_at TEXT NOT NULL,
+
+                        updated_at TEXT
+
+                    )
+                    """
+                )
+
+                cursor.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS review_replies (
+                        id SERIAL PRIMARY KEY,
+                        review_id INTEGER NOT NULL REFERENCES reviews(id) ON DELETE CASCADE,
+                        user_id TEXT NOT NULL,
+                        username TEXT NOT NULL,
+                        avatar TEXT,
+                        reply TEXT NOT NULL,
+                        created_at TEXT NOT NULL
+                    )
+                    """
+                )
+
+                cursor.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS review_votes (
+                        id SERIAL PRIMARY KEY,
+                        review_id INTEGER NOT NULL REFERENCES reviews(id) ON DELETE CASCADE,
+                        user_id TEXT NOT NULL,
+                        vote SMALLINT NOT NULL CHECK (vote IN (-1, 1)),
+                        created_at TEXT NOT NULL,
+                        UNIQUE (review_id, user_id)
+                    )
+                    """
+                )
+
+                cursor.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS review_reply_votes (
+                        id SERIAL PRIMARY KEY,
+                        reply_id INTEGER NOT NULL REFERENCES review_replies(id) ON DELETE CASCADE,
+                        user_id TEXT NOT NULL,
+                        vote SMALLINT NOT NULL CHECK (vote IN (-1, 1)),
+                        created_at TEXT NOT NULL,
+                        UNIQUE (reply_id, user_id)
+                    )
+                    """
+                )
+
+                cursor.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS submission_tokens (
+                        token TEXT PRIMARY KEY,
+                        user_id TEXT NOT NULL,
+                        kind TEXT NOT NULL,
+                        created_at TEXT NOT NULL
+                    )
+                    """
+                )
+
+                cursor.execute(
+                    """
+                    ALTER TABLE reviews
+                    ADD COLUMN IF NOT EXISTS avatar TEXT
+                    """
+                )
+
+                cursor.execute(
+                    """
+                    ALTER TABLE reviews
+                    ADD COLUMN IF NOT EXISTS updated_at TEXT
+                    """
+                )
+
+                # -------------------------------------------------
+                # VERIFICATION REQUESTS
+                # -------------------------------------------------
+
+                cursor.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS verification_requests (
+
+                        id BIGSERIAL PRIMARY KEY,
+
+                        guild_id BIGINT NOT NULL,
+
+                        user_id BIGINT NOT NULL,
+
+                        username TEXT,
+
+                        status TEXT NOT NULL DEFAULT 'pending',
+
+                        created_at DOUBLE PRECISION NOT NULL,
+
+                        processed_at DOUBLE PRECISION,
+
+                        UNIQUE (guild_id, user_id)
+
+                    )
+                    """
+                )
+
+                # -------------------------------------------------
+                # ADVERTISEMENTS
+                # -------------------------------------------------
+
+                cursor.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS advertisements (
+
+                        id SERIAL PRIMARY KEY,
+
+                        user_id TEXT NOT NULL,
+
+                        username TEXT NOT NULL,
+
+                        title TEXT NOT NULL,
+
+                        description TEXT NOT NULL,
+
+                        image_url TEXT,
+
+                        target_url TEXT NOT NULL,
+
+                        status TEXT NOT NULL
+                            DEFAULT 'pending',
+
+                        rejection_reason TEXT,
+
+                        approval_reason TEXT,
+
+                        duration_days INTEGER NOT NULL
+                            DEFAULT 7,
+
+                        start_at TEXT,
+
+                        end_at TEXT,
+
+                        created_at TEXT NOT NULL,
+
+                        updated_at TEXT NOT NULL
+
+                    )
+                    """
+                )
+
+                cursor.execute(
+                    """
+                    ALTER TABLE advertisements
+                    ADD COLUMN IF NOT EXISTS duration_days
+                    INTEGER NOT NULL DEFAULT 7
+                    """
+                )
+
+                cursor.execute(
+                    """
+                    ALTER TABLE advertisements
+                    ADD COLUMN IF NOT EXISTS approval_reason TEXT
+                    """
+                )
+
+                # -------------------------------------------------
+                # WEB PUSH NOTIFICATION SUBSCRIPTIONS
+                # -------------------------------------------------
+
+                cursor.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS notification_subscriptions (
+
+                        id SERIAL PRIMARY KEY,
+
+                        user_id TEXT NOT NULL,
+
+                        endpoint TEXT UNIQUE NOT NULL,
+
+                        p256dh TEXT NOT NULL,
+
+                        auth TEXT NOT NULL,
+
+                        created_at TEXT NOT NULL,
+
+                        updated_at TEXT NOT NULL
+
+                    )
+                    """
+                )
+
+                # -------------------------------------------------
+                # IN-SITE NOTIFICATIONS
+                # -------------------------------------------------
+
+                cursor.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS notifications (
+                        id SERIAL PRIMARY KEY,
+                        user_id TEXT NOT NULL,
+                        type TEXT NOT NULL,
+                        title_key TEXT NOT NULL,
+                        body_key TEXT NOT NULL,
+                        payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+                        url TEXT NOT NULL DEFAULT '/advertise/status',
+                        is_read BOOLEAN NOT NULL DEFAULT FALSE,
+                        created_at TEXT NOT NULL
+                    )
+                    """
+                )
+
+                # -------------------------------------------------
+                # ADVERTISEMENT PAYMENTS
+                # -------------------------------------------------
+
+                cursor.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS advertisement_payments (
+
+                        id SERIAL PRIMARY KEY,
+
+                        advertisement_id INTEGER
+                            REFERENCES advertisements(id)
+                            ON DELETE CASCADE,
+
+                        user_id TEXT NOT NULL,
+
+                        provider TEXT NOT NULL
+                            DEFAULT 'paypal',
+
+                        provider_payment_id TEXT,
+
+                        amount NUMERIC(10, 2),
+
+                        currency TEXT
+                            DEFAULT 'EUR',
+
+                        status TEXT NOT NULL
+                            DEFAULT 'not_configured',
+
+                        created_at TEXT NOT NULL,
+
+                        updated_at TEXT NOT NULL
+
+                    )
+                    """
+                )
+
+                # -------------------------------------------------
+                # PAYPAL MIGRATION
+                # -------------------------------------------------
+
+                cursor.execute(
+                    """
+                    ALTER TABLE advertisement_payments
+                    ADD COLUMN IF NOT EXISTS provider_order_id TEXT
+                    """
+                )
+
+                cursor.execute(
+                    """
+                    ALTER TABLE advertisement_payments
+                    ADD COLUMN IF NOT EXISTS provider_capture_id TEXT
+                    """
+                )
+
+            connection.commit()
+
+        print(
+            "✅ PostgreSQL database initialized."
+        )
+
+    except Exception as error:
+
+        print(
+            f"❌ Database initialization error: {error}"
+        )
+
+
+create_database()
+
+
+# =========================================================
+# TIME
+# =========================================================
+
+def utc_now():
+
+    return datetime.now(
+        timezone.utc
+    )
+
+
+def parse_datetime(value):
+
+    if not value:
+        return None
+
+    try:
+
+        parsed = datetime.fromisoformat(
+            str(value)
+        )
+
+    except (
+        ValueError,
+        TypeError
+    ):
+
+        return None
+
+    if parsed.tzinfo is None:
+
+        parsed = parsed.replace(
+            tzinfo=timezone.utc
+        )
+
+    return parsed.astimezone(
+        timezone.utc
+    )
+
+
+# =========================================================
+# URL VALIDATION
+# =========================================================
+
+def valid_http_url(value):
+
+    if not value:
+        return False
+
+    try:
+
+        parsed = urlparse(
+            str(value).strip()
+        )
+
+    except Exception:
+
+        return False
+
+    return (
+        parsed.scheme.lower()
+        in (
+            "http",
+            "https"
+        )
+        and bool(
+            parsed.netloc
+        )
+    )
+
+
+def safe_next_url(value):
+
+    if not value:
+        return "/dashboard"
+
+    value = str(
+        value
+    ).strip()
+
+    if not value.startswith("/"):
+        return "/dashboard"
+
+    if value.startswith("//"):
+        return "/dashboard"
+
+    return value
+
+
+# =========================================================
+# PAYPAL HELPERS
+# =========================================================
+
+def paypal_is_configured():
+
+    return bool(
+        PAYPAL_CLIENT_ID
+        and PAYPAL_CLIENT_SECRET
+    )
+
+
+def paypal_get_access_token():
+
+    if not paypal_is_configured():
+
+        raise RuntimeError(
+            "PayPal is not configured."
+        )
+
+    try:
+
+        response = requests.post(
+            f"{PAYPAL_API_BASE}/v1/oauth2/token",
+            auth=(
+                PAYPAL_CLIENT_ID,
+                PAYPAL_CLIENT_SECRET
+            ),
+            data={
+                "grant_type":
+                    "client_credentials"
+            },
+            headers={
+                "Accept":
+                    "application/json",
+                "Accept-Language":
+                    "en_US",
+                "Content-Type":
+                    "application/x-www-form-urlencoded"
+            },
+            timeout=15
+        )
+
+    except requests.RequestException as error:
+
+        print(
+            f"❌ PayPal authentication request error: {error}"
+        )
+
+        raise RuntimeError(
+            "Could not contact PayPal."
+        ) from error
+
+    if response.status_code != 200:
+
+        print(
+            "❌ PayPal authentication failed.",
+            flush=True
+        )
+
+        print(
+            f"   HTTP status: {response.status_code}",
+            flush=True
+        )
+
+        try:
+
+            error_data = response.json()
+
+            print(
+                f"   Name: {error_data.get('name')}"
+            )
+
+            print(
+                f"   Message: {error_data.get('message')}"
+            )
+
+            print(
+                f"   Debug ID: {error_data.get('debug_id')}"
+            )
+
+            for detail in error_data.get("details", []):
+
+                print(
+                    "   Detail: "
+                    f"{detail.get('issue')} | "
+                    f"{detail.get('description')} | "
+                    f"field={detail.get('field')} | "
+                    f"value={detail.get('value')}"
+                )
+
+        except ValueError:
+
+            print(
+                f"   Response: {response.text[:2000]}"
+            )
+
+        raise RuntimeError(
+            "PayPal authentication failed."
+        )
+
+    try:
+
+        data = response.json()
+
+    except ValueError as error:
+
+        raise RuntimeError(
+            "PayPal returned invalid authentication data."
+        ) from error
+
+    access_token = data.get(
+        "access_token"
+    )
+
+    if not access_token:
+
+        raise RuntimeError(
+            "PayPal did not return an access token."
+        )
+
+    return access_token
+
+
+def paypal_create_order(
+    advertisement_id,
+    title,
+    duration_days,
+    amount
+):
+
+    if not paypal_is_configured():
+
+        raise RuntimeError(
+            "PayPal is not configured."
+        )
+
+    print(
+        "💳 PayPal order creation started.",
+        flush=True
+    )
+
+    print(
+        f"   Mode: {PAYPAL_MODE}",
+        flush=True
+    )
+
+    print(
+        f"   API: {PAYPAL_API_BASE}",
+        flush=True
+    )
+
+    print(
+        f"   Currency: {PAYPAL_CURRENCY}",
+        flush=True
+    )
+
+    print(
+        f"   Client ID configured: {bool(PAYPAL_CLIENT_ID)}",
+        flush=True
+    )
+
+    print(
+        f"   Client Secret configured: {bool(PAYPAL_CLIENT_SECRET)}",
+        flush=True
+    )
+
+    print(
+        "💳 Requesting PayPal OAuth access token...",
+        flush=True
+    )
+
+    access_token = paypal_get_access_token()
+
+    print(
+        "✅ PayPal OAuth access token obtained.",
+        flush=True
+    )
+
+    amount = Decimal(
+        amount
+    ).quantize(
+        Decimal("0.01")
+    )
+
+    return_url = (
+        f"{request.host_url.rstrip('/')}"
+        "/advertise/paypal/success"
+    )
+
+    cancel_url = (
+        f"{request.host_url.rstrip('/')}"
+        "/advertise/paypal/cancel"
+    )
+
+    payload = {
+        "intent": "CAPTURE",
+
+        "purchase_units": [
+            {
+                "reference_id":
+                    f"misuki-ad-{advertisement_id}",
+
+                "description":
+                    f"Misuki advertisement - {duration_days} days",
+
+                "custom_id":
+                    str(advertisement_id),
+
+                "amount": {
+                    "currency_code":
+                        PAYPAL_CURRENCY,
+
+                    "value":
+                        f"{amount:.2f}"
+                }
+            }
+        ],
+
+        "payment_source": {
+            "paypal": {
+                "experience_context": {
+                    "brand_name":
+                        "Misuki",
+
+                    "user_action":
+                        "PAY_NOW",
+
+                    "shipping_preference":
+                        "NO_SHIPPING",
+
+                    "return_url":
+                        return_url,
+
+                    "cancel_url":
+                        cancel_url
+                }
+            }
+        }
+    }
+
+    headers = {
+        "Authorization":
+            f"Bearer {access_token}",
+
+        "Content-Type":
+            "application/json",
+
+        "Accept":
+            "application/json",
+
+        "Prefer":
+            "return=representation",
+
+        "PayPal-Request-Id":
+            secrets.token_urlsafe(24)
+    }
+
+    print(
+        f"   Amount: {amount:.2f}",
+        flush=True
+    )
+
+    try:
+
+        response = requests.post(
+            f"{PAYPAL_API_BASE}/v2/checkout/orders",
+            json=payload,
+            headers=headers,
+            timeout=20
+        )
+
+    except requests.RequestException as error:
+
+        print(
+            f"❌ PayPal create order request error: {error}"
+        )
+
+        raise RuntimeError(
+            "Could not create the PayPal payment."
+        ) from error
+
+    if response.status_code not in (
+        200,
+        201
+    ):
+
+        print(
+            "❌ PayPal create order failed.",
+            flush=True
+        )
+
+        print(
+            f"   HTTP status: {response.status_code}",
+            flush=True
+        )
+
+        try:
+
+            error_data = response.json()
+
+            print(
+                f"   Name: {error_data.get('name')}"
+            )
+
+            print(
+                f"   Message: {error_data.get('message')}"
+            )
+
+            print(
+                f"   Debug ID: {error_data.get('debug_id')}"
+            )
+
+            details = error_data.get(
+                "details",
+                []
+            )
+
+            if details:
+
+                for detail in details:
+
+                    print(
+                        "   Detail: "
+                        f"{detail.get('issue')} | "
+                        f"{detail.get('description')} | "
+                        f"field={detail.get('field')} | "
+                        f"value={detail.get('value')}"
+                    )
+
+        except ValueError:
+
+            print(
+                "   Response: "
+                f"{response.text[:2000]}"
+            )
+
+        raise RuntimeError(
+            "PayPal could not create the payment. "
+            f"HTTP {response.status_code}: "
+            f"{error_data.get('name', 'Unknown')} - "
+            f"{error_data.get('message', 'Unknown error')} "
+            f"(debug_id={error_data.get('debug_id', 'none')})"
+        )
+
+    try:
+
+        data = response.json()
+
+    except ValueError as error:
+
+        raise RuntimeError(
+            "PayPal returned invalid order data."
+        ) from error
+
+    order_id = data.get(
+        "id"
+    )
+
+    if not order_id:
+
+        raise RuntimeError(
+            "PayPal did not return an order ID."
+        )
+
+    approval_url = None
+    payer_action_url = None
+    approve_url = None
+
+    for link in data.get(
+        "links",
+        []
+    ):
+
+        rel = str(
+            link.get(
+                "rel"
+            )
+            or
+            ""
+        ).lower()
+
+        href = link.get(
+            "href"
+        )
+
+        if rel == "payer-action" and href:
+            payer_action_url = href
+
+        elif rel == "approve" and href:
+            approve_url = href
+
+    # PayPal's current Checkout flow may return a payer-action
+    # link instead of the legacy approve link.
+    approval_url = (
+        payer_action_url
+        or
+        approve_url
+    )
+
+    if not approval_url:
+
+        print(
+            "❌ PayPal order was created without a checkout link."
+        )
+
+        print(
+            f"   Order ID: {order_id}"
+        )
+
+        print(
+            f"   Order status: {data.get('status')}"
+        )
+
+        print(
+            f"   HATEOAS links: {data.get('links', [])}"
+        )
+
+        raise RuntimeError(
+            "PayPal did not return a checkout URL."
+        )
+
+    return {
+        "id":
+            order_id,
+
+        "approval_url":
+            approval_url,
+
+        "status":
+            data.get(
+                "status"
+            )
+    }
+
+
+def paypal_capture_order(
+    order_id
+):
+
+    if not paypal_is_configured():
+
+        raise RuntimeError(
+            "PayPal is not configured."
+        )
+
+    if not order_id:
+
+        raise RuntimeError(
+            "PayPal order ID is missing."
+        )
+
+    access_token = paypal_get_access_token()
+
+    headers = {
+        "Authorization":
+            f"Bearer {access_token}",
+
+        "Content-Type":
+            "application/json",
+
+        "Accept":
+            "application/json",
+
+        "PayPal-Request-Id":
+            secrets.token_urlsafe(24)
+    }
+
+    try:
+
+        response = requests.post(
+            f"{PAYPAL_API_BASE}/v2/checkout/orders/"
+            f"{order_id}/capture",
+            json={},
+            headers=headers,
+            timeout=20
+        )
+
+    except requests.RequestException as error:
+
+        print(
+            f"❌ PayPal capture request error: {error}"
+        )
+
+        raise RuntimeError(
+            "Could not capture the PayPal payment."
+        ) from error
+
+    if response.status_code not in (
+        200,
+        201
+    ):
+
+        print(
+            "❌ PayPal capture failed:"
+        )
+
+        print(
+            response.text
+        )
+
+        raise RuntimeError(
+            "PayPal could not complete the payment."
+        )
+
+    try:
+
+        data = response.json()
+
+    except ValueError as error:
+
+        raise RuntimeError(
+            "PayPal returned invalid capture data."
+        ) from error
+
+    return data
+
+
+def paypal_extract_capture_id(
+    paypal_response
+):
+
+    purchase_units = (
+        paypal_response.get(
+            "purchase_units",
+            []
+        )
+    )
+
+    for purchase_unit in purchase_units:
+
+        payments = (
+            purchase_unit.get(
+                "payments",
+                {}
+            )
+        )
+
+        captures = (
+            payments.get(
+                "captures",
+                []
+            )
+        )
+
+        for capture in captures:
+
+            capture_id = capture.get(
+                "id"
+            )
+
+            if capture_id:
+                return capture_id
+
+    return None
+
+
+def paypal_extract_captured_amount(
+    paypal_response
+):
+
+    purchase_units = (
+        paypal_response.get(
+            "purchase_units",
+            []
+        )
+    )
+
+    for purchase_unit in purchase_units:
+
+        payments = (
+            purchase_unit.get(
+                "payments",
+                {}
+            )
+        )
+
+        captures = (
+            payments.get(
+                "captures",
+                []
+            )
+        )
+
+        for capture in captures:
+
+            amount = capture.get(
+                "amount"
+            )
+
+            if not amount:
+                continue
+
+            value = amount.get(
+                "value"
+            )
+
+            currency = amount.get(
+                "currency_code"
+            )
+
+            if value is None:
+                continue
+
+            try:
+
+                value = Decimal(
+                    str(value)
+                ).quantize(
+                    Decimal("0.01")
+                )
+
+            except (
+                InvalidOperation,
+                ValueError,
+                TypeError
+            ):
+
+                continue
+
+            return value, currency
+
+    return None, None
+
+
+def paypal_payment_status_for_ad(
+    advertisement_id,
+    user_id
+):
+
+    if not DATABASE_URL:
+        return None
+
+    try:
+
+        with database_connection() as connection:
+
+            with connection.cursor(
+                cursor_factory=psycopg2.extras.RealDictCursor
+            ) as cursor:
+
+                cursor.execute(
+                    """
+                    SELECT
+                        id,
+                        advertisement_id,
+                        user_id,
+                        provider,
+                        provider_payment_id,
+                        provider_order_id,
+                        provider_capture_id,
+                        amount,
+                        currency,
+                        status,
+                        created_at,
+                        updated_at
+                    FROM advertisement_payments
+                    WHERE advertisement_id = %s
+                    AND user_id = %s
+                    AND provider = 'paypal'
+                    ORDER BY id DESC
+                    LIMIT 1
+                    """,
+                    (
+                        advertisement_id,
+                        user_id
+                    )
+                )
+
+                return cursor.fetchone()
+
+    except Exception as error:
+
+        print(
+            f"❌ PayPal payment lookup error: {error}"
+        )
+
+        return None
+
+
+def update_payment_record(
+    payment_id,
+    status,
+    provider_order_id=None,
+    provider_capture_id=None,
+    provider_payment_id=None,
+    amount=None,
+    currency=None
+):
+
+    if not DATABASE_URL:
+        return False
+
+    now = utc_now().isoformat()
+
+    try:
+
+        with database_connection() as connection:
+
+            with connection.cursor() as cursor:
+
+                cursor.execute(
+                    """
+                    UPDATE advertisement_payments
+                    SET
+                        provider_payment_id =
+                            COALESCE(%s, provider_payment_id),
+
+                        provider_order_id =
+                            COALESCE(%s, provider_order_id),
+
+                        provider_capture_id =
+                            COALESCE(%s, provider_capture_id),
+
+                        amount =
+                            COALESCE(%s, amount),
+
+                        currency =
+                            COALESCE(%s, currency),
+
+                        status = %s,
+
+                        updated_at = %s
+
+                    WHERE id = %s
+                    """,
+                    (
+                        provider_payment_id,
+                        provider_order_id,
+                        provider_capture_id,
+                        amount,
+                        currency,
+                        status,
+                        now,
+                        payment_id
+                    )
+                )
+
+            connection.commit()
+
+        return True
+
+    except Exception as error:
+
+        print(
+            f"❌ Payment update error: {error}"
+        )
+
+        return False
+
+
+# =========================================================
+# LICENSE HELPERS — OPTIMIZED
+# =========================================================
+
+def get_license(guild_id):
+
+    try:
+
+        guild_id = int(
+            guild_id
+        )
+
+    except (
+        TypeError,
+        ValueError
+    ):
+
+        return None
+
+    # -----------------------------------------------------
+    # REQUEST CACHE
+    # -----------------------------------------------------
+
+    license_cache = getattr(
+        g,
+        "license_cache",
+        None
+    )
+
+    if license_cache is not None:
+
+        return license_cache.get(
+            guild_id
+        )
+
+    if not DATABASE_URL:
+        return None
+
+    try:
+
+        with database_connection() as connection:
+
+            with connection.cursor(
+                cursor_factory=psycopg2.extras.RealDictCursor
+            ) as cursor:
+
+                cursor.execute(
+                    """
+                    SELECT
+                        guild_id,
+                        license_key,
+                        status,
+                        expires_at,
+                        created_at
+                    FROM licenses
+                    WHERE guild_id = %s
+                    LIMIT 1
+                    """,
+                    (
+                        guild_id,
+                    )
+                )
+
+                row = cursor.fetchone()
+
+                if not row:
+                    return None
+
+                return (
+                    row["guild_id"],
+                    row["license_key"],
+                    row["status"],
+                    row["expires_at"],
+                    row["created_at"]
+                )
+
+    except Exception as error:
+
+        print(
+            f"❌ License database error: {error}"
+        )
+
+        return None
+
+
+def get_licenses_for_guilds(
+    guild_ids
+):
+    """
+    Carrega as licenças de vários servidores numa única
+    query PostgreSQL.
+
+    Antes do optimization:
+
+        get_license(guild_1)
+        get_license(guild_2)
+        get_license(guild_3)
+        ...
+
+    Cada get_license() abria uma nova ligação PostgreSQL.
+
+    Agora:
+
+        SELECT ... WHERE guild_id = ANY(...)
+
+    Uma única consulta trata de todos os servidores.
+    """
+
+    # -----------------------------------------------------
+    # CACHE POR REQUEST + SHORT CROSS-REQUEST CACHE
+    # -----------------------------------------------------
+
+    existing_cache = getattr(
+        g,
+        "license_cache",
+        None
+    )
+
+    if existing_cache is not None:
+        return existing_cache
+
+    result = {}
+
+    if not DATABASE_URL:
+
+        g.license_cache = result
+
+        return result
+
+    normalized_ids = []
+
+    for guild_id in guild_ids:
+
+        try:
+
+            normalized_ids.append(
+                int(guild_id)
+            )
+
+        except (
+            TypeError,
+            ValueError
+        ):
+
+            continue
+
+    # Remove duplicados
+    normalized_ids = list(
+        dict.fromkeys(
+            normalized_ids
+        )
+    )
+
+    if not normalized_ids:
+
+        g.license_cache = result
+
+        return result
+
+    cache_key = tuple(sorted(normalized_ids))
+    now_timestamp = time.time()
+
+    with _license_memory_cache_lock:
+        cached = _license_memory_cache.get(cache_key)
+        if cached and cached[0] > now_timestamp:
+            g.license_cache = dict(cached[1])
+            return g.license_cache
+
+    try:
+
+        with database_connection() as connection:
+
+            with connection.cursor(
+                cursor_factory=psycopg2.extras.RealDictCursor
+            ) as cursor:
+
+                cursor.execute(
+                    """
+                    SELECT
+                        guild_id,
+                        license_key,
+                        status,
+                        expires_at,
+                        created_at
+                    FROM licenses
+                    WHERE guild_id = ANY(%s)
+                    """,
+                    (
+                        normalized_ids,
+                    )
+                )
+
+                rows = cursor.fetchall()
+
+    except Exception as error:
+
+        print(
+            f"❌ Could not load guild licenses: {error}"
+        )
+
+        g.license_cache = result
+
+        return result
+
+    now = utc_now()
+
+    expired_ids = []
+
+    for row in rows:
+
+        guild_id = int(
+            row["guild_id"]
+        )
+
+        status = str(
+            row["status"]
+            or ""
+        ).lower()
+
+        expires_at = row[
+            "expires_at"
+        ]
+
+        # -------------------------------------------------
+        # CHECK EXPIRATION
+        # -------------------------------------------------
+
+        if (
+            status == "active"
+            and
+            expires_at
+        ):
+
+            expiration = parse_datetime(
+                expires_at
+            )
+
+            if (
+                expiration
+                and
+                now >= expiration
+            ):
+
+                status = "expired"
+
+                expired_ids.append(
+                    guild_id
+                )
+
+        result[guild_id] = (
+            guild_id,
+            row["license_key"],
+            status,
+            expires_at,
+            row["created_at"]
+        )
+
+    # -----------------------------------------------------
+    # MARK EXPIRED
+    # -----------------------------------------------------
+
+    if expired_ids:
+
+        try:
+
+            with database_connection() as connection:
+
+                with connection.cursor() as cursor:
+
+                    cursor.execute(
+                        """
+                        UPDATE licenses
+                        SET status = 'expired'
+                        WHERE guild_id = ANY(%s)
+                        AND status = 'active'
+                        """,
+                        (
+                            expired_ids,
+                        )
+                    )
+
+                connection.commit()
+
+        except Exception as error:
+
+            print(
+                f"⚠️ Could not mark licenses as expired: {error}"
+            )
+
+    with _license_memory_cache_lock:
+        _license_memory_cache[cache_key] = (
+            time.time() + LICENSE_CACHE_TTL,
+            dict(result)
+        )
+
+    g.license_cache = result
+
+    return result
+
+
+def clear_license_memory_cache(guild_ids=None):
+    """Invalidate cached license reads after a license mutation."""
+    with _license_memory_cache_lock:
+        if guild_ids is None:
+            _license_memory_cache.clear()
+            return
+
+        normalized = set()
+        for guild_id in guild_ids:
+            try:
+                normalized.add(int(guild_id))
+            except (TypeError, ValueError):
+                continue
+
+        if not normalized:
+            return
+
+        for key in list(_license_memory_cache):
+            if normalized.intersection(key):
+                _license_memory_cache.pop(key, None)
+
+
+def license_is_active(
+    guild_id
+):
+
+    license_data = get_license(
+        guild_id
+    )
+
+    if not license_data:
+        return False
+
+    status = license_data[2]
+
+    expires_at = license_data[3]
+
+    if str(
+        status
+    ).lower() != "active":
+
+        return False
+
+    if expires_at:
+
+        expiration = parse_datetime(
+            expires_at
+        )
+
+        if not expiration:
+            return False
+
+        if utc_now() >= expiration:
+
+            # -------------------------------------------------
+            # If the license wasn't already bulk-loaded,
+            # update it here.
+            # -------------------------------------------------
+
+            try:
+
+                with database_connection() as connection:
+
+                    with connection.cursor() as cursor:
+
+                        cursor.execute(
+                            """
+                            UPDATE licenses
+                            SET status = 'expired'
+                            WHERE guild_id = %s
+                            AND status = 'active'
+                            """,
+                            (
+                                int(guild_id),
+                            )
+                        )
+
+                    connection.commit()
+
+            except Exception as error:
+
+                print(
+                    f"❌ License expiration error: {error}"
+                )
+
+            # Keep request cache consistent.
+            cache = getattr(
+                g,
+                "license_cache",
+                None
+            )
+
+            if cache is not None:
+
+                existing = cache.get(
+                    int(guild_id)
+                )
+
+                if existing:
+
+                    cache[
+                        int(guild_id)
+                    ] = (
+                        existing[0],
+                        existing[1],
+                        "expired",
+                        existing[3],
+                        existing[4]
+                    )
+
+            return False
+
+    return True
+
+
+def get_active_license_guild_ids():
+
+    cached = getattr(
+        g,
+        "active_license_ids",
+        None
+    )
+
+    if cached is not None:
+
+        return cached
+
+    active_ids = set()
+
+    if not DATABASE_URL:
+
+        g.active_license_ids = (
+            active_ids
+        )
+
+        return active_ids
+
+    try:
+
+        with database_connection() as connection:
+
+            with connection.cursor() as cursor:
+
+                cursor.execute(
+                    """
+                    SELECT
+                        guild_id,
+                        status,
+                        expires_at
+                    FROM licenses
+                    """
+                )
+
+                rows = cursor.fetchall()
+
+    except Exception as error:
+
+        print(
+            f"❌ Could not load licenses: {error}"
+        )
+
+        g.active_license_ids = (
+            active_ids
+        )
+
+        return active_ids
+
+    now = utc_now()
+
+    expired_ids = []
+
+    for row in rows:
+
+        guild_id = row[0]
+
+        status = row[1]
+
+        expires_at = row[2]
+
+        if str(
+            status
+        ).lower() != "active":
+
+            continue
+
+        if expires_at:
+
+            expiration = parse_datetime(
+                expires_at
+            )
+
+            if not expiration:
+
+                continue
+
+            if now >= expiration:
+
+                expired_ids.append(
+                    guild_id
+                )
+
+                continue
+
+        active_ids.add(
+            str(guild_id)
+        )
+
+    # -----------------------------------------------------
+    # MARK EXPIRED LICENSES
+    # -----------------------------------------------------
+
+    if expired_ids:
+
+        try:
+
+            with database_connection() as connection:
+
+                with connection.cursor() as cursor:
+
+                    cursor.execute(
+                        """
+                        UPDATE licenses
+                        SET status = 'expired'
+                        WHERE guild_id = ANY(%s)
+                        AND status = 'active'
+                        """,
+                        (
+                            expired_ids,
+                        )
+                    )
+
+                connection.commit()
+
+        except Exception as error:
+
+            print(
+                f"⚠️ Could not mark licenses as expired: {error}"
+            )
+
+    g.active_license_ids = (
+        active_ids
+    )
+
+    return active_ids
+
+
+# =========================================================
+# DISCORD USER — OPTIMIZED
+# =========================================================
+
+def get_user():
+
+    # -----------------------------------------------------
+    # REQUEST CACHE
+    # -----------------------------------------------------
+
+    if getattr(g, "user_loaded", False):
+        return getattr(g, "user", None)
+
+    g.user_loaded = True
+
+    access_token = session.get("access_token")
+
+    if not access_token:
+        g.user = None
+        return None
+
+    # -----------------------------------------------------
+    # SHORT SESSION CACHE
+    # -----------------------------------------------------
+    # A full Discord /users/@me request on every page makes normal
+    # navigation unnecessarily slow. Keep the small user profile in the
+    # signed session for a short period, then refresh it from Discord.
+    # This does not cache guild permissions or dashboard data.
+    # -----------------------------------------------------
+
+    now_timestamp = time.time()
+    cached_user = session.get("user_cache")
+    cached_at = session.get("user_cache_at", 0)
+
+    if (
+        isinstance(cached_user, dict)
+        and isinstance(cached_at, (int, float))
+        and now_timestamp - cached_at < 60
+    ):
+        g.user = cached_user
+        return g.user
+
+    try:
+        response = requests.get(
+            f"{DISCORD_API}/users/@me",
+            headers={
+                "Authorization":
+                    f"Bearer {access_token}"
+            },
+            timeout=10
+        )
+
+    except requests.RequestException as error:
+
+        print(
+            f"❌ Discord user request error: {error}"
+        )
+
+        # A recent cached profile is still better than turning a normal
+        # navigation into an empty logged-out page during a transient
+        # Discord/API hiccup.
+        if isinstance(cached_user, dict):
+            g.user = cached_user
+            return g.user
+
+        g.user = None
+        return None
+
+    if response.status_code != 200:
+
+        if response.status_code in (401, 403):
+            session.pop("user_cache", None)
+            session.pop("user_cache_at", None)
+            session.clear()
+
+        g.user = None
+        return None
+
+    try:
+        g.user = response.json()
+    except ValueError:
+        g.user = None
+        return None
+
+    if isinstance(g.user, dict):
+        session["user_cache"] = g.user
+        session["user_cache_at"] = now_timestamp
+        session.modified = True
+
+    return g.user
+
+
+# =========================================================
+# USER GUILDS — OPTIMIZED
+# =========================================================
+
+def get_user_guilds():
+
+    # -----------------------------------------------------
+    # CACHE
+    # -----------------------------------------------------
+
+    if getattr(
+        g,
+        "user_guilds_loaded",
+        False
+    ):
+
+        return getattr(
+            g,
+            "user_guilds",
+            []
+        )
+
+    g.user_guilds_loaded = True
+
+    access_token = session.get(
+        "access_token"
+    )
+
+    if not access_token:
+
+        g.user_guilds = []
+
+        return []
+
+
+    try:
+
+        response = requests.get(
+            f"{DISCORD_API}/users/@me/guilds",
+            headers={
+                "Authorization":
+                    f"Bearer {access_token}"
+            },
+            timeout=10
+        )
+
+    except requests.RequestException as error:
+
+        print(
+            f"❌ Discord guild request error: {error}"
+        )
+
+        g.user_guilds = []
+
+        return []
+
+    if response.status_code in (
+        401,
+        403
+    ):
+
+        session.clear()
+
+        g.user_guilds = []
+
+        return []
+
+    if response.status_code != 200:
+
+        g.user_guilds = []
+
+        return []
+
+    try:
+
+        data = response.json()
+
+    except ValueError:
+
+        g.user_guilds = []
+
+        return []
+
+    g.user_guilds = (
+        data
+        if isinstance(data, list)
+        else []
+    )
+
+    return g.user_guilds
+
+
+# =========================================================
+# BOT GUILDS — OPTIMIZED
+# =========================================================
+
+def get_bot_guilds():
+
+    # -----------------------------------------------------
+    # CACHE
+    # -----------------------------------------------------
+
+    if getattr(
+        g,
+        "bot_guilds_loaded",
+        False
+    ):
+
+        return getattr(
+            g,
+            "bot_guilds",
+            []
+        )
+
+    g.bot_guilds_loaded = True
+
+    if not BOT_TOKEN:
+
+        g.bot_guilds = []
+
+        return []
+
+
+    try:
+
+        response = requests.get(
+            f"{DISCORD_API}/users/@me/guilds",
+            headers={
+                "Authorization":
+                    f"Bot {BOT_TOKEN}"
+            },
+            timeout=10
+        )
+
+    except requests.RequestException as error:
+
+        print(
+            f"❌ Discord bot guild request error: {error}"
+        )
+
+        g.bot_guilds = []
+
+        return []
+
+    if response.status_code != 200:
+
+        g.bot_guilds = []
+
+        return []
+
+    try:
+
+        data = response.json()
+
+    except ValueError:
+
+        g.bot_guilds = []
+
+        return []
+
+    g.bot_guilds = (
+        data
+        if isinstance(data, list)
+        else []
+    )
+
+    return g.bot_guilds
+
+
+# =========================================================
+# DISCORD BOT HEADERS
+# =========================================================
+
+def discord_bot_headers():
+
+    if not BOT_TOKEN:
+        return {}
+
+    return {
+        "Authorization":
+            f"Bot {BOT_TOKEN}",
+
+        "Content-Type":
+            "application/json"
+    }
+
+
+# =========================================================
+# PERMISSIONS
+# =========================================================
+
+ADMINISTRATOR = 1 << 3
+MANAGE_GUILD = 1 << 5
+
+
+def is_admin(user=None):
+
+    if user is None:
+
+        try:
+            user = get_user()
+        except Exception as error:
+            print(f"⚠️ Homepage user lookup unavailable: {error}")
+            user = None
+
+    if not user:
+        return False
+
+    user_id = user.get(
+        "id"
+    )
+
+    if not user_id:
+        return False
+
+    return str(
+        user_id
+    ) in ADMIN_DISCORD_IDS
+
+
+def can_manage_guild(guild):
+
+    if not guild:
+        return False
+
+    try:
+
+        permissions = int(
+            guild.get(
+                "permissions",
+                0
+            )
+        )
+
+    except (
+        TypeError,
+        ValueError
+    ):
+
+        permissions = 0
+
+    return bool(
+        permissions & ADMINISTRATOR
+        or
+        permissions & MANAGE_GUILD
+    )
+
+
+# =========================================================
+# BOT INVITE
+# =========================================================
+
+def get_invite_url(guild_id):
+
+    if not CLIENT_ID:
+        return None
+
+    try:
+
+        guild_id = int(
+            guild_id
+        )
+
+    except (
+        TypeError,
+        ValueError
+    ):
+
+        return None
+
+    permissions = os.getenv(
+        "DISCORD_BOT_PERMISSIONS",
+        "0"
+    ).strip()
+
+    try:
+
+        int(
+            permissions
+        )
+
+    except (
+        ValueError,
+        TypeError
+    ):
+
+        permissions = "0"
+
+    params = {
+        "client_id":
+            CLIENT_ID,
+
+        "scope":
+            "bot applications.commands",
+
+        "permissions":
+            permissions,
+
+        "guild_id":
+            str(guild_id)
+    }
+
+    return (
+        f"{DISCORD_OAUTH_URL}?"
+        + urlencode(params)
+    )
+
+
+# =========================================================
+# OAUTH STATE
+# =========================================================
+
+def create_oauth_state():
+
+    state = secrets.token_urlsafe(
+        32
+    )
+
+    session["oauth_state"] = state
+
+    session["oauth_state_expires_at"] = (
+        (
+            utc_now()
+            +
+            timedelta(minutes=10)
+        )
+        .isoformat()
+    )
+
+    session.permanent = True
+
+    session.modified = True
+
+    return state
+
+
+def verify_oauth_state(state):
+
+    if not state:
+
+        print(
+            "⚠️ OAuth state verification: No state provided"
+        )
+
+        return False
+
+    stored_state = session.get(
+        "oauth_state"
+    )
+
+    expires_at_raw = session.get(
+        "oauth_state_expires_at"
+    )
+
+    if not stored_state:
+
+        print(
+            "⚠️ OAuth state not in session"
+        )
+
+        return False
+
+    if not expires_at_raw:
+
+        print(
+            "⚠️ OAuth state expiration missing"
+        )
+
+        session.pop(
+            "oauth_state",
+            None
+        )
+
+        session.pop(
+            "oauth_state_expires_at",
+            None
+        )
+
+        session.modified = True
+
+        return False
+
+    try:
+
+        expires_at = datetime.fromisoformat(
+            str(expires_at_raw)
+        )
+
+        if expires_at.tzinfo is None:
+
+            expires_at = expires_at.replace(
+                tzinfo=timezone.utc
+            )
+
+        expires_at = expires_at.astimezone(
+            timezone.utc
+        )
+
+    except (
+        ValueError,
+        TypeError
+    ) as error:
+
+        print(
+            f"⚠️ OAuth state date parse error: {error}"
+        )
+
+        session.pop(
+            "oauth_state",
+            None
+        )
+
+        session.pop(
+            "oauth_state_expires_at",
+            None
+        )
+
+        session.modified = True
+
+        return False
+
+    if utc_now() >= expires_at:
+
+        print(
+            "⚠️ OAuth state expired"
+        )
+
+        session.pop(
+            "oauth_state",
+            None
+        )
+
+        session.pop(
+            "oauth_state_expires_at",
+            None
+        )
+
+        session.modified = True
+
+        return False
+
+    try:
+
+        valid = secrets.compare_digest(
+            str(stored_state),
+            str(state)
+        )
+
+    except Exception:
+
+        valid = False
+
+    if not valid:
+
+        print(
+            "⚠️ OAuth state mismatch"
+        )
+
+        session.pop(
+            "oauth_state",
+            None
+        )
+
+        session.pop(
+            "oauth_state_expires_at",
+            None
+        )
+
+        session.modified = True
+
+        return False
+
+    print(
+        "✅ OAuth state verified successfully"
+    )
+
+    session.pop(
+        "oauth_state",
+        None
+    )
+
+    session.pop(
+        "oauth_state_expires_at",
+        None
+    )
+
+    session.modified = True
+
+    return True
+
+
+# =========================================================
+# ERROR PAGE
+# =========================================================
+
+def error_page(
+    title,
+    message,
+    status_code=400,
+    user=None
+):
+
+    return render_template(
+        "error.html",
+        user=user,
+        title=title,
+        message=message,
+        is_admin=is_admin
+    ), status_code
+
+
+# =========================================================
+# DISCORD VERIFICATION
+# =========================================================
+
+def verification_guild(guild_id, access_token):
+
+    try:
+
+        guild_id = str(int(guild_id))
+
+    except (TypeError, ValueError):
+
+        return None
+
+    for guild in get_user_guilds():
+
+        if str(guild.get("id", "")) == guild_id:
+
+            return guild
+
+    return None
+
+
+def verification_bot_is_in_guild(guild_id):
+
+    guild_id = str(guild_id)
+
+    return any(
+        str(guild.get("id", "")) == guild_id
+        for guild in get_bot_guilds()
+    )
+
+
+def create_verification_captcha(guild_id):
+    """Create a short-lived, session-bound verification challenge."""
+    first = random.randint(2, 9)
+    second = random.randint(2, 9)
+    operation = random.choice(["+", "*"])
+
+    if operation == "+":
+        answer = first + second
+        question = f"{first} + {second} = ?"
+    else:
+        answer = first * second
+        question = f"{first} × {second} = ?"
+
+    token = secrets.token_urlsafe(24)
+
+    session["verification_captcha"] = {
+        "guild_id": str(guild_id),
+        "token": token,
+        "answer": str(answer),
+        "expires_at": time.time() + 600,
+    }
+    session.modified = True
+
+    return question, token
+
+
+def validate_verification_captcha(guild_id, token, answer):
+    challenge = session.get("verification_captcha")
+
+    if not isinstance(challenge, dict):
+        return False, "A verificação de segurança expirou. Recarregue a página."
+
+    if str(challenge.get("guild_id")) != str(guild_id):
+        return False, "A verificação de segurança não corresponde a este servidor."
+
+    if not secrets.compare_digest(
+        str(challenge.get("token", "")),
+        str(token or "")
+    ):
+        return False, "A verificação de segurança é inválida."
+
+    if time.time() > float(challenge.get("expires_at", 0)):
+        session.pop("verification_captcha", None)
+        session.modified = True
+        return False, "A verificação de segurança expirou. Recarregue a página."
+
+    if not secrets.compare_digest(
+        str(challenge.get("answer", "")).strip(),
+        str(answer or "").strip()
+    ):
+        return False, "A resposta da verificação está incorreta."
+
+    session.pop("verification_captcha", None)
+    session.modified = True
+
+    return True, None
+
+
+@app.route(
+    "/verify/guild=<int:guild_id>",
+    methods=["GET"]
+)
+@app.route(
+    "/verification/guild=<int:guild_id>",
+    methods=["GET"]
+)
+@app.route(
+    "/verify/<int:guild_id>",
+    methods=["GET"]
+)
+@app.route(
+    "/verification/<int:guild_id>",
+    methods=["GET"]
+)
+def verification_legacy_url(guild_id):
+
+    return redirect(
+        "/verify?"
+        + urlencode({"guild_id": guild_id})
+    )
+
+
+@app.route(
+    "/verify",
+    methods=["GET"]
+)
+@app.route(
+    "/verification",
+    methods=["GET"]
+)
+def verification():
+
+    user = get_user()
+
+    guild_id = request.args.get(
+        "guild_id",
+        ""
+    ).strip()
+
+    if not user:
+
+        next_url = (
+            f"/verify?guild_id={guild_id}"
+            if guild_id
+            else "/verify"
+        )
+
+        login_url = (
+            "/login?"
+            + urlencode({"next": next_url})
+        )
+
+        return render_template(
+            "verification.html",
+            user=None,
+            username=None,
+            guild_name=None,
+            guild_id=guild_id,
+            login_required=True,
+            login_url=login_url,
+            is_admin=is_admin
+        )
+
+    if not guild_id:
+
+        return error_page(
+            "❌ Verification Error",
+            "No server was specified for verification.",
+            400,
+            user
+        )
+
+    try:
+
+        guild_id_int = int(guild_id)
+
+    except (TypeError, ValueError):
+
+        return error_page(
+            "❌ Verification Error",
+            "The server ID is invalid.",
+            400,
+            user
+        )
+
+    guild = verification_guild(
+        guild_id_int,
+        session.get("access_token")
+    )
+
+    if guild is None:
+
+        return error_page(
+            "❌ Access denied",
+            "You are not a member of this Discord server.",
+            403,
+            user
+        )
+
+    if not verification_bot_is_in_guild(guild_id_int):
+
+        return error_page(
+            "❌ Verification unavailable",
+            "The Misuki bot is not installed on this server.",
+            400,
+            user
+        )
+
+    try:
+        with database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT status, expires_at
+                    FROM licenses
+                    WHERE guild_id = %s
+                    """,
+                    (guild_id_int,)
+                )
+                license_data = cursor.fetchone()
+        license_active = bool(license_data and license_data[0] == "active")
+        if license_active and license_data[1] is not None:
+            expiration = license_data[1]
+            if expiration.tzinfo is None:
+                expiration = expiration.replace(tzinfo=timezone.utc)
+            license_active = datetime.now(timezone.utc) < expiration
+        if not license_active:
+            return error_page(
+                "❌ Verification unavailable",
+                "This server does not currently have an active Misuki license.",
+                403,
+                user
+            )
+    except Exception as error:
+        print(f"❌ Verification license check error: {error}")
+        return error_page(
+            "❌ Verification unavailable",
+            "The server license could not be verified.",
+            500,
+            user
+        )
+
+    captcha_question, captcha_token = create_verification_captcha(
+        guild_id_int
+    )
+
+    return render_template(
+        "verification.html",
+        user=user,
+        username=(
+            user.get("global_name")
+            or user.get("username")
+            or "Discord User"
+        ),
+        guild_name=guild.get("name") or "Discord Server",
+        guild_id=str(guild_id_int),
+        captcha_question=captcha_question,
+        captcha_token=captcha_token,
+        is_admin=is_admin
+    )
+
+
+@app.route(
+    "/verify",
+    methods=["POST"]
+)
+@app.route(
+    "/verification",
+    methods=["POST"]
+)
+def submit_verification():
+
+    user = get_user()
+
+    guild_id = request.form.get(
+        "guild_id",
+        ""
+    ).strip()
+
+    if not user:
+
+        session["next_url"] = (
+            f"/verify?guild_id={guild_id}"
+            if guild_id
+            else "/verify"
+        )
+
+        return redirect("/login")
+
+    try:
+
+        guild_id_int = int(guild_id)
+
+    except (TypeError, ValueError):
+
+        return error_page(
+            "❌ Verification Error",
+            "The server ID is invalid.",
+            400,
+            user
+        )
+
+    guild = verification_guild(
+        guild_id_int,
+        session.get("access_token")
+    )
+
+    if guild is None or not verification_bot_is_in_guild(guild_id_int):
+
+        return error_page(
+            "❌ Verification unavailable",
+            "The server could not be verified.",
+            400,
+            user
+        )
+
+    try:
+        with database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT status, expires_at
+                    FROM licenses
+                    WHERE guild_id = %s
+                    """,
+                    (guild_id_int,)
+                )
+                license_data = cursor.fetchone()
+        license_active = bool(license_data and license_data[0] == "active")
+        if license_active and license_data[1] is not None:
+            expiration = license_data[1]
+            if expiration.tzinfo is None:
+                expiration = expiration.replace(tzinfo=timezone.utc)
+            license_active = datetime.now(timezone.utc) < expiration
+        if not license_active:
+            return error_page(
+                "❌ Verification unavailable",
+                "This server does not currently have an active Misuki license.",
+                403,
+                user
+            )
+    except Exception as error:
+        print(f"❌ Verification license check error: {error}")
+        return error_page(
+            "❌ Verification unavailable",
+            "The server license could not be verified.",
+            500,
+            user
+        )
+
+    captcha_token = request.form.get(
+        "captcha_token",
+        ""
+    ).strip()
+
+    captcha_answer = request.form.get(
+        "captcha_answer",
+        ""
+    ).strip()
+
+    captcha_valid, captcha_error = validate_verification_captcha(
+        guild_id_int,
+        captcha_token,
+        captcha_answer
+    )
+
+    if not captcha_valid:
+        captcha_question, new_captcha_token = create_verification_captcha(
+            guild_id_int
+        )
+
+        return render_template(
+            "verification.html",
+            user=user,
+            username=(
+                user.get("global_name")
+                or user.get("username")
+                or "Discord User"
+            ),
+            guild_name=guild.get("name") or "Discord Server",
+            guild_id=str(guild_id_int),
+            captcha_question=captcha_question,
+            captcha_token=new_captcha_token,
+            captcha_error=captcha_error,
+            is_admin=is_admin
+        ), 400
+
+    try:
+
+        with database_connection() as connection:
+
+            with connection.cursor() as cursor:
+
+                cursor.execute(
+                    """
+                    INSERT INTO verification_requests (
+                        guild_id,
+                        user_id,
+                        username,
+                        status,
+                        created_at,
+                        processed_at
+                    )
+                    VALUES (%s, %s, %s, 'pending', %s, NULL)
+                    ON CONFLICT (guild_id, user_id)
+                    DO UPDATE SET
+                        username = EXCLUDED.username,
+                        status = 'pending',
+                        created_at = EXCLUDED.created_at,
+                        processed_at = NULL
+                    """,
+                    (
+                        guild_id_int,
+                        int(user.get("id")),
+                        user.get("global_name")
+                        or user.get("username")
+                        or "Discord User",
+                        time.time()
+                    )
+                )
+
+            connection.commit()
+
+    except (TypeError, ValueError):
+
+        return error_page(
+            "❌ Verification Error",
+            "Your Discord account could not be identified.",
+            400,
+            user
+        )
+
+    except Exception as error:
+
+        print(
+            f"❌ Verification request error: {error}"
+        )
+
+        return error_page(
+            "❌ Verification Error",
+            "The verification request could not be created. Please try again.",
+            500,
+            user
+        )
+
+    return render_template(
+        "verification.html",
+        user=user,
+        username=(
+            user.get("global_name")
+            or user.get("username")
+            or "Discord User"
+        ),
+        guild_name=guild.get("name") or "Discord Server",
+        guild_id=str(guild_id_int),
+        verification_submitted=True,
+        is_admin=is_admin
+    )
+
+
+# =========================================================
+# LOGIN
+# =========================================================
+
+@app.route("/login")
+def login():
+
+    if not CLIENT_ID:
+
+        return error_page(
+            "❌ Configuration Error",
+            "DISCORD_CLIENT_ID is missing.",
+            500
+        )
+
+    if not CLIENT_SECRET:
+
+        return error_page(
+            "❌ Configuration Error",
+            "Discord OAuth2 is not configured correctly.",
+            500
+        )
+
+    if not DISCORD_LOGIN_REDIRECT_URI:
+
+        return error_page(
+            "❌ Configuration Error",
+            "DISCORD_LOGIN_REDIRECT_URI is missing.",
+            500
+        )
+
+    if not valid_http_url(
+        DISCORD_LOGIN_REDIRECT_URI
+    ):
+
+        return error_page(
+            "❌ Configuration Error",
+            "DISCORD_LOGIN_REDIRECT_URI must be a valid HTTP or HTTPS URL.",
+            500
+        )
+
+    next_url = safe_next_url(
+        request.args.get(
+            "next"
+        )
+    )
+
+    session["next_url"] = next_url
+
+    state = create_oauth_state()
+
+    params = {
+        "client_id":
+            CLIENT_ID,
+
+        "response_type":
+            "code",
+
+        "redirect_uri":
+            DISCORD_LOGIN_REDIRECT_URI,
+
+        "scope":
+            "identify guilds",
+
+        "state":
+            state
+    }
+
+    discord_url = (
+        f"{DISCORD_OAUTH_URL}?"
+        +
+        urlencode(params)
+    )
+
+    return redirect(
+        discord_url
+    )
+
+
+# =========================================================
+# LOGIN CALLBACK
+# =========================================================
+
+@app.route("/login/callback")
+def login_callback():
+
+    error = request.args.get(
+        "error"
+    )
+
+    if error:
+
+        session.pop(
+            "oauth_state",
+            None
+        )
+
+        session.pop(
+            "oauth_state_expires_at",
+            None
+        )
+
+        return error_page(
+            "❌ OAuth2 Error",
+            f"Discord returned an OAuth error: {error}",
+            400
+        )
+
+    code = request.args.get(
+        "code"
+    )
+
+    state = request.args.get(
+        "state"
+    )
+
+    if not code:
+
+        return error_page(
+            "❌ OAuth2 Error",
+            "No authorization code was received.",
+            400
+        )
+
+    if not verify_oauth_state(
+        state
+    ):
+
+        return error_page(
+            "❌ OAuth2 Error",
+            "Invalid OAuth state. Please try logging in again.",
+            400
+        )
+
+    if not DISCORD_LOGIN_REDIRECT_URI:
+
+        return error_page(
+            "❌ Configuration Error",
+            "DISCORD_LOGIN_REDIRECT_URI is missing.",
+            500
+        )
+
+    token_data = {
+        "client_id":
+            CLIENT_ID,
+
+        "client_secret":
+            CLIENT_SECRET,
+
+        "grant_type":
+            "authorization_code",
+
+        "code":
+            code,
+
+        "redirect_uri":
+            DISCORD_LOGIN_REDIRECT_URI
+    }
+
+    try:
+
+        response = requests.post(
+            DISCORD_TOKEN_URL,
+            data=token_data,
+            headers={
+                "Content-Type":
+                    "application/x-www-form-urlencoded"
+            },
+            timeout=10
+        )
+
+    except requests.RequestException as error:
+
+        print(
+            f"❌ Discord token request error: {error}"
+        )
+
+        return error_page(
+            "❌ OAuth2 Error",
+            "Could not contact Discord.",
+            500
+        )
+
+    if response.status_code != 200:
+
+        print(
+            "❌ Discord token response:",
+            response.text
+        )
+
+        return error_page(
+            "❌ OAuth2 Error",
+            "Discord rejected the authorization code.",
+            400
+        )
+
+    try:
+
+        token_json = response.json()
+
+    except ValueError:
+
+        return error_page(
+            "❌ OAuth2 Error",
+            "Discord returned an invalid token response.",
+            400
+        )
+
+    access_token = token_json.get(
+        "access_token"
+    )
+
+    if not access_token:
+
+        return error_page(
+            "❌ OAuth2 Error",
+            "Discord did not return an access token.",
+            400
+        )
+
+    try:
+
+        user_response = requests.get(
+            f"{DISCORD_API}/users/@me",
+            headers={
+                "Authorization":
+                    f"Bearer {access_token}"
+            },
+            timeout=10
+        )
+
+    except requests.RequestException as error:
+
+        print(
+            f"❌ Discord user request error: {error}"
+        )
+
+        return error_page(
+            "❌ OAuth2 Error",
+            "Failed to retrieve your Discord account.",
+            500
+        )
+
+    if user_response.status_code != 200:
+
+        return error_page(
+            "❌ OAuth2 Error",
+            "Failed to verify your Discord account.",
+            400
+        )
+
+    try:
+
+        user = user_response.json()
+
+    except ValueError:
+
+        return error_page(
+            "❌ OAuth2 Error",
+            "Discord returned invalid user data.",
+            400
+        )
+
+    next_url = safe_next_url(
+        session.get(
+            "next_url"
+        )
+    )
+
+    # -----------------------------------------------------
+    # CLEAR OLD AUTH SESSION
+    # -----------------------------------------------------
+
+    session.clear()
+
+    # -----------------------------------------------------
+    # CREATE NEW AUTH SESSION
+    # -----------------------------------------------------
+
+    session["access_token"] = (
+        access_token
+    )
+
+    session["logged_in"] = True
+
+    session["user_id"] = user.get(
+        "id"
+    )
+
+    session["username"] = (
+        user.get("global_name")
+        or
+        user.get("username")
+    )
+
+    session.permanent = True
+
+    session.modified = True
+
+    return redirect(
+        next_url
+    )
+
+
+# =========================================================
+# LOGOUT
+# =========================================================
+
+@app.route("/logout")
+def logout():
+
+    session.clear()
+
+    return redirect("/")
+
+
+# =========================================================
+# REVIEWS
+# =========================================================
+
+def review_avatar_url(user_id, avatar):
+    """Return a browser-ready Discord avatar URL for review content."""
+    if not avatar:
+        return None
+    avatar_text = str(avatar).strip()
+    if avatar_text.startswith(("http://", "https://", "data:")):
+        return avatar_text
+    if user_id and avatar_text:
+        return f"https://cdn.discordapp.com/avatars/{user_id}/{avatar_text}.png?size=128"
+    return None
+
+
+def get_review_replies(review_id, user_id=None):
+    if not DATABASE_URL:
+        return []
+
+    try:
+        with database_connection() as connection:
+            with connection.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cursor:
+                cursor.execute(
+                    """
+                    SELECT
+                        r.id,
+                        r.review_id,
+                        r.user_id,
+                        r.username,
+                        r.avatar,
+                        r.reply,
+                        r.created_at,
+                        COALESCE(SUM(CASE WHEN v.vote = 1 THEN 1 ELSE 0 END), 0) AS likes,
+                        COALESCE(SUM(CASE WHEN v.vote = -1 THEN 1 ELSE 0 END), 0) AS dislikes,
+                        COALESCE(
+                            MAX(
+                                CASE
+                                    WHEN v.user_id = %s THEN v.vote
+                                    ELSE NULL
+                                END
+                            ),
+                            0
+                        ) AS user_vote
+                    FROM review_replies r
+                    LEFT JOIN review_reply_votes v ON v.reply_id = r.id
+                    WHERE r.review_id = %s
+                    GROUP BY
+                        r.id, r.review_id, r.user_id, r.username,
+                        r.avatar, r.reply, r.created_at
+                    ORDER BY r.created_at ASC, r.id ASC
+                    """,
+                    (str(user_id) if user_id else "", review_id)
+                )
+                rows = cursor.fetchall()
+    except Exception as error:
+        print(f"❌ Review replies database error: {error}")
+        return []
+
+    return [
+        {
+            "id": row["id"],
+            "review_id": row["review_id"],
+            "user_id": row["user_id"],
+            "username": row["username"],
+            "avatar": review_avatar_url(row["user_id"], row["avatar"]),
+            "reply": row["reply"],
+            "created_at": row["created_at"],
+            "likes": int(row["likes"] or 0),
+            "dislikes": int(row["dislikes"] or 0),
+            "user_vote": int(row["user_vote"] or 0)
+        }
+        for row in rows
+    ]
+
+
+def get_random_reviews(
+    amount=6,
+    user_id=None
+):
+
+    if not DATABASE_URL:
+        return []
+
+    try:
+        amount = int(amount)
+    except (ValueError, TypeError):
+        amount = 6
+
+    amount = max(1, min(50, amount))
+
+    # Anonymous homepage requests are identical for every visitor.
+    # Cache them briefly to avoid repeatedly waking Neon for the same
+    # carousel data. Authenticated requests stay uncached because their
+    # personal vote state is part of the response.
+    if not user_id:
+        now_timestamp = time.time()
+        with _review_anonymous_cache_lock:
+            if (
+                _review_anonymous_cache["amount"] == amount
+                and _review_anonymous_cache["expires_at"] > now_timestamp
+            ):
+                return [dict(item) for item in _review_anonymous_cache["reviews"]]
+
+    try:
+        with database_connection() as connection:
+            with connection.cursor(
+                cursor_factory=psycopg2.extras.RealDictCursor
+            ) as cursor:
+
+                user_key = str(user_id or "")
+
+                if user_id:
+                    cursor.execute(
+                        """
+                        SELECT
+                            r.id,
+                            r.user_id,
+                            r.username,
+                            r.avatar,
+                            r.review,
+                            r.rating,
+                            r.created_at,
+                            r.updated_at,
+                            COALESCE(SUM(CASE WHEN v.vote = 1 THEN 1 ELSE 0 END), 0) AS likes,
+                            COALESCE(SUM(CASE WHEN v.vote = -1 THEN 1 ELSE 0 END), 0) AS dislikes,
+                            COALESCE(MAX(CASE WHEN v.user_id = %s THEN v.vote ELSE NULL END), 0) AS user_vote
+                        FROM reviews r
+                        LEFT JOIN review_votes v ON v.review_id = r.id
+                        GROUP BY r.id
+                        ORDER BY
+                            CASE WHEN CAST(r.user_id AS TEXT) = %s THEN 0 ELSE 1 END,
+                            r.created_at DESC,
+                            r.id DESC
+                        LIMIT %s
+                        """,
+                        (user_key, user_key, amount)
+                    )
+                else:
+                    cursor.execute(
+                        """
+                        SELECT
+                            r.id,
+                            r.user_id,
+                            r.username,
+                            r.avatar,
+                            r.review,
+                            r.rating,
+                            r.created_at,
+                            r.updated_at,
+                            COALESCE(SUM(CASE WHEN v.vote = 1 THEN 1 ELSE 0 END), 0) AS likes,
+                            COALESCE(SUM(CASE WHEN v.vote = -1 THEN 1 ELSE 0 END), 0) AS dislikes,
+                            0 AS user_vote
+                        FROM reviews r
+                        LEFT JOIN review_votes v ON v.review_id = r.id
+                        GROUP BY r.id
+                        ORDER BY r.created_at DESC, r.id DESC
+                        LIMIT %s
+                        """,
+                        (amount,)
+                    )
+
+                rows = cursor.fetchall()
+
+                review_ids = [int(row["id"]) for row in rows]
+                replies_by_review = {review_id: [] for review_id in review_ids}
+
+                if review_ids:
+                    cursor.execute(
+                        """
+                        SELECT
+                            r.id,
+                            r.review_id,
+                            r.user_id,
+                            r.username,
+                            r.avatar,
+                            r.reply,
+                            r.created_at,
+                            COALESCE(SUM(CASE WHEN v.vote = 1 THEN 1 ELSE 0 END), 0) AS likes,
+                            COALESCE(SUM(CASE WHEN v.vote = -1 THEN 1 ELSE 0 END), 0) AS dislikes,
+                            COALESCE(MAX(CASE WHEN v.user_id = %s THEN v.vote ELSE NULL END), 0) AS user_vote
+                        FROM review_replies r
+                        LEFT JOIN review_reply_votes v ON v.reply_id = r.id
+                        WHERE r.review_id = ANY(%s)
+                        GROUP BY r.id
+                        ORDER BY r.created_at ASC, r.id ASC
+                        """,
+                        (user_key, review_ids)
+                    )
+                    for row in cursor.fetchall():
+                        replies_by_review.setdefault(int(row["review_id"]), []).append({
+                            "id": row["id"],
+                            "review_id": row["review_id"],
+                            "user_id": row["user_id"],
+                            "username": row["username"],
+                            "avatar": review_avatar_url(row["user_id"], row["avatar"]),
+                            "reply": row["reply"],
+                            "created_at": row["created_at"],
+                            "likes": int(row["likes"] or 0),
+                            "dislikes": int(row["dislikes"] or 0),
+                            "user_vote": int(row["user_vote"] or 0)
+                        })
+
+    except Exception as error:
+        print(f"❌ Reviews database error: {error}")
+        return []
+
+    reviews = []
+    for row in rows:
+        review_id = int(row["id"])
+        reviews.append({
+            "id": row["id"],
+            "user_id": row["user_id"],
+            "username": row["username"],
+            "avatar": review_avatar_url(row["user_id"], row["avatar"]),
+            "review": row["review"],
+            "rating": row["rating"],
+            "created_at": row["created_at"],
+            "updated_at": row.get("updated_at"),
+            "edited": bool(row.get("updated_at")),
+            "likes": int(row.get("likes") or 0),
+            "dislikes": int(row.get("dislikes") or 0),
+            "user_vote": int(row.get("user_vote") or 0),
+            "replies": replies_by_review.get(review_id, [])
+        })
+
+    if not user_id:
+        with _review_anonymous_cache_lock:
+            _review_anonymous_cache["amount"] = amount
+            _review_anonymous_cache["reviews"] = [dict(item) for item in reviews]
+            _review_anonymous_cache["expires_at"] = time.time() + REVIEW_ANONYMOUS_CACHE_TTL
+
+    return reviews
+
+
+def clear_review_memory_cache():
+    with _review_anonymous_cache_lock:
+        _review_anonymous_cache["expires_at"] = 0.0
+        _review_anonymous_cache["reviews"] = []
+        _review_anonymous_cache["amount"] = 0
+
+
+# =========================================================
+# ADVERTISEMENTS
+# =========================================================
+
+def get_active_advertisements():
+
+    if not DATABASE_URL:
+        return []
+
+    # Expira primeiro e depois faz a query dos anúncios.
+    # O index() já não chama expire_advertisements()
+    # separadamente, evitando duas operações seguidas.
+    expire_advertisements()
+
+    try:
+
+        with database_connection() as connection:
+
+            with connection.cursor(
+                cursor_factory=psycopg2.extras.RealDictCursor
+            ) as cursor:
+
+                cursor.execute(
+                    """
+                    SELECT
+                        id,
+                        user_id,
+                        username,
+                        title,
+                        description,
+                        image_url,
+                        target_url,
+                        status,
+                        duration_days,
+                        start_at,
+                        end_at,
+                        created_at
+                    FROM advertisements
+                    WHERE status = 'active'
+                    ORDER BY id DESC
+                    """
+                )
+
+                rows = cursor.fetchall()
+
+    except Exception as error:
+
+        print(
+            f"❌ Advertisement database error: {error}"
+        )
+
+        return []
+
+    now = utc_now()
+
+    active_advertisements = []
+
+    for advertisement in rows:
+
+        start_at = parse_datetime(
+            advertisement.get(
+                "start_at"
+            )
+        )
+
+        end_at = parse_datetime(
+            advertisement.get(
+                "end_at"
+            )
+        )
+
+        if start_at is not None:
+
+            if now < start_at:
+                continue
+
+        if end_at is not None:
+
+            if now >= end_at:
+                continue
+
+        active_advertisements.append(
+            advertisement
+        )
+
+    return active_advertisements
+
+
+def expire_advertisements():
+
+    if not DATABASE_URL:
+        return
+
+    now = utc_now()
+
+    try:
+
+        with database_connection() as connection:
+
+            with connection.cursor(
+                cursor_factory=psycopg2.extras.RealDictCursor
+            ) as cursor:
+
+                cursor.execute(
+                    """
+                    SELECT
+                        id,
+                        end_at
+                    FROM advertisements
+                    WHERE status = 'active'
+                    AND end_at IS NOT NULL
+                    """
+                )
+
+                advertisements = (
+                    cursor.fetchall()
+                )
+
+                expired_ids = []
+
+                for advertisement in advertisements:
+
+                    end_at = parse_datetime(
+                        advertisement.get(
+                            "end_at"
+                        )
+                    )
+
+                    if not end_at:
+                        continue
+
+                    if now >= end_at:
+
+                        expired_ids.append(
+                            advertisement["id"]
+                        )
+
+                if expired_ids:
+
+                    cursor.execute(
+                        """
+                        UPDATE advertisements
+                        SET
+                            status = 'expired',
+                            updated_at = %s
+                        WHERE id = ANY(%s)
+                        """,
+                        (
+                            now.isoformat(),
+                            expired_ids
+                        )
+                    )
+
+            connection.commit()
+
+    except Exception as error:
+
+        print(
+            f"❌ Advertisement expiration error: {error}"
+        )
+
+
+def get_all_advertisements():
+
+    if not DATABASE_URL:
+        return []
+
+    try:
+
+        with database_connection() as connection:
+
+            with connection.cursor(
+                cursor_factory=psycopg2.extras.RealDictCursor
+            ) as cursor:
+
+                cursor.execute(
+                    """
+                    SELECT
+                        id,
+                        user_id,
+                        username,
+                        title,
+                        description,
+                        image_url,
+                        target_url,
+                        status,
+                        rejection_reason,
+                        approval_reason,
+                        duration_days,
+                        start_at,
+                        end_at,
+                        created_at,
+                        updated_at
+                    FROM advertisements
+                    ORDER BY id DESC
+                    """
+                )
+
+                return cursor.fetchall()
+
+    except Exception as error:
+
+        print(
+            f"❌ Could not load advertisements: {error}"
+        )
+
+        return []
+
+
+# =========================================================
+# =========================================================
+# REVIEW AUTHORIZATION
+# =========================================================
+def user_can_review():
+    """
+    Return True only when the logged-in Discord user has access to
+    at least one active, non-expired Misuki license.
+    
+    Keep this as a single source of truth for UI/reply/vote checks.
+    """
+    user = get_user()
+
+    if not user:
+        return False
+
+    try:
+        # user_has_license() faz a verificação real da licença através
+        # dos servidores que o utilizador tem na conta Discord.
+        return bool(user_has_license())
+    except Exception as error:
+        print(f"⚠️ Review license check error: {error}")
+        return False
+
+
+# USER HAS ACTIVE LICENSE — OPTIMIZED
+# =========================================================
+
+def user_has_license():
+
+    guilds = get_user_guilds()
+
+    guild_ids = [
+        guild.get("id")
+        for guild in guilds
+        if guild.get("id")
+    ]
+
+    if not guild_ids:
+        return False
+
+    # Uma única query para todas as guilds.
+    licenses = get_licenses_for_guilds(
+        guild_ids
+    )
+
+    now = utc_now()
+
+    for guild_id in guild_ids:
+
+        try:
+
+            license_data = licenses.get(
+                int(guild_id)
+            )
+
+        except (
+            TypeError,
+            ValueError
+        ):
+
+            continue
+
+        if not license_data:
+            continue
+
+        status = str(
+            license_data[2]
+            or ""
+        ).lower()
+
+        if status != "active":
+            continue
+
+        expires_at = license_data[3]
+
+        if expires_at:
+
+            expiration = parse_datetime(
+                expires_at
+            )
+
+            if (
+                not expiration
+                or
+                now >= expiration
+            ):
+
+                continue
+
+        return True
+
+    return False
+
+
+# =========================================================
+# HOME
+# =========================================================
+
+@app.route("/")
+def index():
+
+    user = get_user()
+
+    # get_active_advertisements() já faz a expiração.
+    # Antes isto era chamado duas vezes.
+    reviews = get_random_reviews(
+        6,
+        user_id=user.get("id") if user else None
+    )
+
+    advertisements = (
+        get_active_advertisements()
+    )
+
+    can_review = user_can_review() if user else False
+
+    return render_template(
+        "index.html",
+        user=user,
+        reviews=reviews,
+        advertisements=advertisements,
+        can_review=can_review,
+        is_admin=is_admin
+    )
+
+
+# =========================================================
+# DASHBOARD — OPTIMIZED
+# =========================================================
+
+@app.route("/dashboard")
+def dashboard():
+
+    dashboard_start = time.perf_counter()
+
+    user = get_user()
+
+    if not user:
+
+        session["next_url"] = (
+            "/dashboard"
+        )
+
+        return redirect(
+            "/login"
+        )
+
+    # -----------------------------------------------------
+    # DISCORD REQUESTS
+    # -----------------------------------------------------
+
+    user_guilds = get_user_guilds()
+
+    bot_guilds = get_bot_guilds()
+
+    bot_guild_ids = {
+        str(
+            guild.get("id")
+        )
+        for guild in bot_guilds
+        if guild.get("id")
+    }
+
+    # -----------------------------------------------------
+    # LOAD ALL USER LICENSES AT ONCE
+    # -----------------------------------------------------
+
+    guild_ids = [
+        guild.get("id")
+        for guild in user_guilds
+        if guild.get("id")
+    ]
+
+    licenses = get_licenses_for_guilds(
+        guild_ids
+    )
+
+    # -----------------------------------------------------
+    # ACTIVE LICENSE IDS
+    # -----------------------------------------------------
+    #
+    # Não fazemos uma segunda query a toda a tabela licenses.
+    # Usamos os dados que acabámos de carregar.
+    # -----------------------------------------------------
+
+    active_license_ids = set()
+
+    now = utc_now()
+
+    for guild_id, license_data in licenses.items():
+
+        status = str(
+            license_data[2]
+            or ""
+        ).lower()
+
+        if status != "active":
+            continue
+
+        expires_at = license_data[3]
+
+        if expires_at:
+
+            expiration = parse_datetime(
+                expires_at
+            )
+
+            if (
+                not expiration
+                or
+                now >= expiration
+            ):
+
+                continue
+
+        active_license_ids.add(
+            str(guild_id)
+        )
+
+    authorized = []
+
+    available = []
+
+    # -----------------------------------------------------
+    # PROCESS GUILDS
+    # -----------------------------------------------------
+
+    for original_guild in user_guilds:
+
+        guild = dict(
+            original_guild
+        )
+
+        guild_id = str(
+            guild.get("id")
+            or ""
+        ).strip()
+
+        if not guild_id:
+            continue
+
+        try:
+
+            license_data = licenses.get(
+                int(guild_id)
+            )
+
+        except (
+            TypeError,
+            ValueError
+        ):
+
+            license_data = None
+
+        guild["license_data"] = (
+            license_data
+        )
+
+        guild["license_active"] = (
+            guild_id in active_license_ids
+        )
+
+        if license_data:
+
+            status = str(
+                license_data[2]
+                or "none"
+            ).strip().lower()
+
+        else:
+
+            status = "none"
+
+        if status not in (
+            "active",
+            "expired",
+            "revoked"
+        ):
+
+            status = "none"
+
+        guild["license_status"] = (
+            status
+        )
+
+        # -------------------------------------------------
+        # AUTHORIZED = ACTIVE LICENSE
+        # -------------------------------------------------
+        #
+        # A server with an active license belongs in
+        # Authorized, regardless of bot installation.
+        # -------------------------------------------------
+
+        if guild_id in active_license_ids:
+
+            authorized.append(
+                guild
+            )
+
+            continue
+
+        # -------------------------------------------------
+        # NOT AUTHORIZED
+        # -------------------------------------------------
+
+        guild["can_add"] = (
+            can_manage_guild(
+                guild
+            )
+        )
+
+        guild["invite_url"] = (
+            get_invite_url(
+                guild_id
+            )
+        )
+
+        available.append(
+            guild
+        )
+
+    # -----------------------------------------------------
+    # SORT
+    # -----------------------------------------------------
+
+    authorized.sort(
+        key=lambda guild:
+            str(
+                guild.get(
+                    "name",
+                    ""
+                )
+            ).lower()
+    )
+
+    available.sort(
+        key=lambda guild: (
+            not guild.get(
+                "can_add",
+                False
+            ),
+            str(
+                guild.get(
+                    "name",
+                    ""
+                )
+            ).lower()
+        )
+    )
+
+    # -----------------------------------------------------
+    # PERFORMANCE LOG
+    # -----------------------------------------------------
+    #
+    # Isto aparece nos logs do Render e permite perceber
+    # quanto tempo o dashboard realmente demora.
+    # -----------------------------------------------------
+
+    elapsed = (
+        time.perf_counter()
+        -
+        dashboard_start
+    )
+
+    print(
+        f"⚡ Dashboard loaded in "
+        f"{elapsed:.3f}s | "
+        f"user_guilds={len(user_guilds)} | "
+        f"bot_guilds={len(bot_guilds)} | "
+        f"licenses={len(licenses)}"
+    )
+
+    return render_template(
+        "dashboard.html",
+        user=user,
+        authorized=authorized,
+        available=available,
+        is_admin=is_admin
+    )
+
+
+# =========================================================
+# MANAGE
+# =========================================================
+
+@app.route("/manage/<guild_id>")
+def manage(guild_id):
+
+    user = get_user()
+
+    if not user:
+
+        session["next_url"] = (
+            f"/manage/{guild_id}"
+        )
+
+        return redirect(
+            "/login"
+        )
+
+    try:
+
+        guild_id_int = int(
+            guild_id
+        )
+
+    except (
+        ValueError,
+        TypeError
+    ):
+
+        return error_page(
+            "❌ Invalid server",
+            "The server ID is invalid.",
+            400,
+            user
+        )
+
+    user_guilds = get_user_guilds()
+
+    guild = next(
+        (
+            guild
+            for guild in user_guilds
+            if str(
+                guild.get("id")
+            ) == str(guild_id_int)
+        ),
+        None
+    )
+
+    if guild is None:
+
+        return error_page(
+            "❌ Access denied",
+            "You are not a member of this server.",
+            403,
+            user
+        )
+
+    bot_guilds = get_bot_guilds()
+
+    bot_guild_ids = {
+        str(
+            g.get("id")
+        )
+        for g in bot_guilds
+        if g.get("id")
+    }
+
+    if str(
+        guild_id_int
+    ) not in bot_guild_ids:
+
+        return redirect(
+            "/dashboard"
+        )
+
+    # -----------------------------------------------------
+    # Load once into request cache.
+    # license_is_active() will reuse it.
+    # -----------------------------------------------------
+
+    get_licenses_for_guilds([
+        guild_id_int
+    ])
+
+    license_data = get_license(
+        guild_id_int
+    )
+
+    license_active = license_is_active(
+        guild_id_int
+    )
+
+    return render_template(
+        "manage.html",
+        user=user,
+        guild=guild,
+        license_data=license_data,
+        license_active=license_active,
+        is_admin=is_admin
+    )
+
+
+# =========================================================
+# REVIEWS PAGE
+# =========================================================
+
+@app.route("/reviews")
+def reviews():
+
+    user = get_user()
+
+    # A página de Reviews deve mostrar as avaliações existentes,
+    # não apenas um subconjunto pequeno.
+    review_list = get_random_reviews(
+        50,
+        user_id=user.get("id") if user else None
+    )
+
+    can_review = False
+
+    if user:
+
+        can_review = user_can_review()
+
+    return render_template(
+        "reviews.html",
+        user=user,
+        review_list=review_list,
+        can_review=can_review,
+        is_admin=is_admin
+    )
+
+
+@app.route("/reviews/<int:review_id>/reply", methods=["POST"])
+def reply_to_review(review_id):
+    user = get_user()
+    if not user:
+        session["next_url"] = "/reviews"
+        return redirect("/login")
+    if not user_can_review():
+        return error_page("🔒 License required", "You need an active Misuki license to reply to reviews.", 403, user)
+    reply_text = (request.form.get("reply") or "").strip()
+    if not reply_text:
+        return error_page("Reply error", "The reply cannot be empty.", 400, user)
+    if len(reply_text) > 1000:
+        return error_page("Reply error", "The reply is too long.", 400, user)
+    submission_token = (request.form.get("submission_token") or "").strip()
+
+    if not submission_token:
+        return error_page("Reply error", "The reply request is invalid.", 400, user)
+
+    try:
+        with database_connection() as connection:
+            with connection.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cursor:
+                cursor.execute(
+                    """
+                    INSERT INTO submission_tokens (token, user_id, kind, created_at)
+                    VALUES (%s, %s, 'review_reply', %s)
+                    ON CONFLICT (token) DO NOTHING
+                    RETURNING token
+                    """,
+                    (submission_token, str(user.get("id", "")), utc_now().isoformat())
+                )
+                token_row = cursor.fetchone()
+                if not token_row:
+                    connection.rollback()
+                    return redirect("/reviews")
+
+                cursor.execute("SELECT id FROM reviews WHERE id = %s LIMIT 1", (review_id,))
+                review = cursor.fetchone()
+                if not review:
+                    connection.rollback()
+                    return error_page("Review not found", "This review no longer exists.", 404, user)
+                cursor.execute(
+                    """
+                    INSERT INTO review_replies
+                        (review_id, user_id, username, avatar, reply, created_at)
+                    VALUES
+                        (%s, %s, %s, %s, %s, %s)
+                    """,
+                    (
+                        review_id,
+                        str(user.get("id", "")),
+                        str(user.get("username") or user.get("global_name") or "Discord user"),
+                        user.get("avatar"),
+                        reply_text,
+                        utc_now().isoformat()
+                    )
+                )
+            connection.commit()
+    except Exception as error:
+        print(f"❌ Review reply error: {error}")
+        return error_page("Reply error", "The reply could not be created.", 500, user)
+    return redirect("/reviews")
+
+
+@app.route("/reviews/<int:review_id>/vote", methods=["POST"])
+def vote_review(review_id):
+    user = get_user()
+
+    if not user:
+        return jsonify({"ok": False, "login_required": True}), 401
+    if not user_can_review():
+        return jsonify({"ok": False, "license_required": True}), 403
+
+    vote_raw = (request.form.get("vote") or "").strip()
+    if vote_raw not in ("1", "-1"):
+        return jsonify({"ok": False, "error": "Invalid vote."}), 400
+
+    try:
+        with database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT id FROM reviews WHERE id = %s LIMIT 1",
+                    (review_id,)
+                )
+                if not cursor.fetchone():
+                    return jsonify({"ok": False, "error": "Review not found."}), 404
+
+                cursor.execute(
+                    """
+                    SELECT vote
+                    FROM review_votes
+                    WHERE review_id = %s AND user_id = %s
+                    LIMIT 1
+                    """,
+                    (review_id, str(user.get("id", "")))
+                )
+                existing = cursor.fetchone()
+
+                if existing and int(existing[0]) == int(vote_raw):
+                    cursor.execute(
+                        "DELETE FROM review_votes WHERE review_id = %s AND user_id = %s",
+                        (review_id, str(user.get("id", "")))
+                    )
+                    current_vote = 0
+                else:
+                    cursor.execute(
+                        """
+                        INSERT INTO review_votes (review_id, user_id, vote, created_at)
+                        VALUES (%s, %s, %s, %s)
+                        ON CONFLICT (review_id, user_id)
+                        DO UPDATE SET vote = EXCLUDED.vote
+                        """,
+                        (
+                            review_id,
+                            str(user.get("id", "")),
+                            int(vote_raw),
+                            utc_now().isoformat()
+                        )
+                    )
+                    current_vote = int(vote_raw)
+
+                cursor.execute(
+                    """
+                    SELECT
+                        COALESCE(SUM(CASE WHEN vote = 1 THEN 1 ELSE 0 END), 0),
+                        COALESCE(SUM(CASE WHEN vote = -1 THEN 1 ELSE 0 END), 0)
+                    FROM review_votes
+                    WHERE review_id = %s
+                    """,
+                    (review_id,)
+                )
+                likes, dislikes = cursor.fetchone()
+
+            connection.commit()
+
+        clear_review_memory_cache()
+        clear_review_memory_cache()
+        return jsonify({
+            "ok": True,
+            "likes": int(likes or 0),
+            "dislikes": int(dislikes or 0),
+            "user_vote": current_vote
+        })
+
+    except Exception as error:
+        print(f"❌ Review vote error: {error}")
+        return jsonify({"ok": False, "error": "Vote could not be saved."}), 500
+
+
+@app.route("/reviews/replies/<int:reply_id>/vote", methods=["POST"])
+def vote_review_reply(reply_id):
+    user = get_user()
+
+    if not user:
+        return jsonify({"ok": False, "login_required": True}), 401
+    if not user_can_review():
+        return jsonify({"ok": False, "license_required": True}), 403
+
+    vote_raw = (request.form.get("vote") or "").strip()
+    if vote_raw not in ("1", "-1"):
+        return jsonify({"ok": False, "error": "Invalid vote."}), 400
+
+    try:
+        with database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT id FROM review_replies WHERE id = %s LIMIT 1",
+                    (reply_id,)
+                )
+                if not cursor.fetchone():
+                    return jsonify({"ok": False, "error": "Reply not found."}), 404
+
+                user_id = str(user.get("id", ""))
+                cursor.execute(
+                    """
+                    SELECT vote
+                    FROM review_reply_votes
+                    WHERE reply_id = %s AND user_id = %s
+                    LIMIT 1
+                    """,
+                    (reply_id, user_id)
+                )
+                existing = cursor.fetchone()
+
+                if existing and int(existing[0]) == int(vote_raw):
+                    cursor.execute(
+                        "DELETE FROM review_reply_votes WHERE reply_id = %s AND user_id = %s",
+                        (reply_id, user_id)
+                    )
+                    current_vote = 0
+                else:
+                    cursor.execute(
+                        """
+                        INSERT INTO review_reply_votes (reply_id, user_id, vote, created_at)
+                        VALUES (%s, %s, %s, %s)
+                        ON CONFLICT (reply_id, user_id)
+                        DO UPDATE SET vote = EXCLUDED.vote
+                        """,
+                        (reply_id, user_id, int(vote_raw), utc_now().isoformat())
+                    )
+                    current_vote = int(vote_raw)
+
+                cursor.execute(
+                    """
+                    SELECT
+                        COALESCE(SUM(CASE WHEN vote = 1 THEN 1 ELSE 0 END), 0),
+                        COALESCE(SUM(CASE WHEN vote = -1 THEN 1 ELSE 0 END), 0)
+                    FROM review_reply_votes
+                    WHERE reply_id = %s
+                    """,
+                    (reply_id,)
+                )
+                likes, dislikes = cursor.fetchone()
+
+            connection.commit()
+
+        return jsonify({
+            "ok": True,
+            "likes": int(likes or 0),
+            "dislikes": int(dislikes or 0),
+            "user_vote": current_vote
+        })
+
+    except Exception as error:
+        print(f"❌ Review reply vote error: {error}")
+        return jsonify({"ok": False, "error": "Vote could not be saved."}), 500
+
+
+@app.route("/reviews/<int:review_id>/edit", methods=["POST"])
+def edit_review(review_id):
+
+    user = get_user()
+
+    if not user:
+        session["next_url"] = "/reviews"
+        return redirect("/login")
+
+    review_text = (request.form.get("review") or "").strip()
+
+    if not review_text:
+        return error_page("Review error", "The review cannot be empty.", 400, user)
+
+    if len(review_text) > 1000:
+        return error_page("Review error", "The review is too long.", 400, user)
+
+    try:
+        with database_connection() as connection:
+            with connection.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cursor:
+                cursor.execute(
+                    """
+                    SELECT user_id
+                    FROM reviews
+                    WHERE id = %s
+                    LIMIT 1
+                    """,
+                    (review_id,)
+                )
+                review = cursor.fetchone()
+
+                if not review:
+                    return error_page("Review not found", "This review no longer exists.", 404, user)
+
+                owner_id = str(review["user_id"])
+                current_user_id = str(user.get("id", ""))
+
+                if not is_admin(user) and owner_id != current_user_id:
+                    return error_page("Access denied", "You do not have permission to edit this review.", 403, user)
+
+                cursor.execute(
+                    """UPDATE reviews
+                    SET review = %s, updated_at = CURRENT_TIMESTAMP
+                    WHERE id = %s""",
+                    (review_text, review_id)
+                )
+
+            connection.commit()
+
+    except Exception as error:
+        print(f"❌ Review editing error: {error}")
+        return error_page("Review error", "The review could not be edited.", 500, user)
+
+    clear_review_memory_cache()
+    return redirect("/reviews")
+
+
+@app.route("/reviews/<int:review_id>/delete", methods=["POST"])
+def delete_review(review_id):
+
+    user = get_user()
+
+    if not user:
+        session["next_url"] = "/reviews"
+        return redirect("/login")
+
+    if not DATABASE_URL:
+        return error_page(
+            "Reviews unavailable",
+            "Reviews are currently unavailable.",
+            503,
+            user
+        )
+
+    try:
+        with database_connection() as connection:
+            with connection.cursor(
+                cursor_factory=psycopg2.extras.RealDictCursor
+            ) as cursor:
+                cursor.execute(
+                    """
+                    SELECT user_id
+                    FROM reviews
+                    WHERE id = %s
+                    LIMIT 1
+                    """,
+                    (review_id,)
+                )
+                review = cursor.fetchone()
+
+                if not review:
+                    return error_page(
+                        "Review not found",
+                        "This review no longer exists.",
+                        404,
+                        user
+                    )
+
+                owner_id = str(review["user_id"])
+                current_user_id = str(user.get("id", ""))
+
+                if not is_admin(user) and owner_id != current_user_id:
+                    return error_page(
+                        "Access denied",
+                        "You do not have permission to remove this review.",
+                        403,
+                        user
+                    )
+
+                cursor.execute(
+                    "DELETE FROM reviews WHERE id = %s",
+                    (review_id,)
+                )
+
+            connection.commit()
+
+    except Exception as error:
+        print(f"❌ Review deletion error: {error}")
+        return error_page(
+            "Review error",
+            "The review could not be removed.",
+            500,
+            user
+        )
+
+    return redirect("/reviews")
+
+
+# =========================================================
+# ADMIN LICENSE MANAGEMENT
+# =========================================================
+
+@app.route("/admin/licenses", methods=["GET", "POST"])
+def admin_licenses():
+
+    user = get_user()
+
+    if not user:
+        session["next_url"] = "/admin/licenses"
+        return redirect("/login")
+
+    if not is_admin(user):
+        return error_page(
+            "Access denied",
+            "Only authorized Misuki administrators can manage licenses.",
+            403,
+            user
+        )
+
+    action = request.form.get("action", "").strip().lower()
+
+    if request.method == "POST":
+        guild_id_raw = request.form.get("guild_id", "").strip()
+        days_raw = request.form.get("days", "").strip()
+
+        try:
+            guild_id = int(guild_id_raw)
+        except (TypeError, ValueError):
+            return error_page(
+                "Invalid server ID",
+                "The server ID must be a valid Discord server ID.",
+                400,
+                user
+            )
+
+        if action not in ("create", "extend", "revoke"):
+            return error_page(
+                "Invalid action",
+                "The requested license action is invalid.",
+                400,
+                user
+            )
+
+        if action in ("create", "extend"):
+            try:
+                days = int(days_raw)
+            except (TypeError, ValueError):
+                return error_page(
+                    "Invalid duration",
+                    "The license duration must be a whole number of days.",
+                    400,
+                    user
+                )
+
+            if days < 1 or days > 3650:
+                return error_page(
+                    "Invalid duration",
+                    "License duration must be between 1 and 3650 days.",
+                    400,
+                    user
+                )
+
+        try:
+            with database_connection() as connection:
+                with connection.cursor(
+                    cursor_factory=psycopg2.extras.RealDictCursor
+                ) as cursor:
+
+                    cursor.execute(
+                        """
+                        SELECT
+                            guild_id,
+                            license_key,
+                            status,
+                            expires_at,
+                            created_at
+                        FROM licenses
+                        WHERE guild_id = %s
+                        LIMIT 1
+                        """,
+                        (guild_id,)
+                    )
+                    existing = cursor.fetchone()
+
+                    if action == "create":
+                        if existing:
+                            return error_page(
+                                "License already exists",
+                                "This server already has a license record. Revoke it first if you need to create a new license.",
+                                409,
+                                user
+                            )
+
+                        now = utc_now()
+                        expires_at = now + timedelta(days=days)
+
+                        while True:
+                            license_key = (
+                                "MISUKI-"
+                                + "-"
+                                .join(
+                                    secrets.token_hex(4).upper()
+                                    for _ in range(4)
+                                )
+                            )
+                            cursor.execute(
+                                "SELECT 1 FROM licenses WHERE license_key = %s",
+                                (license_key,)
+                            )
+                            if cursor.fetchone() is None:
+                                break
+
+                        cursor.execute(
+                            """
+                            INSERT INTO licenses
+                            (
+                                guild_id,
+                                license_key,
+                                status,
+                                expires_at,
+                                created_at
+                            )
+                            VALUES
+                            (
+                                %s, %s, 'active', %s, %s
+                            )
+                            """,
+                            (
+                                guild_id,
+                                license_key,
+                                expires_at,
+                                now
+                            )
+                        )
+
+                    elif action == "extend":
+                        if not existing or str(existing["status"]).lower() != "active":
+                            return error_page(
+                                "License unavailable",
+                                "This server does not have an active license that can be extended.",
+                                409,
+                                user
+                            )
+
+                        expiration = parse_datetime(existing["expires_at"])
+                        if not expiration or utc_now() >= expiration:
+                            return error_page(
+                                "License expired",
+                                "This license has already expired and cannot be extended.",
+                                409,
+                                user
+                            )
+
+                        cursor.execute(
+                            """
+                            UPDATE licenses
+                            SET expires_at = %s
+                            WHERE guild_id = %s
+                            """,
+                            (
+                                expiration + timedelta(days=days),
+                                guild_id
+                            )
+                        )
+
+                    else:
+                        if not existing:
+                            return error_page(
+                                "License not found",
+                                "This server does not have a license.",
+                                404,
+                                user
+                            )
+
+                        cursor.execute(
+                            """
+                            DELETE FROM licenses
+                            WHERE guild_id = %s
+                            """,
+                            (guild_id,)
+                        )
+
+                connection.commit()
+
+            g.license_cache = None
+            g.active_license_ids = None
+
+            return redirect("/admin/licenses")
+
+        except Exception as error:
+            print(f"❌ Admin license management error: {error}")
+            return error_page(
+                "License management error",
+                "The license change could not be completed.",
+                500,
+                user
+            )
+
+    licenses = []
+
+    try:
+        with database_connection() as connection:
+            with connection.cursor(
+                cursor_factory=psycopg2.extras.RealDictCursor
+            ) as cursor:
+                cursor.execute(
+                    """
+                    SELECT
+                        guild_id,
+                        license_key,
+                        status,
+                        expires_at,
+                        created_at
+                    FROM licenses
+                    ORDER BY created_at DESC
+                    """
+                )
+                rows = cursor.fetchall()
+
+        guilds_by_id = {
+            str(guild.get("id")): guild
+            for guild in get_bot_guilds()
+            if guild.get("id")
+        }
+
+        now = utc_now()
+
+        for row in rows:
+            item = dict(row)
+            guild = guilds_by_id.get(str(item["guild_id"]))
+            item["server_name"] = (
+                guild.get("name")
+                if guild
+                else "Server not currently visible to the bot"
+            )
+            item["server_icon"] = (
+                guild.get("icon")
+                if guild
+                else None
+            )
+
+            if (
+                str(item.get("status") or "").lower() == "active"
+                and item.get("expires_at")
+            ):
+                expiration = parse_datetime(item["expires_at"])
+                if expiration and now >= expiration:
+                    item["status"] = "expired"
+
+            licenses.append(item)
+
+    except Exception as error:
+        print(f"❌ Could not load admin licenses: {error}")
+        return error_page(
+            "License management error",
+            "The licenses could not be loaded.",
+            500,
+            user
+        )
+
+    return render_template(
+        "admin_licenses.html",
+        user=user,
+        licenses=licenses,
+        is_admin=is_admin
+    )
+
+
+# =========================================================
+# STATISTICS PAGE
+# =========================================================
+
+@app.route("/statistics")
+def statistics():
+
+    current_user = get_user()
+
+    user_is_admin = is_admin(
+        current_user
+    )
+
+    statistics_data = {
+
+        "servers": 0,
+        "users": 0,
+        "channels": 0,
+        "latency": 0,
+        "commands": 0,
+        "tickets": 0,
+        "verifications": 0,
+
+        "bot_status": "Offline",
+
+        "database_status": "Operational",
+
+        "api_status": "Offline",
+
+        "misuki_version": MISUKI_VERSION,
+
+        "version": MISUKI_VERSION,
+
+        "uptime": "0s",
+
+        "updated_at": None,
+    }
+
+
+    # =====================================================
+    # BOT SNAPSHOT — POSTGRESQL
+    # =====================================================
+
+    bot_snapshot = {}
+
+    now_timestamp = time.time()
+    with _statistics_memory_cache_lock:
+        cached_snapshot = _statistics_memory_cache.get("snapshot")
+        cache_valid = (
+            cached_snapshot is not None
+            and _statistics_memory_cache.get("expires_at", 0.0) > now_timestamp
+        )
+        if cache_valid:
+            bot_snapshot = dict(cached_snapshot)
+
+    if not bot_snapshot:
+        try:
+            with database_connection() as connection:
+                with connection.cursor() as cursor:
+                    cursor.execute("""
+                        SELECT
+                            servers, users, channels, latency, commands,
+                            tickets, moderation_actions, announcements,
+                            verifications,
+                            bot_status, uptime, version,
+                            last_seen, admin_servers, admin_users, updated_at
+                        FROM bot_statistics
+                        WHERE id = 1
+                    """)
+                    result = cursor.fetchone()
+                    if result:
+                        bot_snapshot = {
+                            "servers": result[0], "users": result[1],
+                            "channels": result[2], "latency": result[3],
+                            "commands": result[4], "tickets": result[5],
+                            "moderation_actions": result[6],
+                            "announcements": result[7],
+                            "verifications": result[8],
+                            "bot_status": result[9], "uptime": result[10],
+                            "version": result[11], "last_seen": result[12],
+                            "admin_servers": result[13] or [],
+                            "admin_users": result[14] or [],
+                            "updated_at": result[15],
+                        }
+                        with _statistics_memory_cache_lock:
+                            _statistics_memory_cache["snapshot"] = dict(bot_snapshot)
+                            _statistics_memory_cache["expires_at"] = (
+                                time.time() + STATISTICS_CACHE_TTL
+                            )
+        except Exception as error:
+            print(f"⚠️ Could not load live bot statistics: {error}")
+
+    if bot_snapshot:
+        for key in (
+            "servers", "users", "channels", "latency",
+            "commands", "tickets", "moderation_actions",
+            "announcements", "verifications", "bot_status",
+            "uptime", "updated_at"
+        ):
+            if key in bot_snapshot:
+                statistics_data[key] = bot_snapshot[key]
+        statistics_data["misuki_version"] = MISUKI_VERSION
+        statistics_data["version"] = MISUKI_VERSION
+
+    # =====================================================
+    # BOT RUNTIME STATUS
+    # =====================================================
+
+    # Read the bot heartbeat from its local runtime-status file instead of
+    # PostgreSQL. This means the website can still tell whether the Discord
+    # bot is alive even when the database is unavailable.
+    runtime_status = get_bot_runtime_status()
+    statistics_data["bot_status"] = runtime_status["status"]
+
+    if statistics_data["bot_status"] != "Online":
+        statistics_data["latency"] = 0
+        statistics_data["uptime"] = "0s"
+    else:
+        statistics_data["last_seen"] = runtime_status["last_seen"]
+
+    # =====================================================
+    # API STATUS
+    # =====================================================
+
+    # The statistics endpoint being reached successfully means
+    # the API itself is operational. The Discord bot state is
+    # reported independently through its heartbeat.
+    statistics_data[
+        "api_status"
+    ] = "Operational"
+
+
+    # =====================================================
+    # DATABASE STATUS
+    # =====================================================
+
+    database_ok = True
+
+
+    # -----------------------------------------------------
+    # TICKETS DATABASE
+    # -----------------------------------------------------
+
+    try:
+
+        tickets_database = os.path.join(
+            BASE_DIR,
+            "data",
+            "tickets.db"
+        )
+
+
+        with sqlite3.connect(
+            tickets_database
+        ) as connection:
+
+            result = connection.execute(
+                """
+                SELECT
+                    COALESCE(
+                        SUM(number),
+                        0
+                    )
+                FROM ticket_counter
+                """
+            ).fetchone()
+
+
+            statistics_data[
+                "tickets"
+            ] = int(
+                result[0] or 0
+            )
+
+
+    except (
+        OSError,
+        sqlite3.Error,
+        TypeError,
+        ValueError
+    ):
+
+        statistics_data[
+            "tickets"
+        ] = 0
+
+
+    # -----------------------------------------------------
+    # MODERATION DATABASE
+    # -----------------------------------------------------
+
+    moderation_actions = 0
+
+
+    try:
+
+        moderation_database = os.path.join(
+            BASE_DIR,
+            "data",
+            "moderation.db"
+        )
+
+
+        with sqlite3.connect(
+            moderation_database
+        ) as connection:
+
+            result = connection.execute(
+                """
+                SELECT
+                    COUNT(*)
+                FROM warnings
+                """
+            ).fetchone()
+
+
+            moderation_actions = int(
+                result[0] or 0
+            )
+
+
+    except (
+        OSError,
+        sqlite3.Error,
+        TypeError,
+        ValueError
+    ):
+
+        moderation_actions = 0
+
+
+    if database_ok:
+
+        statistics_data[
+            "database_status"
+        ] = "Operational"
+
+    else:
+
+        statistics_data[
+            "database_status"
+        ] = "Error"
+
+# =====================================================
+# ADMIN SERVER INFORMATION
+# =====================================================
+
+    admin_servers = []
+
+    if user_is_admin:
+        try:
+            admin_servers = bot_snapshot.get(
+                "admin_servers",
+                []
+            )
+        except Exception:
+            admin_servers = []
+
+    # =====================================================
+    # ADMIN USER INFORMATION
+    # =====================================================
+
+    admin_users = []
+
+    if user_is_admin:
+        try:
+            admin_users = get_admin_users(
+                admin_servers,
+                bot_snapshot.get("admin_users", [])
+            )
+        except Exception as error:
+            print(
+                f"⚠️ Could not load administrator user information: {error}"
+            )
+
+            admin_users = []
+
+    # Always read activity counters from bot_statistics after any legacy calculations.
+    # The bot cogs maintain these counters directly in PostgreSQL.
+    try:
+        with database_connection() as stats_connection:
+            with stats_connection.cursor() as stats_cursor:
+                stats_cursor.execute(
+                    """
+                    SELECT tickets, moderation_actions, announcements
+                    FROM bot_statistics
+                    WHERE id = 1
+                    """
+                )
+                activity_row = stats_cursor.fetchone()
+                if activity_row:
+                    statistics_data["tickets"] = int(activity_row[0] or 0)
+                    statistics_data["moderation_actions"] = int(activity_row[1] or 0)
+                    statistics_data["announcements"] = int(activity_row[2] or 0)
+    except Exception as error:
+        print(f"⚠️ Could not refresh activity statistics: {error}")
+
+    admin_statistics = {
+        "commands": int(statistics_data.get("commands", 0) or 0),
+        "tickets": int(statistics_data.get("tickets", 0) or 0),
+        "moderation": int(statistics_data.get("moderation_actions", 0) or 0),
+        "announcements": int(statistics_data.get("announcements", 0) or 0),
+    }
+
+    return render_template(
+        "statistics.html",
+        user=current_user,
+        is_admin=is_admin,
+        can_view_user_search=user_is_admin,
+        statistics=statistics_data,
+        admin_statistics=admin_statistics,
+        admin_servers=admin_servers,
+        admin_users=admin_users
+    )
+
+
+# =====================================================
+# ADMIN USER INFORMATION
+# =====================================================
+def get_admin_users(admin_servers, snapshot_users=None):
+    """Return the administrator user index generated by the bot."""
+    if isinstance(snapshot_users, list) and snapshot_users:
+        return snapshot_users
+
+    # Compatibility fallback for older bot snapshots.
+    if not BOT_TOKEN:
+        return []
+
+    if not admin_servers:
+        try:
+            admin_servers = get_bot_guilds()
+        except Exception as error:
+            print(
+                f"⚠️ Could not load bot servers for user search: {error}"
+            )
+            admin_servers = []
+
+    users_by_id = {}
+
+    headers = {
+        "Authorization": f"Bot {BOT_TOKEN}",
+        "Content-Type": "application/json"
+    }
+
+    # IDs reais de quem adicionou o Misuki, obtidos pelo bot
+    # através do Audit Log do Discord.
+    bot_installer_ids = {
+        str(server.get("installer_id"))
+        for server in (admin_servers or [])
+        if server.get("installer_id")
+    }
+
+    for server in admin_servers or []:
+
+        guild_id = server.get("id")
+
+        if not guild_id:
+            continue
+
+        after = "0"
+
+        while True:
+
+            try:
+                response = requests.get(
+                    f"{DISCORD_API}/guilds/{guild_id}/members",
+                    headers=headers,
+                    params={
+                        "limit": 1000,
+                        "after": after
+                    },
+                    timeout=10
+                )
+
+            except requests.RequestException as error:
+
+                print(
+                    f"⚠️ Could not fetch members for guild {guild_id}: {error}"
+                )
+
+                break
+
+            if response.status_code != 200:
+
+                print(
+                    f"⚠️ Could not fetch members for guild {guild_id}: "
+                    f"HTTP {response.status_code}"
+                )
+
+                break
+
+            try:
+                members = response.json()
+
+            except ValueError:
+
+                print(
+                    f"⚠️ Discord returned invalid member data for guild {guild_id}."
+                )
+
+                break
+
+            if not members:
+                break
+
+            for member in members:
+
+                discord_user = member.get("user", {})
+
+                # Ignorar bots
+                if discord_user.get("bot", False):
+                    continue
+
+                user_id = discord_user.get("id")
+
+                if not user_id:
+                    continue
+
+                username = discord_user.get(
+                    "username",
+                    "Discord User"
+                )
+
+                display_name = (
+                    discord_user.get("global_name")
+                    or member.get("nick")
+                    or username
+                    or "Discord User"
+                )
+
+                avatar_hash = discord_user.get("avatar")
+
+                if avatar_hash:
+                    avatar_url = (
+                        f"https://cdn.discordapp.com/avatars/"
+                        f"{user_id}/{avatar_hash}.png?size=128"
+                    )
+                else:
+                    avatar_url = None
+
+                # Criar utilizador se ainda não existir
+                if user_id not in users_by_id:
+
+                    users_by_id[user_id] = {
+                        "id": user_id,
+                        "name": display_name,
+                        "username": username,
+                        "avatar": avatar_url,
+                        "servers_count": 0,
+                        "created_at": None,
+                        "added_bot": str(user_id) in bot_installer_ids
+                    }
+
+                user = users_by_id[user_id]
+
+                # Atualizar dados caso estejam disponíveis
+                if not user.get("avatar") and avatar_url:
+                    user["avatar"] = avatar_url
+
+                if display_name:
+                    user["name"] = display_name
+
+                if username:
+                    user["username"] = username
+
+                # Contar este servidor apenas uma vez
+                user["servers_count"] += 1
+
+                # Garantir o badge do instalador
+                if str(user_id) in bot_installer_ids:
+                    user["added_bot"] = True
+
+            if len(members) < 1000:
+                break
+
+            after = str(
+                members[-1]
+                .get("user", {})
+                .get("id", "")
+            )
+
+            if not after:
+                break
+
+    # Data de criação da conta através do Discord ID
+    for user in users_by_id.values():
+
+        try:
+            discord_id = int(user["id"])
+
+            timestamp = (
+                (discord_id >> 22) + 1420070400000
+            ) / 1000
+
+            from datetime import datetime, timezone
+
+            user["created_at"] = datetime.fromtimestamp(
+                timestamp,
+                timezone.utc
+            ).strftime("%d/%m/%Y %H:%M")
+
+        except Exception:
+            user["created_at"] = None
+
+    return list(users_by_id.values())
+# =====================================================
+# ADMIN SERVER INFORMATION
+# =====================================================
+
+    admin_servers = []
+
+
+    if user_is_admin:
+
+        try:
+
+            admin_servers = (
+                bot_snapshot.get(
+                    "admin_servers",
+                    []
+                )
+            )
+
+        except Exception:
+
+            admin_servers = []
+
+
+    # =====================================================
+    # ADMIN USER INFORMATION
+    # =====================================================
+
+    admin_users = []
+
+
+    if user_is_admin:
+
+        try:
+
+            admin_users = get_admin_users(
+                admin_servers,
+                bot_snapshot.get("admin_users", [])
+            )
+
+        except Exception as error:
+
+            print(
+                f"⚠️ Could not load administrator user information: {error}"
+            )
+
+            admin_users = []
+
+
+    # =====================================================
+    # ADMIN STATISTICS
+    # =====================================================
+
+    admin_statistics = {
+
+        "commands": statistics_data[
+            "commands"
+        ],
+
+        "tickets": statistics_data[
+            "tickets"
+        ],
+
+        "moderation": int(statistics_data.get("moderation_actions", 0) or 0),
+
+        "announcements": statistics_data["announcements"],
+    }
+
+
+    # =====================================================
+    # RENDER
+    # =====================================================
+
+    return render_template(
+        "statistics.html",
+
+        user=current_user,
+
+        is_admin=is_admin,
+
+        is_misuki_admin=user_is_admin,
+
+        statistics=statistics_data,
+
+        admin_statistics=admin_statistics,
+
+        admin_servers=admin_servers,
+
+        admin_users=admin_users
+    )
+
+# =========================================================
+# LIVE STATISTICS API
+# =========================================================
+
+@app.route("/api/statistics")
+def statistics_api():
+
+    current_user = get_user()
+
+    user_is_admin = is_admin(
+        current_user
+    )
+
+    statistics_data = {
+
+        "servers": 0,
+        "users": 0,
+        "channels": 0,
+        "latency": 0,
+        "commands": 0,
+        "tickets": 0,
+        "verifications": 0,
+
+        "moderation_actions": 0,
+
+        "announcements": 0,
+
+        "bot_status": "Offline",
+
+        "database_status": "Operational",
+
+        "api_status": "Unavailable",
+
+        "misuki_version": MISUKI_VERSION,
+
+        "version": MISUKI_VERSION,
+
+        "uptime": "0s",
+
+        "last_seen": None,
+    }
+
+
+    # =====================================================
+    # BOT STATISTICS — NEON / POSTGRESQL
+    # =====================================================
+
+    bot_snapshot = {}
+    # PostgreSQL is the single source of truth for the live statistics.
+    # Start as unavailable so a database error can never leave a stale/fixed value.
+    postgres_ok = False
+
+    try:
+
+        database_url = os.getenv(
+            "DATABASE_URL"
+        )
+
+        if not database_url:
+
+            raise RuntimeError(
+                "DATABASE_URL não está configurado."
+            )
+
+
+        with psycopg2.connect(
+            database_url,
+            connect_timeout=2
+        ) as connection:
+
+            with connection.cursor() as cursor:
+
+                cursor.execute(
+                    """
+                    SELECT
+                        servers,
+                        users,
+                        channels,
+                        latency,
+                        commands,
+                        verifications,
+                        bot_status,
+                        uptime,
+                        version,
+                        last_seen,
+                        admin_servers,
+                        admin_users,
+                        updated_at,
+                        tickets,
+                        moderation_actions,
+                        announcements
+                    FROM bot_statistics
+                    WHERE id = 1
+                    """
+                )
+
+                result = cursor.fetchone()
+
+
+                postgres_ok = True
+
+                if result:
+
+                    bot_snapshot = {
+
+                        "servers": result[0],
+
+                        "users": result[1],
+
+                        "channels": result[2],
+
+                        "latency": result[3],
+
+                        "commands": result[4],
+
+                        "verifications": result[5],
+
+                        "bot_status": result[6],
+
+                        "uptime": result[7],
+
+                        "version": result[8],
+
+                        "last_seen": result[9],
+
+                        "admin_servers": result[10] or [],
+
+                        "admin_users": result[11] or [],
+
+                        "updated_at": result[12],
+
+                        "tickets": result[13],
+
+                        "moderation_actions": result[14],
+
+                        "announcements": result[15],
+                    }
+
+                    # The verification counter is also read directly from the
+                    # verification table on every API request. This prevents
+                    # the website from waiting for the bot statistics loop
+                    # before showing a newly completed verification.
+                    try:
+                        cursor.execute(
+                            """
+                            SELECT COUNT(DISTINCT user_id)
+                            FROM verification_requests
+                            WHERE status = 'verified'
+                            """
+                        )
+                        verification_row = cursor.fetchone()
+                        database_verification_count = int(
+                            verification_row[0] or 0
+                        ) if verification_row else 0
+                        bot_snapshot["verifications"] = max(
+                            int(bot_snapshot.get("verifications") or 0),
+                            database_verification_count
+                        )
+                    except Exception as verification_error:
+                        print(
+                            f"⚠️ Could not refresh verification count: {verification_error}"
+                        )
+
+
+    except (
+        OSError,
+        psycopg2.Error,
+        TypeError,
+        ValueError,
+        RuntimeError
+    ) as error:
+
+        print(
+            f"❌ Statistics API database error: {error}"
+        )
+        return _availability_error_response(
+            "🗄️ Database Temporarily Unavailable",
+            "Misuki could not connect to the database at this time. Our staff is already working on it. Please try again in a few minutes.",
+            503
+        )
+
+    # =====================================================
+    # COPY BOT DATA
+    # =====================================================
+
+    for key in (
+        "servers",
+        "users",
+        "channels",
+        "latency",
+        "commands",
+        "verifications",
+        "uptime",
+        "last_seen",
+        "updated_at",
+        "tickets",
+        "moderation_actions",
+        "announcements",
+    ):
+
+        if key in bot_snapshot:
+
+            statistics_data[key] = (
+                bot_snapshot[key]
+            )
+
+    statistics_data["misuki_version"] = MISUKI_VERSION
+    statistics_data["version"] = MISUKI_VERSION
+
+
+    # =====================================================
+    # HEARTBEAT
+    # =====================================================
+
+    # PostgreSQL is the single shared source of truth for the Discord
+    # Gateway heartbeat. Never use a local file here because Render can
+    # temporarily run more than one instance during deployments.
+    current_time = time.time()
+
+    last_seen = bot_snapshot.get("last_seen")
+
+    if last_seen is not None:
+        try:
+            heartbeat_age = current_time - float(last_seen)
+
+            if (
+                heartbeat_age <= 20
+                and str(
+                    bot_snapshot.get("bot_status") or ""
+                ).strip().lower() == "online"
+            ):
+                statistics_data["bot_status"] = "Online"
+            else:
+                statistics_data["bot_status"] = "Offline"
+                statistics_data["latency"] = 0
+                statistics_data["uptime"] = "0s"
+
+        except (TypeError, ValueError):
+            statistics_data["bot_status"] = "Offline"
+            statistics_data["latency"] = 0
+            statistics_data["uptime"] = "0s"
+
+    else:
+        statistics_data["bot_status"] = "Offline"
+        statistics_data["latency"] = 0
+        statistics_data["uptime"] = "0s"
+
+    # =====================================================
+    # API STATUS
+    # =====================================================
+
+    # Reaching this endpoint successfully means the API is operational.
+    # The API status must never depend on the Discord bot heartbeat.
+    statistics_data[
+        "api_status"
+    ] = "Operational"
+
+
+    # =====================================================
+    # DATABASE STATUS
+    # =====================================================
+
+    # All displayed statistics are taken from the current PostgreSQL row.
+    # There are no hard-coded production counters and no local SQLite fallback
+    # is allowed to overwrite the authoritative values.
+
+    # PostgreSQL is the authoritative database for the live statistics
+    # snapshot. Local SQLite files are auxiliary activity stores and must
+    # never make the main database indicator report a false error.
+    statistics_data[
+        "database_status"
+    ] = "Operational" if postgres_ok else "Error"
+
+
+    # =====================================================
+    # RESPONSE
+    # =====================================================
+
+    response = {
+
+        "servers": statistics_data[
+            "servers"
+        ],
+
+        "users": statistics_data[
+            "users"
+        ],
+
+        "channels": statistics_data[
+            "channels"
+        ],
+
+        "latency": statistics_data[
+            "latency"
+        ],
+
+        "commands": statistics_data[
+            "commands"
+        ],
+
+        "tickets": statistics_data[
+            "tickets"
+        ],
+
+        "moderation_actions": statistics_data[
+            "moderation_actions"
+        ],
+
+        "announcements": statistics_data[
+            "announcements"
+        ],
+
+        "verifications": statistics_data[
+            "verifications"
+        ],
+
+        "bot_status": statistics_data[
+            "bot_status"
+        ],
+
+        "database_status": statistics_data[
+            "database_status"
+        ],
+
+        "api_status": statistics_data[
+            "api_status"
+        ],
+
+        "uptime": statistics_data[
+            "uptime"
+        ],
+
+        "version": statistics_data[
+            "version"
+        ],
+
+        "last_seen": statistics_data[
+            "last_seen"
+        ],
+
+        "updated_at": statistics_data.get(
+            "updated_at"
+        ) or statistics_data.get(
+            "last_seen"
+        ),
+    }
+
+
+    # =====================================================
+    # ADMIN DATA
+    # =====================================================
+
+    if user_is_admin:
+
+        response[
+            "admin_servers"
+        ] = bot_snapshot.get(
+            "admin_servers",
+            []
+        )
+        response[
+            "admin_users"
+        ] = get_admin_users(
+            response.get(
+                "admin_servers",
+                []
+            ),
+            bot_snapshot.get(
+                "admin_users",
+                []
+            )
+        )
+        response[
+            "admin_statistics"
+        ] = {
+
+            "commands": statistics_data[
+                "commands"
+            ],
+
+            "tickets": statistics_data[
+                "tickets"
+            ],
+
+            "moderation": int(statistics_data.get("moderation_actions", 0) or 0),
+
+            "announcements": statistics_data["announcements"],
+        }
+
+
+    return jsonify(
+        response
+    )
+# =========================================================
+# SUBMIT REVIEW
+# =========================================================
+
+@app.route(
+    "/reviews",
+    methods=["POST"]
+)
+def submit_review():
+
+    user = get_user()
+
+    if not user:
+
+        session["next_url"] = (
+            "/reviews"
+        )
+
+        return redirect(
+            "/login"
+        )
+
+    if not user_can_review():
+
+        return error_page(
+            "🔒 License required",
+            "Only users with an active Misuki license can submit reviews.",
+            403,
+            user
+        )
+
+    submission_token = (request.form.get("submission_token") or "").strip()
+
+    if not submission_token:
+        return error_page(
+            "Review Error",
+            "The review request is invalid.",
+            400,
+            user
+        )
+
+    review = request.form.get(
+        "review",
+        ""
+    ).strip()
+
+    rating_raw = request.form.get(
+        "rating",
+        "5"
+    )
+
+    try:
+
+        rating = int(
+            rating_raw
+        )
+
+    except (
+        ValueError,
+        TypeError
+    ):
+
+        rating = 5
+
+    rating = max(
+        1,
+        min(
+            5,
+            rating
+        )
+    )
+
+    if not review:
+
+        return redirect(
+            "/reviews"
+        )
+
+    review = review[:1000]
+
+    user_id = str(
+        user.get("id")
+        or ""
+    )
+
+    if not user_id:
+
+        return error_page(
+            "❌ Review Error",
+            "Your Discord account could not be identified.",
+            400,
+            user
+        )
+
+    username = (
+        user.get("global_name")
+        or
+        user.get("username")
+        or
+        "Discord User"
+    )
+
+    avatar_hash = user.get(
+        "avatar"
+    )
+
+    if avatar_hash:
+
+        avatar = (
+            "https://cdn.discordapp.com/"
+            f"avatars/{user_id}/"
+            f"{avatar_hash}.png?size=128"
+        )
+
+    else:
+
+        avatar = None
+
+    try:
+
+        with database_connection() as connection:
+
+            with connection.cursor() as cursor:
+
+                cursor.execute(
+                    """
+                    INSERT INTO submission_tokens
+                    (token, user_id, kind, created_at)
+                    VALUES (%s, %s, 'review', %s)
+                    ON CONFLICT (token) DO NOTHING
+                    RETURNING token
+                    """,
+                    (
+                        submission_token,
+                        user_id,
+                        utc_now().isoformat()
+                    )
+                )
+
+                token_row = cursor.fetchone()
+
+                if not token_row:
+                    connection.rollback()
+                    return redirect("/reviews")
+
+                cursor.execute(
+                    """
+                    INSERT INTO reviews
+                    (
+                        user_id,
+                        username,
+                        avatar,
+                        review,
+                        rating,
+                        created_at
+                    )
+                    VALUES (
+                        %s,
+                        %s,
+                        %s,
+                        %s,
+                        %s,
+                        %s
+                    )
+                    RETURNING id
+                    """,
+                    (
+                        user_id,
+                        username,
+                        avatar,
+                        review,
+                        rating,
+                        utc_now().isoformat()
+                    )
+                )
+
+                created_review = cursor.fetchone()
+                created_review_id = created_review[0] if created_review else None
+
+            connection.commit()
+
+    except Exception as error:
+
+        print(
+            f"❌ Review insert error: {error}"
+        )
+
+        return error_page(
+            "❌ Review Error",
+            "The review could not be saved.",
+            500,
+            user
+        )
+
+    if created_review_id:
+        return redirect(f"/reviews#review-{created_review_id}")
+
+    return redirect(
+        "/reviews"
+    )
+
+
+# =========================================================
+# ADVERTISE PAGE
+# =========================================================
+
+@app.route("/advertise")
+def advertise():
+
+    user = get_user()
+
+    if not user:
+
+        session["next_url"] = (
+            "/advertise"
+        )
+
+        return redirect(
+            "/login"
+        )
+
+    return render_template(
+        "advertise.html",
+        user=user,
+        is_admin=is_admin,
+        advertisement_prices={
+            duration:
+                f"{price:.2f}"
+            for duration, price
+            in ADVERTISEMENT_PRICES.items()
+        }
+    )
+
+
+# =========================================================
+# CREATE ADVERTISEMENT
+# =========================================================
+
+@app.route(
+    "/advertise",
+    methods=["POST"]
+)
+def create_advertisement():
+
+    user = get_user()
+
+    if not user:
+        session["next_url"] = "/advertise"
+        return redirect("/login")
+
+    title = request.form.get("title", "").strip()[:100]
+    description = request.form.get("description", "").strip()[:500]
+    image_url = request.form.get("image_url", "").strip()[:1000]
+    target_url = request.form.get("target_url", "").strip()[:1000]
+    duration_raw = request.form.get("duration", "7").strip()
+
+    if not title:
+        return error_page("❌ Invalid advertisement", "The advertisement needs a title.", 400, user)
+
+    if not description:
+        return error_page("❌ Invalid advertisement", "The advertisement needs a description.", 400, user)
+
+    if not target_url or not valid_http_url(target_url):
+        return error_page("❌ Invalid URL", "Please provide a valid HTTP or HTTPS destination URL.", 400, user)
+
+    if image_url and not valid_http_url(image_url):
+        return error_page("❌ Invalid image URL", "The image URL must use HTTP or HTTPS.", 400, user)
+
+    try:
+        duration = int(duration_raw)
+    except (ValueError, TypeError):
+        return error_page("❌ Invalid duration", "The advertisement duration is invalid.", 400, user)
+
+    if duration not in (7, 14, 30):
+        return error_page("❌ Invalid duration", "The advertisement duration must be 7, 14 or 30 days.", 400, user)
+
+    amount = ADVERTISEMENT_PRICES.get(duration)
+    if amount is None:
+        return error_page("❌ Invalid price", "The selected advertisement price is invalid.", 400, user)
+
+    if not DATABASE_URL:
+        return error_page("❌ Database error", "The database is not configured.", 500, user)
+
+    user_id = str(user.get("id") or "")
+    if not user_id:
+        return error_page("❌ Advertisement Error", "Your Discord account could not be identified.", 400, user)
+
+    username = user.get("global_name") or user.get("username") or "Discord User"
+    now = utc_now().isoformat()
+
+    # IMPORTANT:
+    # Submission never creates a PayPal order and never activates the ad.
+    # It remains pending until a staff member explicitly approves it.
+    try:
+        with database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    INSERT INTO advertisements
+                    (
+                        user_id,
+                        username,
+                        title,
+                        description,
+                        image_url,
+                        target_url,
+                        status,
+                        rejection_reason,
+                        approval_reason,
+                        duration_days,
+                        start_at,
+                        end_at,
+                        created_at,
+                        updated_at
+                    )
+                    VALUES
+                    (
+                        %s, %s, %s, %s, %s, %s,
+                        'pending',
+                        NULL,
+                        NULL,
+                        %s,
+                        NULL,
+                        NULL,
+                        %s,
+                        %s
+                    )
+                    RETURNING id
+                    """,
+                    (
+                        user_id,
+                        username,
+                        title,
+                        description,
+                        image_url or None,
+                        target_url,
+                        duration,
+                        now,
+                        now
+                    )
+                )
+                advertisement_id = cursor.fetchone()[0]
+
+                cursor.execute(
+                    """
+                    INSERT INTO advertisement_payments
+                    (
+                        advertisement_id,
+                        user_id,
+                        provider,
+                        provider_payment_id,
+                        amount,
+                        currency,
+                        status,
+                        created_at,
+                        updated_at
+                    )
+                    VALUES
+                    (
+                        %s,
+                        %s,
+                        'paypal',
+                        NULL,
+                        %s,
+                        %s,
+                        'awaiting_approval',
+                        %s,
+                        %s
+                    )
+                    """,
+                    (
+                        advertisement_id,
+                        user_id,
+                        amount,
+                        PAYPAL_CURRENCY,
+                        now,
+                        now
+                    )
+                )
+
+            connection.commit()
+
+    except Exception as error:
+        print(f"❌ Advertisement creation error: {error}")
+        return error_page(
+            "❌ Advertisement Error",
+            "The advertisement could not be submitted.",
+            500,
+            user
+        )
+
+    return render_template(
+        "advertise_success.html",
+        user=user,
+        is_admin=is_admin,
+        advertisement_id=advertisement_id
+    )
+
+
+# =========================================================
+# PAY FOR APPROVED ADVERTISEMENT
+# =========================================================
+
+@app.route(
+    "/advertise/<int:advertisement_id>/pay"
+)
+def pay_for_advertisement(advertisement_id):
+
+    user = get_user()
+
+    if not user:
+        session["next_url"] = f"/advertise/{advertisement_id}/pay"
+        return redirect("/login")
+
+    if not DATABASE_URL:
+        return error_page("❌ Database error", "The database is not configured.", 500, user)
+
+    user_id = str(user.get("id") or "")
+    now = utc_now().isoformat()
+
+    try:
+        with database_connection() as connection:
+            with connection.cursor(
+                cursor_factory=psycopg2.extras.RealDictCursor
+            ) as cursor:
+
+                cursor.execute(
+                    """
+                    SELECT
+                        id,
+                        user_id,
+                        title,
+                        duration_days,
+                        status
+                    FROM advertisements
+                    WHERE id = %s
+                    AND user_id = %s
+                    LIMIT 1
+                    """,
+                    (advertisement_id, user_id)
+                )
+                advertisement = cursor.fetchone()
+
+                if not advertisement:
+                    return error_page(
+                        "❌ Advertisement not found",
+                        "This advertisement does not exist or does not belong to your account.",
+                        404,
+                        user
+                    )
+
+                if str(advertisement["status"]).lower() != "approved_pending_payment":
+                    return error_page(
+                        "❌ Payment unavailable",
+                        "This advertisement is not currently waiting for payment.",
+                        400,
+                        user
+                    )
+
+                cursor.execute(
+                    """
+                    SELECT
+                        id,
+                        amount,
+                        currency,
+                        status,
+                        provider_order_id
+                    FROM advertisement_payments
+                    WHERE advertisement_id = %s
+                    AND user_id = %s
+                    AND provider = 'paypal'
+                    ORDER BY id DESC
+                    LIMIT 1
+                    """,
+                    (advertisement_id, user_id)
+                )
+                payment = cursor.fetchone()
+
+                if not payment:
+                    return error_page(
+                        "❌ Payment Error",
+                        "The payment record could not be found.",
+                        404,
+                        user
+                    )
+
+                amount = Decimal(str(payment["amount"])).quantize(Decimal("0.01"))
+
+                # Reuse a still-open order if one exists.
+                existing_order_id = payment.get("provider_order_id")
+                payment_status = str(payment.get("status") or "").lower()
+
+                if existing_order_id and payment_status in ("pending", "awaiting_payment"):
+                    payment_id = int(payment["id"])
+                    order_id = str(existing_order_id)
+                    approval_url = None
+                else:
+                    payment_id = int(payment["id"])
+                    order_id = None
+                    approval_url = None
+
+            connection.commit()
+
+    except Exception as error:
+        print(f"❌ Approved advertisement payment lookup error: {error}")
+        return error_page("❌ Payment Error", "The payment could not be prepared.", 500, user)
+
+    # Create a fresh PayPal order only after staff approval.
+    if not approval_url:
+        try:
+            paypal_order = paypal_create_order(
+                advertisement_id,
+                advertisement["title"],
+                int(advertisement["duration_days"]),
+                amount
+            )
+            order_id = paypal_order["id"]
+            approval_url = paypal_order["approval_url"]
+
+            with database_connection() as connection:
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        """
+                        UPDATE advertisement_payments
+                        SET
+                            status = 'pending',
+                            provider_order_id = %s,
+                            provider_payment_id = %s,
+                            updated_at = %s
+                        WHERE id = %s
+                        """,
+                        (
+                            order_id,
+                            order_id,
+                            now,
+                            payment_id
+                        )
+                    )
+                connection.commit()
+
+        except Exception as error:
+            print(f"❌ PayPal order creation error: {error}")
+            return error_page(
+                "❌ Payment Error",
+                "The PayPal payment could not be created. Please try again later.",
+                502,
+                user
+            )
+
+    session["pending_paypal_order_id"] = order_id
+    session["pending_paypal_advertisement_id"] = advertisement_id
+    session["pending_paypal_payment_id"] = payment_id
+    session.permanent = True
+    session.modified = True
+
+    return redirect(approval_url)
+
+
+# =========================================================
+# ADVERTISEMENT STATUS
+# =========================================================
+
+@app.route(
+    "/advertise/status"
+)
+def advertisement_status():
+
+    user = get_user()
+
+    if not user:
+        session["next_url"] = "/advertise/status"
+        return redirect("/login")
+
+    user_id = str(user.get("id") or "")
+    advertisements = []
+
+    try:
+        with database_connection() as connection:
+            with connection.cursor(
+                cursor_factory=psycopg2.extras.RealDictCursor
+            ) as cursor:
+                cursor.execute(
+                    """
+                    SELECT
+                        a.id,
+                        a.title,
+                        a.description,
+                        a.image_url,
+                        a.target_url,
+                        a.status,
+                        a.rejection_reason,
+                        a.approval_reason,
+                        a.duration_days,
+                        a.start_at,
+                        a.end_at,
+                        a.created_at,
+                        p.status AS payment_status,
+                        p.amount,
+                        p.currency
+                    FROM advertisements a
+                    LEFT JOIN LATERAL (
+                        SELECT
+                            status,
+                            amount,
+                            currency
+                        FROM advertisement_payments
+                        WHERE advertisement_id = a.id
+                        AND user_id = a.user_id
+                        AND provider = 'paypal'
+                        ORDER BY id DESC
+                        LIMIT 1
+                    ) p ON TRUE
+                    WHERE a.user_id = %s
+                    ORDER BY a.id DESC
+                    """,
+                    (user_id,)
+                )
+                advertisements = cursor.fetchall()
+
+    except Exception as error:
+        print(f"❌ Could not load advertisement status: {error}")
+        return error_page(
+            "❌ Advertisement Error",
+            "Your advertisements could not be loaded.",
+            500,
+            user
+        )
+
+    return render_template(
+        "advertise_status.html",
+        user=user,
+        is_admin=is_admin,
+        advertisements=advertisements
+    )
+
+
+@app.route(
+    "/advertise/paypal/success"
+)
+def paypal_success():
+
+    user = get_user()
+
+    if not user:
+
+        return error_page(
+            "❌ Payment Error",
+            "Your login session expired. Please log in again.",
+            401
+        )
+
+    order_id = request.args.get(
+        "token"
+    )
+
+    if not order_id:
+
+        return error_page(
+            "❌ Payment Error",
+            "PayPal did not return an order ID.",
+            400,
+            user
+        )
+
+    session_order_id = session.get(
+        "pending_paypal_order_id"
+    )
+
+    if (
+        session_order_id
+        and
+        str(session_order_id)
+        != str(order_id)
+    ):
+
+        return error_page(
+            "❌ Payment Error",
+            "The PayPal order does not match the current payment.",
+            400,
+            user
+        )
+
+    advertisement_id = session.get(
+        "pending_paypal_advertisement_id"
+    )
+
+    payment_id = session.get(
+        "pending_paypal_payment_id"
+    )
+
+    if not advertisement_id or not payment_id:
+
+        return error_page(
+            "❌ Payment Error",
+            "The payment session could not be verified.",
+            400,
+            user
+        )
+
+    # -----------------------------------------------------
+    # VERIFY PAYMENT RECORD
+    # -----------------------------------------------------
+
+    payment = paypal_payment_status_for_ad(
+        advertisement_id,
+        str(
+            user.get("id")
+        )
+    )
+
+    if not payment:
+
+        return error_page(
+            "❌ Payment Error",
+            "The payment record could not be found.",
+            404,
+            user
+        )
+
+    if int(
+        payment["id"]
+    ) != int(
+        payment_id
+    ):
+
+        return error_page(
+            "❌ Payment Error",
+            "The payment session could not be verified.",
+            400,
+            user
+        )
+
+    stored_order_id = (
+        payment.get(
+            "provider_order_id"
+        )
+        or
+        payment.get(
+            "provider_payment_id"
+        )
+    )
+
+    if (
+        not stored_order_id
+        or
+        str(stored_order_id)
+        != str(order_id)
+    ):
+
+        return error_page(
+            "❌ Payment Error",
+            "The PayPal order could not be verified.",
+            400,
+            user
+        )
+
+    # -----------------------------------------------------
+    # ALREADY PAID
+    # -----------------------------------------------------
+
+    if str(
+        payment.get(
+            "status"
+        )
+        or
+        ""
+    ).lower() == "paid":
+
+        session.pop(
+            "pending_paypal_order_id",
+            None
+        )
+
+        session.pop(
+            "pending_paypal_advertisement_id",
+            None
+        )
+
+        session.pop(
+            "pending_paypal_payment_id",
+            None
+        )
+
+        session.modified = True
+
+        return render_template(
+            "payment_success.html",
+            user=user,
+            is_admin=is_admin
+        )
+
+    # -----------------------------------------------------
+    # RE-CHECK STAFF APPROVAL BEFORE CAPTURE
+    # -----------------------------------------------------
+
+    try:
+        with database_connection() as connection:
+            with connection.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cursor:
+                cursor.execute(
+                    """
+                    SELECT status, user_id
+                    FROM advertisements
+                    WHERE id = %s
+                    LIMIT 1
+                    """,
+                    (advertisement_id,)
+                )
+                approval_state = cursor.fetchone()
+
+        if not approval_state or str(approval_state["user_id"]) != str(user.get("id")):
+            return error_page(
+                "❌ Payment Error",
+                "The advertisement could not be verified.",
+                403,
+                user
+            )
+
+        if str(approval_state["status"]).lower() != "approved_pending_payment":
+            return error_page(
+                "❌ Payment unavailable",
+                "The advertisement is no longer approved for payment.",
+                409,
+                user
+            )
+    except Exception as error:
+        print(f"❌ Pre-capture approval verification error: {error}")
+        return error_page(
+            "❌ Payment Error",
+            "The advertisement approval could not be verified.",
+            500,
+            user
+        )
+
+    # -----------------------------------------------------
+    # CAPTURE
+    # -----------------------------------------------------
+
+    try:
+
+        paypal_response = paypal_capture_order(
+            order_id
+        )
+
+    except Exception as error:
+
+        print(
+            f"❌ PayPal capture error: {error}"
+        )
+
+        return error_page(
+            "❌ Payment Error",
+            "PayPal could not complete the payment. Please try again.",
+            502,
+            user
+        )
+
+    paypal_status = str(
+        paypal_response.get(
+            "status",
+            ""
+        )
+    ).upper()
+
+    if paypal_status != "COMPLETED":
+
+        print(
+            "❌ PayPal payment was not completed:"
+        )
+
+        print(
+            paypal_response
+        )
+
+        update_payment_record(
+            payment_id,
+            "failed"
+        )
+
+        return error_page(
+            "❌ Payment not completed",
+            "PayPal did not mark the payment as completed.",
+            400,
+            user
+        )
+
+    # -----------------------------------------------------
+    # VERIFY PAYMENT AMOUNT
+    # -----------------------------------------------------
+
+    captured_amount, captured_currency = (
+        paypal_extract_captured_amount(
+            paypal_response
+        )
+    )
+
+    stored_amount = payment.get(
+        "amount"
+    )
+
+    try:
+
+        stored_amount_decimal = Decimal(
+            str(
+                stored_amount
+            )
+        ).quantize(
+            Decimal("0.01")
+        )
+
+    except (
+        InvalidOperation,
+        ValueError,
+        TypeError
+    ):
+
+        return error_page(
+            "❌ Payment Error",
+            "The stored payment amount is invalid.",
+            500,
+            user
+        )
+
+    if (
+        captured_amount is None
+        or
+        captured_currency is None
+    ):
+
+        return error_page(
+            "❌ Payment Error",
+            "PayPal did not return a valid captured amount.",
+            400,
+            user
+        )
+
+    if captured_amount != stored_amount_decimal:
+
+        print(
+            "❌ PayPal amount mismatch:"
+        )
+
+        print(
+            f"   Expected: {stored_amount_decimal}"
+        )
+
+        print(
+            f"   Received: {captured_amount}"
+        )
+
+        update_payment_record(
+            payment_id,
+            "amount_mismatch"
+        )
+
+        return error_page(
+            "❌ Payment Error",
+            "The payment amount could not be verified.",
+            400,
+            user
+        )
+
+    if str(
+        captured_currency
+    ).upper() != str(
+        PAYPAL_CURRENCY
+    ).upper():
+
+        print(
+            "❌ PayPal currency mismatch:"
+        )
+
+        print(
+            f"   Expected: {PAYPAL_CURRENCY}"
+        )
+
+        print(
+            f"   Received: {captured_currency}"
+        )
+
+        update_payment_record(
+            payment_id,
+            "currency_mismatch"
+        )
+
+        return error_page(
+            "❌ Payment Error",
+            "The payment currency could not be verified.",
+            400,
+            user
+        )
+
+    # -----------------------------------------------------
+    # CAPTURE ID
+    # -----------------------------------------------------
+
+    capture_id = paypal_extract_capture_id(
+        paypal_response
+    )
+
+    # -----------------------------------------------------
+    # MARK PAID
+    # -----------------------------------------------------
+
+    updated = update_payment_record(
+        payment_id,
+        "paid",
+        provider_order_id=order_id,
+        provider_capture_id=capture_id,
+        provider_payment_id=(
+            capture_id
+            or
+            order_id
+        ),
+        amount=captured_amount,
+        currency=captured_currency
+    )
+
+    if not updated:
+
+        return error_page(
+            "❌ Payment Error",
+            "The payment was completed but could not be saved. Please contact support.",
+            500,
+            user
+        )
+
+    # -----------------------------------------------------
+    # CLEAR PAYMENT SESSION
+    # -----------------------------------------------------
+
+    session.pop(
+        "pending_paypal_order_id",
+        None
+    )
+
+    session.pop(
+        "pending_paypal_advertisement_id",
+        None
+    )
+
+    session.pop(
+        "pending_paypal_payment_id",
+        None
+    )
+
+    session.modified = True
+
+    # -----------------------------------------------------
+    # SUCCESS
+    # -----------------------------------------------------
+
+    # -----------------------------------------------------
+    # ACTIVATE ONLY AFTER STAFF APPROVAL + PAYMENT
+    # -----------------------------------------------------
+
+    # Re-check the advertisement state from the database so a payment
+    # callback can never activate an unapproved advertisement.
+    try:
+        with database_connection() as connection:
+            with connection.cursor(
+                cursor_factory=psycopg2.extras.RealDictCursor
+            ) as cursor:
+                cursor.execute(
+                    """
+                    SELECT
+                        duration_days,
+                        status,
+                        user_id
+                    FROM advertisements
+                    WHERE id = %s
+                    LIMIT 1
+                    """,
+                    (advertisement_id,)
+                )
+                current_advertisement = cursor.fetchone()
+
+        if not current_advertisement:
+            return error_page(
+                "❌ Payment Error",
+                "The advertisement could not be found.",
+                404,
+                user
+            )
+
+        if str(current_advertisement["user_id"]) != str(user.get("id")):
+            return error_page(
+                "❌ Payment Error",
+                "This advertisement does not belong to your account.",
+                403,
+                user
+            )
+
+        if str(current_advertisement["status"]).lower() != "approved_pending_payment":
+            return error_page(
+                "❌ Payment Error",
+                "The advertisement was not approved by staff before payment.",
+                409,
+                user
+            )
+
+        duration_days = int(current_advertisement["duration_days"])
+
+    except Exception as error:
+        print(f"❌ Advertisement approval-state verification error: {error}")
+        return error_page(
+            "❌ Payment Error",
+            "The advertisement approval could not be verified.",
+            500,
+            user
+        )
+
+    start_at = utc_now()
+    end_at = start_at + timedelta(days=duration_days)
+    now = utc_now().isoformat()
+
+    try:
+        with database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    UPDATE advertisements
+                    SET
+                        status = 'active',
+                        rejection_reason = NULL,
+                        start_at = %s,
+                        end_at = %s,
+                        updated_at = %s
+                    WHERE id = %s
+                    AND user_id = %s
+                    AND status = 'approved_pending_payment'
+                    """,
+                    (
+                        start_at.isoformat(),
+                        end_at.isoformat() if end_at else None,
+                        now,
+                        advertisement_id,
+                        str(user.get("id"))
+                    )
+                )
+            connection.commit()
+    except Exception as error:
+        print(f"❌ Advertisement activation error: {error}")
+        return error_page(
+            "❌ Payment Error",
+            "Payment completed, but the advertisement could not be activated automatically.",
+            500,
+            user
+        )
+
+
+
+    return render_template(
+        "payment_success.html",
+        user=user,
+        is_admin=is_admin
+    )
+
+
+# =========================================================
+# PAYPAL CANCEL
+# =========================================================
+
+@app.route(
+    "/advertise/paypal/cancel"
+)
+def paypal_cancel():
+
+    user = get_user()
+
+    advertisement_id = session.get(
+        "pending_paypal_advertisement_id"
+    )
+
+    payment_id = session.get(
+        "pending_paypal_payment_id"
+    )
+
+    if payment_id:
+
+        update_payment_record(
+            payment_id,
+            "cancelled"
+        )
+
+    if (
+        advertisement_id
+        and
+        DATABASE_URL
+    ):
+
+        try:
+
+            with database_connection() as connection:
+
+                with connection.cursor() as cursor:
+
+                    cursor.execute(
+                        """
+                        UPDATE advertisements
+                        SET
+                            status = 'approved_pending_payment',
+                            updated_at = %s
+                        WHERE id = %s
+                        AND status = 'approved_pending_payment'
+                        """,
+                        (
+                            utc_now().isoformat(),
+                            advertisement_id
+                        )
+                    )
+
+                connection.commit()
+
+        except Exception as error:
+
+            print(
+                f"⚠️ Could not cancel advertisement: {error}"
+            )
+
+    session.pop(
+        "pending_paypal_order_id",
+        None
+    )
+
+    session.pop(
+        "pending_paypal_advertisement_id",
+        None
+    )
+
+    session.pop(
+        "pending_paypal_payment_id",
+        None
+    )
+
+    session.modified = True
+
+    if not user:
+
+        return redirect(
+            "/"
+        )
+
+    return render_template(
+        "payment_cancel.html",
+        user=user,
+        is_admin=is_admin
+    )
+
+
+# =========================================================
+# ADMIN ADVERTISEMENT PANEL
+# =========================================================
+
+@app.route(
+    "/admin/advertise"
+)
+def admin_advertisements():
+
+    user = get_user()
+
+    if not user:
+
+        session["next_url"] = (
+            "/admin/advertise"
+        )
+
+        return redirect(
+            "/login"
+        )
+
+    if not is_admin(user):
+
+        return error_page(
+            "🚫 Access denied",
+            "You do not have permission to access the advertisement administration panel.",
+            403,
+            user
+        )
+
+    expire_advertisements()
+
+    advertisements = (
+        get_all_advertisements()
+    )
+
+    return render_template(
+        "admin_advertise.html",
+        user=user,
+        advertisements=advertisements,
+        is_admin=is_admin
+    )
+
+
+def notify_advertisement_user(user_id, title, approved=False, reason=""):
+
+    if not BOT_TOKEN or not user_id:
+        return False
+
+    try:
+        headers = {
+            "Authorization": f"Bot {BOT_TOKEN}",
+            "Content-Type": "application/json"
+        }
+        dm_response = requests.post(
+            "https://discord.com/api/v10/users/@me/channels",
+            json={"recipient_id": str(user_id)},
+            headers=headers,
+            timeout=10
+        )
+        if dm_response.status_code not in (200, 201):
+            print(f"⚠️ Could not create Discord DM channel: HTTP {dm_response.status_code}")
+            return False
+        channel_id = dm_response.json().get("id")
+        if not channel_id:
+            return False
+        if approved:
+            content = (
+                f"📢 **Publicidade aprovada**\\n\\n"
+                f"A sua publicidade **{title}** foi aprovada pela equipa.\\n"
+                f"**Motivo:** {reason}\\n\\n"
+                f"Pode agora efetuar o pagamento para a publicidade ficar ativa."
+            )
+        else:
+            content = (
+                f"📢 **Publicidade rejeitada**\\n\\n"
+                f"A sua publicidade **{title}** foi rejeitada pela equipa.\\n"
+                f"**Motivo:** {reason}"
+            )
+        message_response = requests.post(
+            f"https://discord.com/api/v10/channels/{channel_id}/messages",
+            json={"content": content},
+            headers=headers,
+            timeout=10
+        )
+        if message_response.status_code not in (200, 201):
+            print(f"⚠️ Could not send advertisement Discord notification: HTTP {message_response.status_code}")
+            return False
+        return True
+    except requests.RequestException as error:
+        print(f"⚠️ Advertisement Discord notification error: {error}")
+        return False
+
+
+# =========================================================
+# WEB PUSH NOTIFICATIONS
+# =========================================================
+
+def create_site_notification(user_id, notification_type, title_key, body_key, payload=None, url="/advertise/status"):
+    if not user_id:
+        return False
+
+    try:
+        with database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    INSERT INTO notifications
+                        (user_id, type, title_key, body_key, payload, url, created_at)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    """,
+                    (
+                        str(user_id), notification_type, title_key, body_key,
+                        json.dumps(payload or {}), url, utc_now().isoformat()
+                    )
+                )
+            connection.commit()
+        return True
+    except Exception as error:
+        print(f"❌ Could not create site notification: {error}")
+        return False
+
+
+def send_web_push_notification(user_id, title, body, url="/advertise/status"):
+
+    if not user_id or not VAPID_PUBLIC_KEY or not VAPID_PRIVATE_KEY:
+        return 0
+
+    sent = 0
+
+    try:
+        with database_connection() as connection:
+            with connection.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cursor:
+                cursor.execute(
+                    """
+                    SELECT id, endpoint, p256dh, auth
+                    FROM notification_subscriptions
+                    WHERE user_id = %s
+                    """,
+                    (str(user_id),)
+                )
+                subscriptions = cursor.fetchall()
+
+                stale_ids = []
+
+                for subscription in subscriptions:
+                    subscription_info = {
+                        "endpoint": subscription["endpoint"],
+                        "keys": {
+                            "p256dh": subscription["p256dh"],
+                            "auth": subscription["auth"]
+                        }
+                    }
+
+                    try:
+                        webpush(
+                            subscription_info=subscription_info,
+                            data=json.dumps({
+                                "title": title,
+                                "body": body,
+                                "url": url,
+                                "icon": "/assets/images/favicon.png?v=5",
+                                "badge": "/assets/images/favicon.png?v=5",
+                                "tag": "misuki-advertisement"
+                            }),
+                            vapid_private_key=VAPID_PRIVATE_KEY,
+                            vapid_claims={"sub": VAPID_SUBJECT}
+                        )
+                        sent += 1
+                    except WebPushException as error:
+                        response = getattr(error, "response", None)
+                        status_code = getattr(response, "status_code", None)
+                        if status_code in (404, 410):
+                            stale_ids.append(subscription["id"])
+                        print(f"⚠️ Web push notification failed: {error}")
+                    except Exception as error:
+                        print(f"⚠️ Web push notification error: {error}")
+
+                if stale_ids:
+                    cursor.execute(
+                        """
+                        DELETE FROM notification_subscriptions
+                        WHERE id = ANY(%s)
+                        """,
+                        (stale_ids,)
+                    )
+
+            connection.commit()
+
+    except Exception as error:
+        print(f"⚠️ Could not load web push subscriptions: {error}")
+
+    return sent
+
+
+@app.route("/assets/images/pwa-192.png")
+def pwa_icon_192():
+    return _serve_pwa_icon(192)
+
+
+@app.route("/assets/images/pwa-512.png")
+def pwa_icon_512():
+    return _serve_pwa_icon(512)
+
+
+def _serve_pwa_icon(size):
+    source = os.path.join(ASSETS_DIR, "images", "favicon.png")
+    try:
+        image = Image.open(source).convert("RGBA")
+        image = image.resize((size, size), Image.Resampling.LANCZOS)
+        # The source favicon is only 32x32. LANCZOS alone makes the enlarged
+        # PWA icon visibly soft, so apply a light unsharp mask to preserve
+        # crisp logo edges while keeping the original artwork unchanged.
+        from PIL import ImageFilter
+        image = image.filter(
+            ImageFilter.UnsharpMask(
+                radius=max(0.6, size / 128),
+                percent=180,
+                threshold=2
+            )
+        )
+        from io import BytesIO
+        output = BytesIO()
+        image.save(output, format="PNG", optimize=True)
+        output.seek(0)
+        from flask import send_file
+        return send_file(output, mimetype="image/png", max_age=86400)
+    except Exception as error:
+        print(f"⚠️ Could not generate PWA icon {size}x{size}: {type(error).__name__}: {error}")
+        return send_from_directory(os.path.join(ASSETS_DIR, "images"), "favicon.png", mimetype="image/png")
+
+
+@app.route(
+    "/manifest.json"
+)
+def pwa_manifest():
+    return send_from_directory(
+        BASE_DIR,
+        "manifest.json",
+        mimetype="application/manifest+json"
+    )
+
+
+@app.route(
+    "/service-worker.js"
+)
+def notification_service_worker():
+
+    return send_from_directory(STATIC_DIR, "service-worker.js", mimetype="application/javascript")
+
+
+@app.route(
+    "/api/notifications/public-key"
+)
+def notification_public_key():
+
+    if not VAPID_PUBLIC_KEY:
+        return jsonify({"error": "Notifications are not configured."}), 503
+
+    return jsonify({"public_key": VAPID_PUBLIC_KEY})
+
+
+@app.route(
+    "/api/notifications",
+    methods=["GET"]
+)
+def get_notifications():
+    user = get_user()
+    if not user:
+        return jsonify({"error": "Login required."}), 401
+
+    try:
+        with database_connection() as connection:
+            with connection.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cursor:
+                cursor.execute(
+                    """
+                    SELECT id, type, title_key, body_key, payload, url, is_read, created_at
+                    FROM notifications
+                    WHERE user_id = %s
+                    ORDER BY created_at DESC, id DESC
+                    LIMIT 30
+                    """,
+                    (str(user.get("id")),)
+                )
+                rows = cursor.fetchall()
+                cursor.execute(
+                    """
+                    SELECT COUNT(*) AS count
+                    FROM notifications
+                    WHERE user_id = %s AND is_read = FALSE
+                    """,
+                    (str(user.get("id")),)
+                )
+                unread = int(cursor.fetchone()["count"] or 0)
+        return jsonify({"notifications": rows, "unread": unread})
+    except Exception as error:
+        print(f"❌ Notification list error: {error}")
+        return jsonify({"error": "Could not load notifications."}), 500
+
+
+@app.route(
+    "/api/notifications/read",
+    methods=["POST"]
+)
+def read_notifications():
+    user = get_user()
+    if not user:
+        return jsonify({"error": "Login required."}), 401
+
+    payload = request.get_json(silent=True) or {}
+    notification_id = payload.get("id")
+
+    try:
+        with database_connection() as connection:
+            with connection.cursor() as cursor:
+                if notification_id:
+                    cursor.execute(
+                        """
+                        UPDATE notifications
+                        SET is_read = TRUE
+                        WHERE id = %s AND user_id = %s
+                        """,
+                        (int(notification_id), str(user.get("id")))
+                    )
+                else:
+                    cursor.execute(
+                        """
+                        UPDATE notifications
+                        SET is_read = TRUE
+                        WHERE user_id = %s
+                        """,
+                        (str(user.get("id")),)
+                    )
+            connection.commit()
+        return jsonify({"success": True})
+    except Exception as error:
+        print(f"❌ Notification read error: {error}")
+        return jsonify({"error": "Could not update notifications."}), 500
+
+
+@app.route(
+    "/api/notifications/subscribe",
+    methods=["POST"]
+)
+def subscribe_notifications():
+
+    user = get_user()
+
+    if not user:
+        return jsonify({"error": "Login required."}), 401
+
+    if not VAPID_PUBLIC_KEY or not VAPID_PRIVATE_KEY:
+        return jsonify({"error": "Notifications are not configured."}), 503
+
+    payload = request.get_json(silent=True) or {}
+    endpoint = str(payload.get("endpoint") or "").strip()
+    keys = payload.get("keys") or {}
+    p256dh = str(keys.get("p256dh") or "").strip()
+    auth = str(keys.get("auth") or "").strip()
+
+    if not endpoint or not p256dh or not auth:
+        return jsonify({"error": "Invalid notification subscription."}), 400
+
+    now = utc_now().isoformat()
+
+    try:
+        with database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    INSERT INTO notification_subscriptions
+                        (user_id, endpoint, p256dh, auth, created_at, updated_at)
+                    VALUES
+                        (%s, %s, %s, %s, %s, %s)
+                    ON CONFLICT (endpoint)
+                    DO UPDATE SET
+                        user_id = EXCLUDED.user_id,
+                        p256dh = EXCLUDED.p256dh,
+                        auth = EXCLUDED.auth,
+                        updated_at = EXCLUDED.updated_at
+                    """,
+                    (
+                        str(user.get("id")),
+                        endpoint,
+                        p256dh,
+                        auth,
+                        now,
+                        now
+                    )
+                )
+            connection.commit()
+    except Exception as error:
+        print(f"❌ Notification subscription error: {error}")
+        return jsonify({"error": "Could not save notification subscription."}), 500
+
+    return jsonify({"success": True})
+
+
+# =========================================================
+# ADMIN APPROVE ADVERTISEMENT
+# =========================================================
+
+@app.route(
+    "/admin/advertise/<int:advertisement_id>/approve",
+    methods=["POST"]
+)
+def approve_advertisement(advertisement_id):
+
+    user = get_user()
+
+    if not user:
+        session["next_url"] = "/admin/advertise"
+        return redirect("/login")
+
+    if not is_admin(user):
+        return error_page(
+            "🚫 Access denied",
+            "You do not have permission to approve advertisements.",
+            403,
+            user
+        )
+
+    if not DATABASE_URL:
+        return error_page("❌ Database error", "The database is not configured.", 500, user)
+
+    reason = request.form.get("reason", "").strip()[:500]
+
+    if not reason:
+        return error_page(
+            "❌ Motivo obrigatório",
+            "Indique a justificação da aprovação antes de aprovar a publicidade.",
+            400,
+            user
+        )
+
+    now = utc_now().isoformat()
+    approved_title = None
+    approved_user_id = None
+
+    try:
+        with database_connection() as connection:
+            with connection.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cursor:
+
+                cursor.execute(
+                    """
+                    UPDATE advertisements
+                    SET
+                        status = 'approved_pending_payment',
+                        rejection_reason = NULL,
+                        approval_reason = %s,
+                        updated_at = %s
+                    WHERE id = %s
+                    AND status = 'pending'
+                    RETURNING id, title, user_id
+                    """,
+                    (reason, now, advertisement_id)
+                )
+                result = cursor.fetchone()
+
+                if result:
+                    approved_title = result["title"]
+                    approved_user_id = result["user_id"]
+
+                if not result:
+                    connection.rollback()
+                    return error_page(
+                        "❌ Advertisement",
+                        "This advertisement is no longer pending.",
+                        409,
+                        user
+                    )
+
+                cursor.execute(
+                    """
+                    UPDATE advertisement_payments
+                    SET
+                        status = 'awaiting_payment',
+                        updated_at = %s
+                    WHERE advertisement_id = %s
+                    AND provider = 'paypal'
+                    AND status <> 'paid'
+                    """,
+                    (now, advertisement_id)
+                )
+
+            connection.commit()
+
+        notify_advertisement_user(
+            approved_user_id,
+            approved_title or "Publicidade",
+            approved=True,
+            reason=reason
+        )
+
+        create_site_notification(
+            approved_user_id,
+            "advertisement_approved",
+            "notifications.advertisement_approved_title",
+            "notifications.advertisement_approved_body",
+            {"advertisement": approved_title or "Publicidade"},
+            "/advertise/status"
+        )
+
+        send_web_push_notification(
+            approved_user_id,
+            "Publicidade aprovada — Misuki",
+            f"A sua publicidade {approved_title or 'Publicidade'} foi aprovada. Pode agora efetuar o pagamento.",
+            "/advertise/status"
+        )
+
+    except Exception as error:
+        print(f"❌ Advertisement approval error: {error}")
+        return error_page(
+            "❌ Advertisement Error",
+            "The advertisement could not be approved.",
+            500,
+            user
+        )
+
+    return redirect("/admin/advertise")
+
+
+@app.route(
+    "/admin/advertise/<int:advertisement_id>/reject",
+    methods=["POST"]
+)
+def reject_advertisement(advertisement_id):
+
+    user = get_user()
+
+    if not user:
+        session["next_url"] = "/admin/advertise"
+        return redirect("/login")
+
+    if not is_admin(user):
+        return error_page(
+            "🚫 Access denied",
+            "You do not have permission to reject advertisements.",
+            403,
+            user
+        )
+
+    reason = request.form.get("reason", "").strip()[:500]
+
+    if not reason:
+        return error_page(
+            "❌ Rejection reason required",
+            "Please provide a justification before rejecting this advertisement.",
+            400,
+            user
+        )
+
+    now = utc_now().isoformat()
+    rejected_title = None
+    rejected_user_id = None
+
+    try:
+        with database_connection() as connection:
+            with connection.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cursor:
+
+                cursor.execute(
+                    """
+                    UPDATE advertisements
+                    SET
+                        status = 'rejected',
+                        rejection_reason = %s,
+                        approval_reason = NULL,
+                        updated_at = %s
+                    WHERE id = %s
+                    AND status IN ('pending', 'approved_pending_payment')
+                    RETURNING id, title, user_id
+                    """,
+                    (reason, now, advertisement_id)
+                )
+                result = cursor.fetchone()
+
+                if result:
+                    rejected_title = result["title"]
+                    rejected_user_id = result["user_id"]
+
+                if not result:
+                    connection.rollback()
+                    return error_page(
+                        "❌ Advertisement",
+                        "This advertisement cannot be rejected in its current state.",
+                        409,
+                        user
+                    )
+
+                cursor.execute(
+                    """
+                    UPDATE advertisement_payments
+                    SET
+                        status = 'rejected',
+                        updated_at = %s
+                    WHERE advertisement_id = %s
+                    AND provider = 'paypal'
+                    AND status <> 'paid'
+                    """,
+                    (now, advertisement_id)
+                )
+
+            connection.commit()
+
+        notify_advertisement_user(
+            rejected_user_id,
+            rejected_title or "Publicidade",
+            approved=False,
+            reason=reason
+        )
+
+        create_site_notification(
+            rejected_user_id,
+            "advertisement_rejected",
+            "notifications.advertisement_rejected_title",
+            "notifications.advertisement_rejected_body",
+            {"advertisement": rejected_title or "Publicidade", "reason": reason},
+            "/advertise/status"
+        )
+
+    except Exception as error:
+        print(f"❌ Advertisement rejection error: {error}")
+        return error_page(
+            "❌ Advertisement Error",
+            "The advertisement could not be rejected.",
+            500,
+            user
+        )
+
+    return redirect("/admin/advertise")
+
+
+@app.route(
+    "/admin/advertise/<int:advertisement_id>/disable",
+    methods=["POST"]
+)
+def disable_advertisement(
+    advertisement_id
+):
+
+    user = get_user()
+
+    if not user:
+
+        session["next_url"] = (
+            "/admin/advertise"
+        )
+
+        return redirect(
+            "/login"
+        )
+
+    if not is_admin(user):
+
+        return error_page(
+            "🚫 Access denied",
+            "You do not have permission to disable advertisements.",
+            403,
+            user
+        )
+
+    now = utc_now().isoformat()
+
+    try:
+
+        with database_connection() as connection:
+
+            with connection.cursor() as cursor:
+
+                cursor.execute(
+                    """
+                    UPDATE advertisements
+                    SET
+                        status = 'disabled',
+                        updated_at = %s
+                    WHERE id = %s
+                    """,
+                    (
+                        now,
+                        advertisement_id
+                    )
+                )
+
+            connection.commit()
+
+    except Exception as error:
+
+        print(
+            f"❌ Advertisement disable error: {error}"
+        )
+
+        return error_page(
+            "❌ Advertisement Error",
+            "The advertisement could not be disabled.",
+            500,
+            user
+        )
+
+    return redirect(
+        "/admin/advertise"
+    )
+
+
+# =========================================================
+# DOCUMENTATION
+# =========================================================
+
+@app.route(
+    "/documentation"
+)
+def documentation():
+
+    user = get_user()
+
+    return render_template(
+        "documentation.html",
+        user=user,
+        is_admin=is_admin
+    )
+
+
+# =========================================================
+# SUPPORT
+# =========================================================
+
+@app.route(
+    "/support"
+)
+def support():
+
+    user = get_user()
+
+    return render_template(
+        "support.html",
+        user=user,
+        is_admin=is_admin
+    )
+
+
+# =========================================================
+# TERMS
+# =========================================================
+
+@app.route(
+    "/terms"
+)
+def terms():
+
+    user = get_user()
+
+    return render_template(
+        "terms.html",
+        user=user,
+        is_admin=is_admin
+    )
+
+
+# =========================================================
+# PRIVACY
+# =========================================================
+
+@app.route(
+    "/privacy"
+)
+def privacy():
+
+    user = get_user()
+
+    return render_template(
+        "privacy.html",
+        user=user,
+        is_admin=is_admin
+    )
+
+
+# =========================================================
+# DATA
+# =========================================================
+
+@app.route(
+    "/data"
+)
+def data_page():
+
+    user = get_user()
+
+    return render_template(
+        "data.html",
+        user=user,
+        is_admin=is_admin
+    )
+
+
+# =========================================================
+# COOKIES
+# =========================================================
+
+@app.route(
+    "/cookies"
+)
+def cookies_page():
+
+    user = get_user()
+
+    return render_template(
+        "cookies.html",
+        user=user,
+        is_admin=is_admin
+    )
+
+
+# =========================================================
+# HEALTH CHECK
+# =========================================================
+
+HEALTH_HISTORY_FILE = os.path.join(BASE_DIR, "data", "health_history.json")
+HEALTH_DB_CACHE_TTL = 30
+
+# Reconstructed health snapshots that were verified from Render logs after the
+# original local history was lost during a deploy. These form the baseline for
+# the status page and are merged with any newer runtime snapshots.
+HEALTH_HISTORY_BASELINE = {
+    "2026-11-21": {"api": "operational", "database": "down", "bot": "operational", "incidents": []},
+    "2026-11-22": {"api": "operational", "database": "down", "bot": "operational", "incidents": []},
+    "2026-11-23": {"api": "operational", "database": "down", "bot": "operational", "incidents": []},
+    "2026-11-24": {"api": "operational", "database": "down", "bot": "operational", "incidents": []},
+    "2026-11-25": {"api": "operational", "database": "down", "bot": "operational", "incidents": []},
+    "2026-11-26": {"api": "operational", "database": "down", "bot": "operational", "incidents": []},
+    "2026-11-27": {"api": "operational", "database": "down", "bot": "operational", "incidents": []},
+    "2026-11-28": {"api": "operational", "database": "down", "bot": "operational", "incidents": []},
+}
+_health_db_cache = {"checked_at": 0.0, "status": "unknown"}
+
+
+def _check_health_database():
+    now = time.time()
+    if now - _health_db_cache["checked_at"] < HEALTH_DB_CACHE_TTL:
+        return _health_db_cache["status"]
+
+    database_url = os.getenv("DATABASE_URL")
+    if not database_url:
+        status = "down"
+    else:
+        try:
+            with psycopg2.connect(
+                database_url, sslmode="require", connect_timeout=2, application_name="misuki-health"
+            ) as connection:
+                with connection.cursor() as cursor:
+                    cursor.execute("SELECT 1")
+            status = "operational"
+        except Exception:
+            status = "down"
+    _health_db_cache["checked_at"] = now
+    _health_db_cache["status"] = status
+    return status
+
+
+def _health_today_key():
+    return datetime.now(timezone.utc).date().isoformat()
+
+
+def _load_health_history():
+    # Keep a complete 90-day visual baseline even when Render's ephemeral
+    # filesystem has been reset. Known outage days are overridden below.
+    today = datetime.now(timezone.utc).date()
+    cutoff = today - timedelta(days=89)
+    history = {}
+    for offset in range(90):
+        day = cutoff + timedelta(days=offset)
+        history[day.isoformat()] = {
+            "api": "unknown",
+            "database": "unknown",
+            "bot": "unknown",
+            "incidents": [],
+            "recorded": False,
+        }
+
+    for key, value in HEALTH_HISTORY_BASELINE.items():
+        if key in history:
+            history[key].update(value)
+
+    try:
+        with open(HEALTH_HISTORY_FILE, "r", encoding="utf-8") as file:
+            payload = json.load(file)
+        if isinstance(payload, dict):
+            for key, value in payload.items():
+                if (
+                    isinstance(value, dict)
+                    and key in history
+                    and value.get("recorded") is True
+                ):
+                    history[key].update(value)
+                    if "incidents" not in history[key] or not isinstance(history[key]["incidents"], list):
+                        history[key]["incidents"] = []
+    except Exception:
+        pass
+    return history
+
+
+def _save_health_history(history):
+    os.makedirs(os.path.dirname(HEALTH_HISTORY_FILE), exist_ok=True)
+    temporary = HEALTH_HISTORY_FILE + ".tmp"
+    with open(temporary, "w", encoding="utf-8") as file:
+        json.dump(history, file, ensure_ascii=False, indent=2)
+    os.replace(temporary, HEALTH_HISTORY_FILE)
+
+
+def _record_health_snapshot(statuses):
+    history = _load_health_history()
+    today = _health_today_key()
+    now = datetime.now(timezone.utc)
+    now_iso = now.isoformat()
+
+    current = history.get(today, {})
+    previous_statuses = {
+        key: current.get(key, "unknown")
+        for key in ("api", "database", "bot")
+    }
+    incidents = current.get("incidents", [])
+    if not isinstance(incidents, list):
+        incidents = []
+
+    for service, status in statuses.items():
+        previous = previous_statuses.get(service, "unknown")
+        if status != previous:
+            # Record the moment a service enters an error/degraded state.
+            if status in {"down", "degraded"}:
+                incidents.append({
+                    "service": service,
+                    "status": status,
+                    "started_at": now_iso,
+                    "ended_at": None,
+                })
+
+            # Close the most recent open incident when the service recovers.
+            elif status == "operational":
+                for incident in reversed(incidents):
+                    if (
+                        incident.get("service") == service
+                        and incident.get("status") in {"down", "degraded"}
+                        and not incident.get("ended_at")
+                    ):
+                        incident["ended_at"] = now_iso
+                        break
+
+    current.update(statuses)
+    current["incidents"] = incidents
+    current["recorded"] = True
+    history[today] = current
+
+    cutoff = now.date() - timedelta(days=89)
+    history = {
+        key: value
+        for key, value in history.items()
+        if key >= cutoff.isoformat()
+    }
+    _save_health_history(history)
+    return history
+
+
+_health_monitor_started = False
+_health_monitor_lock = threading.Lock()
+
+
+def _run_health_monitor():
+    """Keep the status history alive without requiring someone to open /health."""
+    global _health_monitor_started
+
+    with _health_monitor_lock:
+        if _health_monitor_started:
+            return
+        _health_monitor_started = True
+
+    last_day = _health_today_key()
+    while True:
+        try:
+            current_day = _health_today_key()
+
+            # Record immediately after a process restart and once when the
+            # calendar day changes. Normal incident tracking continues through
+            # the status page's /api/health polling.
+            if current_day != last_day:
+                _health_payload()
+                last_day = current_day
+            elif not os.path.exists(HEALTH_HISTORY_FILE):
+                _health_payload()
+        except Exception as error:
+            print(f"⚠️ Health monitor could not update history: {error}")
+
+        # The monitor only needs to notice the next UTC date boundary; keeping
+        # this at one minute avoids unnecessary PostgreSQL activity.
+        time.sleep(60)
+
+
+def start_health_monitor():
+    thread = threading.Thread(
+        target=_run_health_monitor,
+        name="misuki-health-monitor",
+        daemon=True,
+    )
+    thread.start()
+
+
+def _health_payload():
+    bot_status = get_bot_runtime_status()
+    statuses = {
+        "api": "operational",
+        "database": _check_health_database(),
+        "bot": "operational" if str(bot_status.get("status", "")).lower() == "online" else "down",
+    }
+
+    # Always materialise today's snapshot before returning the payload. This
+    # makes the current day visible immediately, even when the history file
+    # was empty after a restart/deploy.
+    history = _record_health_snapshot(statuses)
+    today = _health_today_key()
+    today_snapshot = history.get(today, {})
+    today_snapshot.update(statuses)
+    history[today] = today_snapshot
+
+    days = []
+    today_date = datetime.now(timezone.utc).date()
+    # Present the history chronologically: oldest day first, today last.
+    for offset in range(89, -1, -1):
+        day = today_date - timedelta(days=offset)
+        key = day.isoformat()
+        saved = history.get(key, {})
+        days.append({
+            "date": key,
+            "api": saved.get("api", "unknown"),
+            "database": saved.get("database", "unknown"),
+            "bot": saved.get("bot", "unknown"),
+            "incidents": saved.get("incidents", []),
+        })
+
+    return {
+        "days": days,
+        "current": statuses,
+        "today": today,
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "app_version": "1.0.0",
+    }
+
+
+@app.route("/health")
+def health():
+    # Record a fresh health snapshot as soon as the status page is opened.
+    # The frontend will continue polling /api/health afterwards.
+    try:
+        _health_payload()
+    except Exception as error:
+        print(f"⚠️ Could not record initial health snapshot: {error}")
+    return render_template("health.html")
+
+
+@app.route("/api/health")
+def health_api():
+    return jsonify(_health_payload())
+
+
+@app.route("/call")
+def call():
+    # Database-independent endpoint used exclusively by external uptime monitors.
+    # It must remain lightweight and return 200 even when PostgreSQL is unavailable.
+    return "ok", 200, {"Content-Type": "text/plain; charset=utf-8"}
+
+# =========================================================
+# START
+# =========================================================
+
+bot_process = None
+bot_lock_connection = None
+BOT_ADVISORY_LOCK_ID = 455245524
+
+
+def start_discord_bot():
+    global bot_process, bot_lock_connection
+
+    if not BOT_TOKEN:
+        print("⚠️ Discord bot not started: DISCORD_BOT_TOKEN is not configured.")
+        return
+
+    bot_path = os.path.join(BASE_DIR, "bot.py")
+
+    # Prefer the PostgreSQL advisory lock so zero-downtime deploys do not
+    # create competing Discord Gateway sessions. If PostgreSQL itself is
+    # unavailable, however, the bot must still be allowed to start: bot.py
+    # already handles database-backed features independently and Discord
+    # commands do not require PostgreSQL just to be registered/synchronised.
+    try:
+        lock_connection = psycopg2.connect(
+            DATABASE_URL,
+            sslmode="require",
+            connect_timeout=3,
+            application_name="misuki-bot-lock"
+        )
+        with lock_connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT pg_try_advisory_lock(%s)",
+                (BOT_ADVISORY_LOCK_ID,)
+            )
+            acquired = bool(cursor.fetchone()[0])
+
+        if not acquired:
+            lock_connection.close()
+            print("ℹ️ Discord bot is already owned by another web process.")
+            return
+
+        bot_lock_connection = lock_connection
+
+        bot_process = subprocess.Popen(
+            [sys.executable, "-u", bot_path],
+            cwd=BASE_DIR
+        )
+        print(
+            f"🤖 Discord bot process started (PID {bot_process.pid}) "
+            f"with PostgreSQL ownership lock."
+        )
+        return
+
+    except Exception as error:
+        if bot_lock_connection:
+            try:
+                bot_lock_connection.close()
+            except Exception:
+                pass
+            bot_lock_connection = None
+
+        print(
+            "⚠️ PostgreSQL bot ownership lock is unavailable; "
+            f"starting the Discord bot without the database lock: {error}"
+        )
+
+    # Database-independent fallback. This keeps the Discord Gateway and
+    # application-command synchronisation available during a Neon outage.
+    try:
+        bot_process = subprocess.Popen(
+            [sys.executable, "-u", bot_path],
+            cwd=BASE_DIR
+        )
+        print(
+            f"🤖 Discord bot process started (PID {bot_process.pid}) "
+            "without PostgreSQL ownership lock."
+        )
+    except Exception as error:
+        print(f"❌ Could not start Discord bot: {error}")
+
+
+def stop_discord_bot():
+    global bot_process, bot_lock_connection
+
+    if bot_process and bot_process.poll() is None:
+        try:
+            bot_process.terminate()
+        except Exception:
+            pass
+
+    if bot_lock_connection:
+        try:
+            bot_lock_connection.close()
+        except Exception:
+            pass
+        bot_lock_connection = None
+
+
+# =========================================================
+# STANDALONE APP MUSIC API
+# =========================================================
+
+MUSIC_COMMANDS_DIR = os.path.join(BASE_DIR, "data", "music_commands")
+MUSIC_STATE_FILE = os.path.join(BASE_DIR, "data", "music_state.json")
+os.makedirs(MUSIC_COMMANDS_DIR, exist_ok=True)
+
+def _app_music_authorized_guilds(user):
+    user_guilds = {
+        str(guild.get("id")): guild
+        for guild in get_user_guilds()
+        if guild.get("id")
+    }
+    bot_guilds = {
+        str(guild.get("id")): guild
+        for guild in get_bot_guilds()
+        if guild.get("id")
+    }
+    return [
+        {"id": guild_id, "name": bot_guilds[guild_id].get("name") or user_guilds[guild_id].get("name") or "Discord Server"}
+        for guild_id in user_guilds
+        if guild_id in bot_guilds
+    ]
+
+@app.route("/api/app/profile", methods=["GET"])
+def app_profile():
+    user = get_user()
+    if not user:
+        return jsonify({"authenticated": False}), 401
+
+    avatar_url = None
+    if user.get("id") and user.get("avatar"):
+        avatar_url = (
+            f"https://cdn.discordapp.com/avatars/"
+            f"{user['id']}/{user['avatar']}.png?size=128"
+        )
+
+    return jsonify({
+        "authenticated": True,
+        "user": {
+            "id": str(user.get("id") or ""),
+            "username": user.get("username") or "",
+            "global_name": user.get("global_name") or "",
+            "avatar_url": avatar_url,
+        },
+        "plan": "free",
+    })
+
+
+@app.route("/api/app/music/guilds", methods=["GET"])
+def app_music_guilds():
+    user = get_user()
+    if not user:
+        return jsonify({"authenticated": False, "guilds": []}), 401
+    return jsonify({"authenticated": True, "guilds": _app_music_authorized_guilds(user)})
+
+@app.route("/api/app/music/state", methods=["GET"])
+def app_music_state():
+    user = get_user()
+    if not user:
+        return jsonify({"authenticated": False}), 401
+
+    guild_id = str(request.args.get("guild_id") or "").strip()
+    if not guild_id:
+        return jsonify({"ok": False, "error": "A server is required."}), 400
+
+    allowed = {item["id"] for item in _app_music_authorized_guilds(user)}
+    if guild_id not in allowed:
+        return jsonify({"ok": False, "error": "You are not a member of that server or Misuki is not installed there."}), 403
+
+    try:
+        with open(MUSIC_STATE_FILE, "r", encoding="utf-8") as file:
+            state = json.load(file)
+    except (OSError, ValueError):
+        state = {"guilds": {}}
+
+    guild_state = (state.get("guilds") or {}).get(guild_id) or {
+        "playing": False,
+        "paused": False,
+        "loop": False,
+        "volume": 100,
+        "voice_channel_id": None,
+        "voice_channel_name": None,
+        "current": None,
+        "queue": [],
+    }
+    return jsonify({"ok": True, "guild": guild_state})
+
+@app.route("/api/app/music/control", methods=["POST"])
+def app_music_control():
+    user = get_user()
+    if not user:
+        return jsonify({"ok": False, "authenticated": False}), 401
+
+    payload = request.get_json(silent=True) or {}
+    action = str(payload.get("action") or "").strip().lower()
+    guild_id = str(payload.get("guild_id") or "").strip()
+    allowed_actions = {"play", "pause", "resume", "skip", "stop", "loop", "shuffle", "remove", "volume", "leave"}
+
+    if action not in allowed_actions or not guild_id:
+        return jsonify({"ok": False, "error": "Invalid music request."}), 400
+
+    allowed = {item["id"] for item in _app_music_authorized_guilds(user)}
+    if guild_id not in allowed:
+        return jsonify({"ok": False, "error": "You are not authorized for that server."}), 403
+
+    command = {
+        "id": secrets.token_hex(12),
+        "action": action,
+        "guild_id": guild_id,
+        "user_id": str(user.get("id") or ""),
+        "created_at": time.time(),
+    }
+
+    if action == "play":
+        query = str(payload.get("query") or "").strip()
+        if not query or len(query) > 500:
+            return jsonify({"ok": False, "error": "Enter a valid song name or supported URL."}), 400
+        command["query"] = query
+    elif action == "remove":
+        try:
+            index = int(payload.get("index"))
+        except (TypeError, ValueError):
+            return jsonify({"ok": False, "error": "Invalid queue position."}), 400
+        command["index"] = index
+    elif action == "volume":
+        try:
+            volume = max(0, min(200, int(payload.get("volume"))))
+        except (TypeError, ValueError):
+            return jsonify({"ok": False, "error": "Invalid volume."}), 400
+        command["volume"] = volume
+
+    command_path = os.path.join(MUSIC_COMMANDS_DIR, command["id"] + ".json")
+    temporary_path = command_path + ".tmp"
+    try:
+        with open(temporary_path, "w", encoding="utf-8") as file:
+            json.dump(command, file, ensure_ascii=False)
+        os.replace(temporary_path, command_path)
+    except Exception as error:
+        try:
+            os.remove(temporary_path)
+        except OSError:
+            pass
+        print(f"❌ Could not queue app music command: {error}")
+        return jsonify({"ok": False, "error": "The music request could not be queued."}), 500
+
+    return jsonify({"ok": True, "queued": True, "action": action})
+
+if __name__ == "__main__":
+
+    print(
+        "=========================================="
+    )
+
+    print(
+        "🌐 Misuki OAuth2 Web Server"
+    )
+
+    print(
+        "=========================================="
+    )
+
+    print(
+        f"🌐 Port: {PORT}"
+    )
+
+    print(
+        f"🔐 Client ID configured: "
+        f"{bool(CLIENT_ID)}"
+    )
+
+    print(
+        f"🔑 Client Secret configured: "
+        f"{bool(CLIENT_SECRET)}"
+    )
+
+    print(
+        f"🤖 Bot Token configured: "
+        f"{bool(BOT_TOKEN)}"
+    )
+
+    print(
+        f"🗄️ PostgreSQL configured: "
+        f"{bool(DATABASE_URL)}"
+    )
+
+    print(
+        f"👑 Admin IDs configured: "
+        f"{len(ADMIN_DISCORD_IDS)}"
+    )
+
+    print(
+        f"🔐 Login Redirect configured: "
+        f"{bool(DISCORD_LOGIN_REDIRECT_URI)}"
+    )
+
+    print(
+        f"💳 PayPal Client ID configured: "
+        f"{bool(PAYPAL_CLIENT_ID)}"
+    )
+
+    print(
+        f"💳 PayPal Client Secret configured: "
+        f"{bool(PAYPAL_CLIENT_SECRET)}"
+    )
+
+    print(
+        f"💳 PayPal Mode: "
+        f"{PAYPAL_MODE}"
+    )
+
+    print(
+        f"💶 PayPal Currency: "
+        f"{PAYPAL_CURRENCY}"
+    )
+
+    print(
+        f"💰 Advertisement Prices: "
+        f"7d €{ADVERTISEMENT_PRICES[7]:.2f} | "
+        f"14d €{ADVERTISEMENT_PRICES[14]:.2f} | "
+        f"30d €{ADVERTISEMENT_PRICES[30]:.2f}"
+    )
+
+    print(
+        f"🗝️ Persistent Flask Secret: "
+        f"{bool(os.getenv('FLASK_SECRET_KEY'))}"
+    )
+
+    print(
+        f"🍪 Secure Cookies: "
+        f"{COOKIE_SECURE}"
+    )
+
+    print(
+        f"🔔 Web Push configured: "
+        f"{bool(VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY)}"
+    )
+
+    print(
+        "=========================================="
+    )
+
+    start_health_monitor()
+    start_discord_bot()
+    atexit.register(stop_discord_bot)
+
+    app.run(
+        host="0.0.0.0",
+        port=PORT,
+        debug=False
+    )
+
+
+# =========================================================
+# APP LICENSE SPENDING — OWNER ONLY
+# =========================================================
+
+@app.route("/api/app/license-spending", methods=["GET"])
+def app_license_spending():
+    user = get_user()
+    if not user:
+        return jsonify({"authenticated": False}), 401
+
+    if not OWNER_DISCORD_ID or str(user.get("id") or "") != str(OWNER_DISCORD_ID):
+        return jsonify({"authenticated": True, "authorized": False}), 403
+
+    raw_total = os.getenv("MISUKI_TOTAL_SPENT", "0").strip()
+    try:
+        total = float(raw_total)
+    except (TypeError, ValueError):
+        total = 0.0
+
+    currency = (os.getenv("MISUKI_SPENDING_CURRENCY", "EUR") or "EUR").strip().upper()
+    history = []
+    raw_history = (os.getenv("MISUKI_SPENDING_HISTORY_JSON", "") or "").strip()
+    if raw_history:
+        try:
+            parsed = json.loads(raw_history)
+            if isinstance(parsed, list):
+                history = parsed[:25]
+        except Exception:
+            history = []
+
+    return jsonify({
+        "authenticated": True,
+        "authorized": True,
+        "license": os.getenv("MISUKI_LICENSE_NAME", "Misuki License"),
+        "total_spent": round(total, 2),
+        "currency": currency,
+        "purchases": history,
+    })
