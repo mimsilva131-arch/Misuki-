@@ -613,9 +613,18 @@ def check_primary() -> bool:
             failures = _state["consecutive_failures"]
         print(f"🧪 Simulated Neon weak signal ({failures}/{_FAILURE_THRESHOLD}).")
         if failures == 1:
-            _prepare_backup_a()
-        else:
-            activate_emergency()
+            # In the isolated test mode, perform both threshold transitions
+            # in one probe. This avoids depending on a second HTTP request
+            # while Backup A is being copied, and exercises the real A -> B
+            # promotion path against the configured Supabase fallback.
+            if _prepare_backup_a():
+                with _lock:
+                    _state["consecutive_failures"] = _FAILURE_THRESHOLD
+                _TEST_FAILURE_COUNT = 2
+                print("🧪 Test threshold reached after Backup A preparation; promoting Backup B.")
+                activate_emergency()
+            return False
+        activate_emergency()
         return False
     with _lock:
         if _state["active"] == "primary" and now - _state["last_primary_ok"] < _HEALTH_TTL:
