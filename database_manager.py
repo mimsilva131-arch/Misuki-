@@ -59,6 +59,16 @@ _WRITE_RE = re.compile(
 )
 
 
+def prepare_backup_a_if_requested() -> bool:
+    """One-shot controlled Backup A preparation for the configured environment."""
+    global _FORCE_BACKUP_A_DONE
+    requested = (os.getenv("MISUKI_FORCE_BACKUP_A") or "").strip().lower() in {"1", "true", "yes"}
+    if not requested or _FORCE_BACKUP_A_DONE:
+        return False
+    _FORCE_BACKUP_A_DONE = True
+    return _prepare_backup_a()
+
+
 def fallback_configured() -> bool:
     return bool(FALLBACK_URL)
 
