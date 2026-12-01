@@ -182,40 +182,41 @@ def _connect_managed(url: str, application_name: str):
     if not url:
         raise RuntimeError("Database connection string is not configured.")
 
-    # Parse PostgreSQL URLs ourselves instead of passing the whole URI to
-    # libpq. This prevents a malformed/hostname-valued hostaddr parameter from
-    # aborting the connection before connect_timeout can take effect.
+    # Support both PostgreSQL URIs and libpq keyword strings. In particular,
+    # remove hostaddr when it contains a hostname (Supabase connection strings
+    # sometimes expose that form); libpq requires hostaddr to be a literal IP.
     parsed = urlsplit(url)
-    if parsed.scheme not in {"postgresql", "postgres"} or not parsed.hostname:
-        # Keep support for ordinary libpq keyword connection strings.
-        return psycopg2.connect(
-            url,
-            sslmode="require",
-            connect_timeout=_CONNECT_TIMEOUT,
-            application_name=application_name,
-            cursor_factory=FailoverCursor,
-        )
+    if parsed.scheme in {"postgresql", "postgres"} and parsed.hostname:
+        params = {
+            "host": parsed.hostname,
+            "port": parsed.port or 5432,
+            "dbname": parsed.path.lstrip("/") or None,
+            "user": unquote(parsed.username) if parsed.username else None,
+            "password": unquote(parsed.password) if parsed.password else None,
+            "sslmode": "require",
+            "connect_timeout": _CONNECT_TIMEOUT,
+            "application_name": application_name,
+            "cursor_factory": FailoverCursor,
+        }
+        for key, value in parse_qsl(parsed.query, keep_blank_values=True):
+            if key.lower() in {"hostaddr", "host", "port", "user", "password", "dbname", "database"}:
+                continue
+            if key.lower() == "sslmode":
+                params["sslmode"] = value or "require"
+            elif key:
+                params[key] = value
+        return psycopg2.connect(**{k: v for k, v in params.items() if v is not None})
 
-    params = {
-        "host": parsed.hostname,
-        "port": parsed.port or 5432,
-        "dbname": parsed.path.lstrip("/") or None,
-        "user": unquote(parsed.username) if parsed.username else None,
-        "password": unquote(parsed.password) if parsed.password else None,
-        "sslmode": "require",
-        "connect_timeout": _CONNECT_TIMEOUT,
-        "application_name": application_name,
-        "cursor_factory": FailoverCursor,
-    }
-    for key, value in parse_qsl(parsed.query, keep_blank_values=True):
-        if key.lower() in {"hostaddr", "host", "port", "user", "password", "dbname", "database"}:
-            continue
-        if key.lower() == "sslmode":
-            params["sslmode"] = value or "require"
-        elif key:
-            params[key] = value
-
-    return psycopg2.connect(**{k: v for k, v in params.items() if v is not None})
+    # Keyword-style libpq connection string.
+    clean = re.sub(r"(?i)(?:^|\\s)hostaddr=(?:'[^']*'|"[^"]*"|\\S+)", "", url)
+    clean = re.sub(r"\\s+", " ", clean).strip()
+    return psycopg2.connect(
+        clean,
+        sslmode="require",
+        connect_timeout=_CONNECT_TIMEOUT,
+        application_name=application_name,
+        cursor_factory=FailoverCursor,
+    )
 
 def _ensure_failover_metadata(conn):
     with conn.cursor(cursor_factory=BaseCursor) as cur:
