@@ -41,7 +41,7 @@ FALLBACK_URL = (
     or ""
 ).strip()
 POOLER_URL = (os.getenv("SUPABASE_POOLER_URL") or "").strip()
-POOLER_IPS = [item.strip() for item in (os.getenv("SUPABASE_POOLER_IPS") or "").split(",") if item.strip()]
+
 
 _HEALTH_TTL = float(os.getenv("DATABASE_FAILOVER_HEALTH_TTL", "5"))
 _FAILURE_THRESHOLD = max(2, int(os.getenv("DATABASE_FAILOVER_FAILURE_THRESHOLD", "2")))
@@ -177,51 +177,6 @@ def _mogrify(cursor, query, vars):
     return rendered.decode("utf-8", "replace") if isinstance(rendered, bytes) else str(rendered)
 
 
-def _resolve_ipv4_https(host: str):
-    """Resolve A records without depending on the runtime's DNS resolver."""
-    query = quote(host)
-    providers = (
-        ("1.1.1.1", "cloudflare-dns.com"),
-        ("1.0.0.1", "cloudflare-dns.com"),
-    )
-    for resolver_ip, server_name in providers:
-        sock = tls = None
-        try:
-            sock = socket.create_connection(
-                (resolver_ip, 443), timeout=min(3, _CONNECT_TIMEOUT)
-            )
-            context = ssl.create_default_context()
-            tls = context.wrap_socket(sock, server_hostname=server_name)
-            sock = None
-            request = (
-                f"GET /dns-query?name={query}&type=A HTTP/1.1\\r\\n"
-                f"Host: {server_name}\\r\\n"
-                "Accept: application/dns-json\\r\\n"
-                "Connection: close\\r\\n\\r\\n"
-            ).encode("ascii")
-            tls.sendall(request)
-            response = HTTPResponse(tls)
-            response.begin()
-            payload = json.loads(response.read().decode("utf-8"))
-            answers = [
-                str(item.get("data", "")).strip()
-                for item in (payload.get("Answer") or [])
-                if item.get("type") == 1 and item.get("data")
-            ]
-            if answers:
-                return answers
-        except Exception as exc:
-            print(f"⚠️ Direct HTTPS DNS resolver {resolver_ip} failed: {type(exc).__name__}")
-        finally:
-            for connection in (tls, sock):
-                if connection:
-                    try:
-                        connection.close()
-                    except Exception:
-                        pass
-    return []
-
-
 def _connect_managed(url: str, application_name: str):
     if not url:
         raise RuntimeError("Database connection string is not configured.")
@@ -255,7 +210,7 @@ def _connect_managed(url: str, application_name: str):
         # Render can occasionally have a broken libc resolver path. Prefer
         # DNS-over-HTTPS here so failover detection cannot be trapped in
         # getaddrinfo() before psycopg's connect_timeout is reached.
-        https_ips = POOLER_IPS or _resolve_ipv4_https(params["host"])
+        https_ips = _resolve_ipv4_https(params["host"])
         if https_ips:
             params["hostaddr"] = https_ips[0]
             print(f"🧪 Fallback IPv4 selected: {params['hostaddr']}")
