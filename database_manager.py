@@ -695,41 +695,52 @@ def delete_backup_a():
         print(f"⚠️ Could not remove Backup A: {exc}")
 
 def _rebuild_primary_from_fallback():
-    primary = fallback = None
+    primary = fallback_source = fallback_snapshot = None
     try:
         primary = _connect(PRIMARY_URL, application_name="misuki-recovery-target")
-        fallback = _connect_fallback("misuki-recovery-source")
-        _ensure_failover_metadata(fallback)
-        tables = _verify_schema(primary, fallback)
+        fallback_source = _connect_fallback("misuki-recovery-source")
+        fallback_snapshot = _connect_fallback("misuki-recovery-snapshot")
 
-        # C is a frozen snapshot of the active B + all committed journaled
-        # writes. The public fallback tables already contain B + journal.
-        _snapshot_into_schema(fallback, fallback, "misuki_backup_c", tables)
+        for conn in (primary, fallback_source, fallback_snapshot):
+            _set_statement_timeout(conn)
 
-        # Rebuild Neon from C.
-        _replace_public_from_source(fallback, primary, tables)
-        _validate_same_data(fallback, primary, tables)
+        _ensure_failover_metadata(fallback_source)
+        _ensure_failover_metadata(fallback_snapshot)
+        tables = _verify_schema(primary, fallback_source)
 
-        # Only after validation is A discarded. B remains as the latest
-        # emergency copy and C is kept as the recovery audit snapshot.
-        delete_backup_a()
+        # Backup C is an isolated frozen snapshot of active Backup B plus
+        # every write already committed while the Emergency Journal was active.
+        _snapshot_into_schema(
+            fallback_source,
+            fallback_snapshot,
+            "misuki_backup_c",
+            tables,
+        )
 
-        with fallback.cursor(cursor_factory=BaseCursor) as cur:
+        # Neon is rebuilt only from the validated C snapshot.
+        _replace_public_from_source(fallback_snapshot, primary, tables)
+        _validate_same_data(fallback_snapshot, primary, tables)
+
+        # A is removed only after C -> Neon has been validated successfully.
+        with fallback_snapshot.cursor(cursor_factory=BaseCursor) as cur:
+            cur.execute("DROP SCHEMA IF EXISTS misuki_backup_a CASCADE")
             cur.execute("TRUNCATE misuki_failover_journal")
-        fallback.commit()
+        fallback_snapshot.commit()
+
+        with _lock:
+            _state["a_ready"] = False
 
         return True
     except Exception as exc:
-        print(f"❌ Primary recovery validation failed: {exc}")
+        print(f"❌ Primary recovery validation failed: {type(exc).__name__}: {exc}")
         return False
     finally:
-        for conn in (primary, fallback):
+        for conn in (primary, fallback_source, fallback_snapshot):
             if conn:
                 try:
                     conn.close()
                 except Exception:
                     pass
-
 
 def try_recover_primary() -> bool:
     with _lock:
