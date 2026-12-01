@@ -124,7 +124,7 @@ def _fallback_connection_urls():
                     host = f"aws-{index}-eu-north-1.pooler.supabase.com"
                     user = f"postgres.{project_ref}"
                     auth = quote(user, safe="") + ":" + quote(parsed.password, safe="")
-                    urls.insert(0, urlunsplit(("postgresql", f"{auth}@{host}:5432", parsed.path or "/postgres", parsed.query, parsed.fragment)))
+                    urls.insert(0, urlunsplit(("postgresql", f"{auth}@{host}:6543", parsed.path or "/postgres", parsed.query, parsed.fragment)))
         except Exception as exc:
             print(f"⚠️ Test pooler discovery setup failed: {type(exc).__name__}")
     return list(dict.fromkeys(urls))
