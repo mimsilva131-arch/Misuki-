@@ -8911,14 +8911,16 @@ def _run_health_monitor():
         try:
             current_day = _health_today_key()
 
-            # Record immediately after a process restart and once when the
-            # calendar day changes. Normal incident tracking continues through
-            # the status page's /api/health polling.
-            if current_day != last_day:
+            # Run a lightweight failover-aware health probe continuously.
+            # This is a health check, not a backup job: it does not create
+            # snapshots unless the failover coordinator detects a primary
+            # failure. Keeping the probe at 30s gives Neon outage detection
+            # without making /call depend on PostgreSQL.
+            if current_day != last_day or not os.path.exists(HEALTH_HISTORY_FILE):
                 _health_payload()
                 last_day = current_day
-            elif not os.path.exists(HEALTH_HISTORY_FILE):
-                _health_payload()
+            else:
+                _check_health_database()
         except Exception as error:
             print(f"⚠️ Health monitor could not update history: {error}")
 
