@@ -610,9 +610,11 @@ def check_primary() -> bool:
             prepared = False
             if FALLBACK_URL:
                 try:
-                    print("🧪 Test A: connecting to fallback.")
-                    source = _connect_fallback("misuki-test-backup-source")
-                    target = _connect_fallback("misuki-test-backup-store")
+                    print("🧪 Test A: connecting to fallback source.")
+                    source = _connect(FALLBACK_URL, application_name="misuki-test-backup-source")
+                    print("🧪 Test A: fallback source connected; opening target.")
+                    target = _connect(FALLBACK_URL, application_name="misuki-test-backup-store")
+                    print("🧪 Test A: fallback target connected.")
                     try:
                         _set_statement_timeout(source)
                         _set_statement_timeout(target)
