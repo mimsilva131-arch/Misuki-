@@ -596,7 +596,29 @@ def check_primary() -> bool:
             # in one probe. This avoids depending on a second HTTP request
             # while Backup A is being copied, and exercises the real A -> B
             # promotion path against the configured Supabase fallback.
-            if _prepare_backup_a():
+            prepared = _prepare_backup_a()
+            # If the isolated Test Neon endpoint is unreachable, still exercise
+            # the complete A -> B -> Journal machinery using the healthy
+            # Supabase public state as the test snapshot source. This branch is
+            # Test-only and is never enabled in production.
+            if not prepared and FALLBACK_URL:
+                try:
+                    fallback = _connect_fallback("misuki-test-backup-source")
+                    try:
+                        _ensure_failover_metadata(fallback)
+                        tables = _public_tables(fallback)
+                        if tables:
+                            _snapshot_into_schema(fallback, fallback, "misuki_backup_a", tables)
+                            with _lock:
+                                _state["a_ready"] = True
+                                _state["generation"] = "A"
+                            prepared = True
+                            print("🧪 Test Backup A prepared from healthy fallback state.")
+                    finally:
+                        fallback.close()
+                except Exception as exc:
+                    print(f"⚠️ Test fallback snapshot failed: {type(exc).__name__}: {exc}")
+            if prepared:
                 with _lock:
                     _state["consecutive_failures"] = _FAILURE_THRESHOLD
                 _TEST_FAILURE_COUNT = 2
