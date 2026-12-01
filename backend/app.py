@@ -21,7 +21,11 @@ from pywebpush import webpush, WebPushException
 import psycopg2
 import psycopg2.extras
 from psycopg2.pool import ThreadedConnectionPool
-from database_manager import check_primary, get_connection as managed_database_connection, status as database_failover_status
+from database_manager import check_primary, get_connection as managed_database_connection, status as database_failover_status, prepare_backup_a_if_requested
+
+# Controlled one-shot failover snapshot for Test/maintenance validation.
+# It only runs when MISUKI_FORCE_BACKUP_A is explicitly enabled.
+prepare_backup_a_if_requested()
 
 from flask import (
     Flask,
