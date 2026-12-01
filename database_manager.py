@@ -106,17 +106,23 @@ def _set_statement_timeout(conn, milliseconds=None):
 
 
 def _fallback_connection_urls():
-    """Return only explicitly configured Supabase routes.
+    """Return explicit Supabase fallback routes, preferring transaction mode.
 
-    The pooler URL must come from Render's environment configuration. We do
-    not guess Supavisor hostnames because a guessed regional hostname can be
-    valid DNS but point at the wrong deployment.
+    Render's free IPv4 runtime can otherwise sit behind a session-pooler queue.
+    Transaction mode (6543) is IPv4-only and designed for short-lived database
+    work, which is exactly how failover snapshots and journal operations are
+    executed here.
     """
     urls = []
-    if POOLER_URL:
-        urls.append(POOLER_URL)
-    if FALLBACK_URL:
-        urls.append(FALLBACK_URL)
+    for raw in (POOLER_URL, FALLBACK_URL):
+        if not raw:
+            continue
+        parsed = urlsplit(raw)
+        host = parsed.hostname or ""
+        if host.endswith(".pooler.supabase.com") and (parsed.port or 5432) == 5432:
+            transaction = parsed._replace(netloc=parsed.netloc.rsplit(":", 1)[0] + ":6543").geturl()
+            urls.append(transaction)
+        urls.append(raw)
     return list(dict.fromkeys(urls))
 
 
