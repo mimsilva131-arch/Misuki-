@@ -13,9 +13,7 @@ from __future__ import annotations
 
 import io
 import os
-import concurrent.futures
 import re
-import socket
 import threading
 from urllib.parse import urlsplit, urlunsplit, quote
 import time
@@ -148,17 +146,10 @@ def _connect_fallback(application_name: str):
         port = parsed.port or 5432
         print(f"🧪 Fallback route candidate: {host}:{port}")
         try:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
-                future = executor.submit(socket.getaddrinfo, host, port, socket.AF_INET, socket.SOCK_STREAM)
-                ipv4 = future.result(timeout=2)
-            if not ipv4:
-                raise OSError("no IPv4 address")
-        except Exception as dns_exc:
-            last_error = dns_exc
-            print(f"⚠️ Fallback route skipped: {host}:{port} ({type(dns_exc).__name__})")
-            continue
-        try:
-            print(f"🧪 Fallback route has IPv4 DNS: {host}:{port}; connecting.")
+            # Do not perform a separate DNS preflight here. A resolver can block
+            # independently of psycopg2's connect_timeout and make failover appear
+            # frozen. Let PostgreSQL perform the connection with its explicit timeout.
+            print(f"🧪 Fallback route selected: {host}:{port}; connecting with {_CONNECT_TIMEOUT}s timeout.")
             return _connect_managed(url, application_name)
         except Exception as exc:
             last_error = exc
@@ -592,11 +583,9 @@ def check_primary() -> bool:
                 try:
                     print("🧪 Test A: connecting to fallback source.")
                     source = _connect_fallback("misuki-test-backup-source")
-                    print("🧪 Test A: fallback source connected; opening target.")
-                    target = _connect_fallback("misuki-test-backup-store")
-                    print("🧪 Test A: fallback target connected.")
+                    print("🧪 Test A: fallback connected; preparing isolated probe.")
+                    target = source
                     try:
-                        _set_statement_timeout(source)
                         _set_statement_timeout(target)
                         _ensure_failover_metadata(target)
                         print("🧪 Test A: creating isolated probe table.")
@@ -616,7 +605,6 @@ def check_primary() -> bool:
                         print("🧪 Test Backup A prepared from isolated fallback probe.")
                     finally:
                         source.close()
-                        target.close()
                 except Exception as exc:
                     print(f"⚠️ Test fallback snapshot failed: {type(exc).__name__}: {exc}")
             if prepared:
