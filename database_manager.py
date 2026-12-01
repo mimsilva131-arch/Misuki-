@@ -38,6 +38,7 @@ POOLER_URL = (os.getenv("SUPABASE_POOLER_URL") or "").strip()
 _HEALTH_TTL = float(os.getenv("DATABASE_FAILOVER_HEALTH_TTL", "5"))
 _FAILURE_THRESHOLD = max(2, int(os.getenv("DATABASE_FAILOVER_FAILURE_THRESHOLD", "2")))
 _CONNECT_TIMEOUT = max(2, int(os.getenv("DATABASE_CONNECT_TIMEOUT", "5")))
+_SNAPSHOT_TIMEOUT_MS = max(10000, int(os.getenv("DATABASE_FAILOVER_SNAPSHOT_TIMEOUT_MS", "30000")))
 
 _lock = threading.RLock()
 _TEST_FAILURE_COUNT = 0
@@ -96,10 +97,11 @@ def _connect(url: str, *, application_name: str = "misuki-db", logging=False):
     )
 
 
-def _set_statement_timeout(conn, milliseconds=5000):
+def _set_statement_timeout(conn, milliseconds=None):
     """Bound metadata/snapshot operations so failover cannot stall the app."""
     with conn.cursor(cursor_factory=BaseCursor) as cur:
-        cur.execute("SET statement_timeout = %s", (int(milliseconds),))
+        timeout = _SNAPSHOT_TIMEOUT_MS if milliseconds is None else int(milliseconds)
+        cur.execute("SET statement_timeout = %s", (timeout,))
 
 
 def _fallback_connection_urls():
