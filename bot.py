@@ -61,7 +61,13 @@ def write_runtime_status(status):
             "gateway_connected": bool(GATEWAY_CONNECTED),
             "ready": bool(bot.is_ready()) if "bot" in globals() else False,
             "guild_count": len(bot.guilds) if "bot" in globals() else 0,
-            "latency": (\n                round(bot.latency * 1000)\n                if "bot" in globals()\n                and bot.is_ready()\n                and math.isfinite(float(bot.latency))\n                else None\n            ),
+            "latency": (
+                round(bot.latency * 1000)
+                if "bot" in globals()
+                and bot.is_ready()
+                and math.isfinite(float(bot.latency))
+                else None
+            ),
         }
         temporary_file = RUNTIME_STATUS_FILE + ".tmp"
         with open(temporary_file, "w", encoding="utf-8") as file:
