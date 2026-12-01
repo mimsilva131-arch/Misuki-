@@ -40,6 +40,7 @@ FALLBACK_URL = (
     or ""
 ).strip()
 POOLER_URL = (os.getenv("SUPABASE_POOLER_URL") or "").strip()
+POOLER_IPS = [item.strip() for item in (os.getenv("SUPABASE_POOLER_IPS") or "").split(",") if item.strip()]
 
 _HEALTH_TTL = float(os.getenv("DATABASE_FAILOVER_HEALTH_TTL", "5"))
 _FAILURE_THRESHOLD = max(2, int(os.getenv("DATABASE_FAILOVER_FAILURE_THRESHOLD", "2")))
@@ -253,10 +254,10 @@ def _connect_managed(url: str, application_name: str):
         # Render can occasionally have a broken libc resolver path. Prefer
         # DNS-over-HTTPS here so failover detection cannot be trapped in
         # getaddrinfo() before psycopg's connect_timeout is reached.
-        https_ips = _resolve_ipv4_https(params["host"])
+        https_ips = POOLER_IPS or _resolve_ipv4_https(params["host"])
         if https_ips:
             params["hostaddr"] = https_ips[0]
-            print(f"🧪 Fallback IPv4 resolved via HTTPS DNS: {params['hostaddr']}")
+            print(f"🧪 Fallback IPv4 selected: {params['hostaddr']}")
 
         return psycopg2.connect(**{k: v for k, v in params.items() if v is not None})
 
