@@ -176,18 +176,40 @@ def _connect_managed(url: str, application_name: str):
     if not url:
         raise RuntimeError("Database connection string is not configured.")
 
-    # Support both PostgreSQL URIs and libpq keyword strings. In particular,
-    # remove hostaddr when it contains a hostname (Supabase connection strings
-    # sometimes expose that form); libpq requires hostaddr to be a literal IP.
     parsed = urlsplit(url)
-    print(f"🧪 Fallback connection format: scheme={parsed.scheme or "keyword"} host={parsed.hostname or "unset"} port={parsed.port or "unset"} query_keys={[k for k, _ in parse_qsl(parsed.query, keep_blank_values=True)]}")
     if parsed.scheme in {"postgresql", "postgres"} and parsed.hostname:
+        params = {
+            "host": parsed.hostname,
+            "port": parsed.port or 5432,
+            "dbname": parsed.path.lstrip("/") or None,
+            "user": unquote(parsed.username) if parsed.username else None,
+            "password": unquote(parsed.password) if parsed.password else None,
+            "sslmode": "require",
+            "connect_timeout": _CONNECT_TIMEOUT,
+            "application_name": application_name,
+            "cursor_factory": FailoverCursor,
+        }
+        for key, value in parse_qsl(parsed.query, keep_blank_values=True):
+            if key.lower() in {"hostaddr", "host", "port", "user", "password", "dbname", "database"}:
+                continue
+            if key.lower() == "sslmode":
+                params["sslmode"] = value or "require"
+            elif key:
+                params[key] = value
+
+        print(
+            f"🧪 Fallback connection format: scheme={parsed.scheme} "
+            f"host={params['host']} port={params['port']} "
+            f"query_keys={[k for k, _ in parse_qsl(parsed.query, keep_blank_values=True)]}"
+        )
         try:
             with ThreadPoolExecutor(max_workers=1) as executor:
                 future = executor.submit(
                     socket.getaddrinfo,
-                    params["host"], int(params["port"]),
-                    socket.AF_INET, socket.SOCK_STREAM
+                    params["host"],
+                    int(params["port"]),
+                    socket.AF_INET,
+                    socket.SOCK_STREAM,
                 )
                 addresses = future.result(timeout=min(3, _CONNECT_TIMEOUT))
             if addresses:
@@ -197,9 +219,9 @@ def _connect_managed(url: str, application_name: str):
             raise TimeoutError("Fallback DNS resolution exceeded 3 seconds.")
         except OSError as exc:
             print(f"⚠️ Fallback IPv4 resolution failed: {type(exc).__name__}")
+
         return psycopg2.connect(**{k: v for k, v in params.items() if v is not None})
 
-    # Keyword-style libpq connection string.
     clean = re.sub(r'(?i)(?:^|\s)hostaddr=(?:\'[^\']*\'|"[^"]*"|\S+)', "", url)
     clean = re.sub(r"\s+", " ", clean).strip()
     return psycopg2.connect(
