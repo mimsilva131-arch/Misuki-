@@ -524,23 +524,31 @@ _database_availability_cache = {
 
 
 def _database_is_available():
-    """Check PostgreSQL briefly and cache the result to avoid per-request DB traffic."""
+    """Check the database that Misuki can actually use, including failover."""
     now = time.time()
 
-    if now - _database_availability_cache["checked_at"] < DATABASE_AVAILABILITY_CACHE_TTL:
+    if (
+        now - _database_availability_cache["checked_at"]
+        < DATABASE_AVAILABILITY_CACHE_TTL
+    ):
         return _database_availability_cache["available"]
 
-    if not DATABASE_URL:
+    available = False
+
+    try:
+        # Never judge availability from DATABASE_URL alone. The failover
+        # manager is the source of truth and may currently be serving the
+        # application from the emergency database.
+        with managed_database_connection(
+            application_name="misuki-availability"
+        ) as connection:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT 1")
+                cursor.fetchone()
+        available = True
+    except Exception as error:
+        print(f"⚠️ Database availability check failed: {error}")
         available = False
-    else:
-        try:
-            with managed_database_connection(application_name="misuki-availability") as connection:
-                with connection.cursor() as cursor:
-                    cursor.execute("SELECT 1")
-            available = True
-        except Exception as error:
-            print(f"⚠️ Database availability check failed: {error}")
-            available = False
 
     _database_availability_cache["checked_at"] = now
     _database_availability_cache["available"] = available
