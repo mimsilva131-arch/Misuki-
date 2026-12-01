@@ -20,6 +20,8 @@ import traceback
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
 from urllib.parse import urlsplit, urlunsplit, quote, parse_qsl, urlencode, unquote
 from urllib.request import Request, urlopen
+from http.client import HTTPResponse
+import ssl
 import time
 from contextlib import contextmanager
 
@@ -174,16 +176,31 @@ def _mogrify(cursor, query, vars):
 
 
 def _resolve_ipv4_https(host: str):
-    """Resolve an A record through HTTPS when the runtime DNS resolver is unavailable."""
-    endpoints = (
-        f"https://cloudflare-dns.com/dns-query?name={quote(host)}&type=A",
-        f"https://dns.google/resolve?name={quote(host)}&type=A",
+    """Resolve A records without depending on the runtime's DNS resolver."""
+    query = quote(host)
+    providers = (
+        ("1.1.1.1", "cloudflare-dns.com"),
+        ("1.0.0.1", "cloudflare-dns.com"),
     )
-    for endpoint in endpoints:
+    for resolver_ip, server_name in providers:
+        sock = tls = None
         try:
-            request = Request(endpoint, headers={"Accept": "application/dns-json", "User-Agent": "Misuki/1.0"})
-            with urlopen(request, timeout=min(3, _CONNECT_TIMEOUT)) as response:
-                payload = json.loads(response.read().decode("utf-8"))
+            sock = socket.create_connection(
+                (resolver_ip, 443), timeout=min(3, _CONNECT_TIMEOUT)
+            )
+            context = ssl.create_default_context()
+            tls = context.wrap_socket(sock, server_hostname=server_name)
+            sock = None
+            request = (
+                f"GET /dns-query?name={query}&type=A HTTP/1.1\\r\\n"
+                f"Host: {server_name}\\r\\n"
+                "Accept: application/dns-json\\r\\n"
+                "Connection: close\\r\\n\\r\\n"
+            ).encode("ascii")
+            tls.sendall(request)
+            response = HTTPResponse(tls)
+            response.begin()
+            payload = json.loads(response.read().decode("utf-8"))
             answers = [
                 str(item.get("data", "")).strip()
                 for item in (payload.get("Answer") or [])
@@ -192,7 +209,14 @@ def _resolve_ipv4_https(host: str):
             if answers:
                 return answers
         except Exception as exc:
-            print(f"⚠️ HTTPS DNS fallback failed: {type(exc).__name__}")
+            print(f"⚠️ Direct HTTPS DNS resolver {resolver_ip} failed: {type(exc).__name__}")
+        finally:
+            for connection in (tls, sock):
+                if connection:
+                    try:
+                        connection.close()
+                    except Exception:
+                        pass
     return []
 
 
