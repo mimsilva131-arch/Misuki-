@@ -107,8 +107,16 @@ def _set_statement_timeout(conn, milliseconds=None):
 
 
 def _fallback_connection_urls():
-    """Return configured Supabase routes exactly as supplied by Render."""
-    return list(dict.fromkeys([u for u in (POOLER_URL, FALLBACK_URL) if u]))
+    """Return Supabase fallback routes, preferring transaction pooler on 6543."""
+    urls = []
+    for raw in (POOLER_URL, FALLBACK_URL):
+        if not raw:
+            continue
+        if ".pooler.supabase.com" in raw and ":5432" in raw:
+            transaction = raw.replace(":5432", ":6543", 1)
+            urls.append(transaction)
+        urls.append(raw)
+    return list(dict.fromkeys(urls))
 
 
 def _connect_fallback(application_name: str):
