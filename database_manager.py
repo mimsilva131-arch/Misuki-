@@ -14,6 +14,7 @@ from __future__ import annotations
 import io
 import os
 import re
+import socket
 import threading
 from urllib.parse import urlsplit, urlunsplit, quote
 import time
@@ -174,13 +175,34 @@ def _mogrify(cursor, query, vars):
 def _connect_managed(url: str, application_name: str):
     if not url:
         raise RuntimeError("Database connection string is not configured.")
-    return psycopg2.connect(
-        url,
-        sslmode="require",
-        connect_timeout=_CONNECT_TIMEOUT,
-        application_name=application_name,
-        cursor_factory=FailoverCursor,
-    )
+
+    # Render's Oregon runtime can prefer an IPv6 route to Supabase's regional
+    # pooler. Resolve an IPv4 address explicitly and give libpq both host and
+    # hostaddr; TLS still validates the original hostname.
+    parsed = urlsplit(url)
+    host = parsed.hostname
+    port = parsed.port or 5432
+    hostaddr = None
+    if host:
+        try:
+            addresses = socket.getaddrinfo(
+                host, port, family=socket.AF_INET, type=socket.SOCK_STREAM
+            )
+            if addresses:
+                hostaddr = addresses[0][4][0]
+        except OSError:
+            hostaddr = None
+
+    kwargs = {
+        "sslmode": "require",
+        "connect_timeout": _CONNECT_TIMEOUT,
+        "application_name": application_name,
+        "cursor_factory": FailoverCursor,
+    }
+    if hostaddr:
+        kwargs["hostaddr"] = hostaddr
+
+    return psycopg2.connect(url, **kwargs)
 
 
 def _ensure_failover_metadata(conn):
