@@ -107,38 +107,17 @@ def _set_statement_timeout(conn, milliseconds=None):
 def _fallback_connection_urls():
     """Return only explicitly configured Supabase routes.
 
-    Never derive a Supavisor hostname from the project region: Supabase pooler
-    hostnames are deployment-specific and must come from the Connect details.
+    The pooler URL must come from Render's environment configuration. We do
+    not guess Supavisor hostnames because a guessed regional hostname can be
+    valid DNS but point at the wrong deployment.
     """
     urls = []
     if POOLER_URL:
-        if (os.getenv("MISUKI_FAILOVER_TEST_MODE") or "").strip().lower() == "fail_first_2":
-            try:
-                parsed_pooler = urlsplit(POOLER_URL)
-                if parsed_pooler.hostname and parsed_pooler.port == 5432:
-                    netloc = parsed_pooler.netloc.rsplit(":", 1)[0] + ":6543"
-                    urls.append(urlunsplit(("postgresql", netloc, parsed_pooler.path or "/postgres", parsed_pooler.query, parsed_pooler.fragment)))
-                    print(f"🧪 Test pooler route: {parsed_pooler.hostname}:6543")
-            except Exception:
-                pass
         urls.append(POOLER_URL)
     if FALLBACK_URL:
         urls.append(FALLBACK_URL)
-    # Test-only IPv4 discovery for Render -> Supabase connectivity.
-    if ((os.getenv("MISUKI_FAILOVER_TEST_MODE") or "").strip().lower() == "fail_first_2"
-        and not POOLER_URL and FALLBACK_URL):
-        try:
-            parsed = urlsplit(FALLBACK_URL)
-            project_ref = parsed.hostname.split(".")[1] if parsed.hostname and parsed.hostname.startswith("db.") else ""
-            if project_ref and parsed.password is not None:
-                for index in range(4):
-                    host = f"aws-{index}-eu-north-1.pooler.supabase.com"
-                    user = f"postgres.{project_ref}"
-                    auth = quote(user, safe="") + ":" + quote(parsed.password, safe="")
-                    urls.insert(0, urlunsplit(("postgresql", f"{auth}@{host}:6543", parsed.path or "/postgres", parsed.query, parsed.fragment)))
-        except Exception as exc:
-            print(f"⚠️ Test pooler discovery setup failed: {type(exc).__name__}")
     return list(dict.fromkeys(urls))
+
 
 def _connect_fallback(application_name: str):
     last_error = None
@@ -157,6 +136,34 @@ def _connect_fallback(application_name: str):
             last_error = exc
             print(f"⚠️ Fallback database route failed: {type(exc).__name__}")
     raise last_error or RuntimeError("Fallback database connection is not configured.")
+def _query_text(query):
+    if isinstance(query, bytes):
+        return query.decode("utf-8", "replace")
+    return str(query)
+
+
+class FailoverCursor(BaseCursor):
+    """Cursor that journals committed application writes while B is active."""
+
+    def execute(self, query, vars=None):
+        result = super().execute(query, vars)
+        with _lock:
+            emergency = _state["active"] == "fallback"
+        text_query = _mogrify(self, query, vars)
+        normalized = text_query.lower()
+        internal = (
+            "misuki_failover_" in normalized
+            or "misuki_backup_" in normalized
+        )
+        if emergency and _WRITE_RE.match(text_query) and not internal:
+            with self.connection.cursor(cursor_factory=BaseCursor) as journal:
+                journal.execute(
+                    "INSERT INTO misuki_failover_journal (created_at, sql_text) VALUES (%s, %s)",
+                    (time.time(), text_query),
+                )
+        return result
+
+
 def _mogrify(cursor, query, vars):
     if vars is None:
         return _query_text(query)
