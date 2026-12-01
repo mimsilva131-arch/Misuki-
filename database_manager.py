@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import io
 import os
+import concurrent.futures
 import re
 import socket
 import threading
@@ -133,30 +134,27 @@ def _fallback_connection_urls():
 def _connect_fallback(application_name: str):
     last_error = None
     for url in _fallback_connection_urls():
+        parsed = urlsplit(url)
+        host = parsed.hostname or ""
+        port = parsed.port or 5432
+        print(f"🧪 Fallback route candidate: {host}:{port}")
         try:
-            parsed = urlsplit(url)
-            host = parsed.hostname or ""
-            port = parsed.port or 5432
-            try:
-                ipv4 = socket.getaddrinfo(host, port, family=socket.AF_INET, type=socket.SOCK_STREAM)
-                if not ipv4:
-                    raise OSError("no IPv4 address")
-            except Exception as dns_exc:
-                last_error = dns_exc
-                print(f"⚠️ Fallback route skipped: {host}:{port} has no IPv4 DNS result ({type(dns_exc).__name__})")
-                continue
-            print(f"🧪 Fallback route probe: {host}:{port} has IPv4 DNS; connecting.")
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
+                future = executor.submit(socket.getaddrinfo, host, port, socket.AF_INET, socket.SOCK_STREAM)
+                ipv4 = future.result(timeout=2)
+            if not ipv4:
+                raise OSError("no IPv4 address")
+        except Exception as dns_exc:
+            last_error = dns_exc
+            print(f"⚠️ Fallback route skipped: {host}:{port} ({type(dns_exc).__name__})")
+            continue
+        try:
+            print(f"🧪 Fallback route has IPv4 DNS: {host}:{port}; connecting.")
             return _connect_managed(url, application_name)
         except Exception as exc:
             last_error = exc
             print(f"⚠️ Fallback database route failed: {type(exc).__name__}")
     raise last_error or RuntimeError("Fallback database connection is not configured.")
-def _query_text(query) -> str:
-    if isinstance(query, bytes):
-        return query.decode("utf-8", "replace")
-    return str(query)
-
-
 def _mogrify(cursor, query, vars):
     if vars is None:
         return _query_text(query)
