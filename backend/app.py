@@ -8769,14 +8769,20 @@ def _check_health_database():
         return _health_db_cache["status"]
 
     try:
-        # Health must use the same managed primary/fallback path as the
-        # application instead of checking DATABASE_URL directly.
-        with managed_database_connection(application_name="misuki-health") as connection:
-            with connection.cursor() as cursor:
-                cursor.execute("SELECT 1")
-        status = "operational"
+        # Health must actively exercise the failover coordinator. Merely
+        # opening a managed connection is not enough to detect a primary
+        # outage when no other request touches PostgreSQL.
+        primary_ok = check_primary()
+        failover = database_failover_status()
+        if primary_ok:
+            status = "operational"
+        elif failover.get("active") == "fallback" and failover.get("b_ready"):
+            # Supabase B is an operational database during emergency mode.
+            status = "operational"
+        else:
+            status = "down"
     except Exception as error:
-        print(f"⚠️ Health database check failed: {error}")
+        print(f"⚠️ Health database/failover check failed: {error}")
         status = "down"
 
     _health_db_cache["checked_at"] = now
