@@ -95,6 +95,12 @@ def _connect(url: str, *, application_name: str = "misuki-db", logging=False):
     )
 
 
+def _set_statement_timeout(conn, milliseconds=5000):
+    """Bound metadata/snapshot operations so failover cannot stall the app."""
+    with conn.cursor(cursor_factory=BaseCursor) as cur:
+        cur.execute("SET statement_timeout = %s", (int(milliseconds),))
+
+
 def _fallback_connection_urls():
     """Return only explicitly configured Supabase routes.
 
@@ -115,7 +121,7 @@ def _connect_fallback(application_name: str):
             return _connect_managed(url, application_name)
         except Exception as exc:
             last_error = exc
-            print(f"⚠️ Fallback database route failed: {exc}")
+            print(f"⚠️ Fallback database route failed: {type(exc).__name__}")
     raise last_error or RuntimeError("Fallback database connection is not configured.")
 
 
@@ -465,6 +471,8 @@ def _prepare_backup_a():
         print("🧪 Backup A: connecting to fallback...")
         fallback = _connect_fallback("misuki-backup-a-store")
         print("🧪 Backup A: reading Neon tables...")
+        _set_statement_timeout(primary)
+        _set_statement_timeout(fallback)
         _ensure_failover_metadata(fallback)
         tables = _public_tables(primary)
         if not tables:
