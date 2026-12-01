@@ -18,7 +18,6 @@ import re
 import socket
 import threading
 import traceback
-from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
 from urllib.parse import urlsplit, urlunsplit, quote, parse_qsl, urlencode, unquote
 from urllib.request import Request, urlopen
 from http.client import HTTPResponse
@@ -207,8 +206,32 @@ def _connect_managed(url: str, application_name: str):
             f"host={params['host']} port={params['port']} "
             f"query_keys={[k for k, _ in parse_qsl(parsed.query, keep_blank_values=True)]}"
         )
-        # Let libpq perform DNS and TCP connection handling with its
-        # explicit connect_timeout. Do not depend on a separate resolver.
+        # Resolve IPv4 in a daemon thread so a broken resolver can never
+        # hold the health-monitor thread indefinitely. If resolution does not
+        # finish quickly, abort this route and let the next configured route
+        # be tried instead.
+        resolved = []
+        resolver_error = []
+        def resolve_ipv4():
+            try:
+                infos = socket.getaddrinfo(params["host"], int(params["port"]), socket.AF_INET, socket.SOCK_STREAM)
+                if infos:
+                    resolved.append(infos[0][4][0])
+            except Exception as exc:
+                resolver_error.append(exc)
+        started = time.monotonic()
+        print("🧪 Fallback IPv4 resolution started.")
+        worker = threading.Thread(target=resolve_ipv4, name="misuki-fallback-dns", daemon=True)
+        worker.start()
+        worker.join(timeout=min(3, _CONNECT_TIMEOUT))
+        if worker.is_alive():
+            raise TimeoutError("Fallback DNS resolution exceeded timeout.")
+        if resolver_error:
+            raise resolver_error[0]
+        if not resolved:
+            raise RuntimeError("Fallback DNS returned no IPv4 address.")
+        params["hostaddr"] = resolved[0]
+        print(f"🧪 Fallback IPv4 resolved: {resolved[0]} in {time.monotonic() - started:.2f}s.")
         started = time.monotonic()
         print("🧪 Fallback PostgreSQL connect started.")
         conn = psycopg2.connect(**{k: v for k, v in params.items() if v is not None})
