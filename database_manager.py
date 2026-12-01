@@ -95,40 +95,42 @@ def _connect(url: str, *, application_name: str = "misuki-db", logging=False):
 
 
 def _fallback_connection_urls():
-    """Return the configured Supabase URL plus an IPv4-friendly pooler route."""
+    """Return the configured Supabase URL plus a robust IPv4-friendly pooler route."""
     if not FALLBACK_URL:
         return []
     urls = [FALLBACK_URL]
     try:
-        from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit, quote
-        parts = urlsplit(FALLBACK_URL)
-        host = (parts.hostname or "").lower()
+        # Parse the connection URL without asking urllib to interpret the host
+        # as an IP literal. Some Supabase URLs trigger a ValueError there when
+        # the hostname is resolved through Render's network stack.
+        from urllib.parse import quote, unquote
+        import re as _re
+
+        match = _re.match(
+            r"^postgres(?:ql)?://(?P<user>[^:/@]+)(?::(?P<password>[^@]*))?@(?P<host>[^:/]+)(?::(?P<port>\\d+))?(?:/(?P<db>[^?]*))?(?:\\?(?P<query>.*))?$",
+            FALLBACK_URL,
+        )
+        if not match:
+            raise ValueError("Supabase connection URL format could not be parsed")
+
+        host = (match.group("host") or "").lower()
         if host.startswith("db.") and host.endswith(".supabase.co"):
             project_ref = host[3:-len(".supabase.co")]
-            region = os.getenv("SUPABASE_POOLER_REGION", "").strip()
             region_map = {
                 "aolzesnaghzchuykdbws": "eu-north-1",
                 "xqpytqxhdifpythbhzow": "eu-west-1",
             }
-            region = region or region_map.get(project_ref, "")
+            region = (os.getenv("SUPABASE_POOLER_REGION") or "").strip() or region_map.get(project_ref, "")
             if region:
                 pooler_host = f"aws-0-{region}.pooler.supabase.com"
-                username = parts.username or ""
+                username = unquote(match.group("user") or "")
                 if username == "postgres":
                     username = f"postgres.{project_ref}"
-                netloc = username
-                if parts.password is not None:
-                    netloc += ":" + quote(parts.password, safe="")
-                netloc += "@" + pooler_host
-                query = dict(parse_qsl(parts.query, keep_blank_values=True))
-                query.pop("sslmode", None)
-                urls.append(urlunsplit((
-                    parts.scheme or "postgresql",
-                    netloc,
-                    "/postgres",
-                    urlencode(query),
-                    parts.fragment,
-                )))
+                password = match.group("password")
+                auth = quote(username, safe="")
+                if password is not None:
+                    auth += ":" + password
+                urls.append(f"postgresql://{auth}@{pooler_host}:5432/postgres")
     except Exception as exc:
         print(f"⚠️ Could not derive Supabase pooler route: {exc}")
     return list(dict.fromkeys(urls))
