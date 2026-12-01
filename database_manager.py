@@ -112,6 +112,15 @@ def _fallback_connection_urls():
     """
     urls = []
     if POOLER_URL:
+        if (os.getenv("MISUKI_FAILOVER_TEST_MODE") or "").strip().lower() == "fail_first_2":
+            try:
+                parsed_pooler = urlsplit(POOLER_URL)
+                if parsed_pooler.hostname and parsed_pooler.port == 5432:
+                    netloc = parsed_pooler.netloc.rsplit(":", 1)[0] + ":6543"
+                    urls.append(urlunsplit(("postgresql", netloc, parsed_pooler.path or "/postgres", parsed_pooler.query, parsed_pooler.fragment)))
+                    print(f"🧪 Test pooler route: {parsed_pooler.hostname}:6543")
+            except Exception:
+                pass
         urls.append(POOLER_URL)
     if FALLBACK_URL:
         urls.append(FALLBACK_URL)
