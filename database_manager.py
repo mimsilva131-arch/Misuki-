@@ -208,8 +208,8 @@ def _connect_managed(url: str, application_name: str):
         return psycopg2.connect(**{k: v for k, v in params.items() if v is not None})
 
     # Keyword-style libpq connection string.
-    clean = re.sub(r"(?i)(?:^|\\s)hostaddr=(?:'[^']*'|"[^"]*"|\\S+)", "", url)
-    clean = re.sub(r"\\s+", " ", clean).strip()
+    clean = re.sub(r'(?i)(?:^|\s)hostaddr=(?:\'[^\']*\'|"[^"]*"|\S+)', "", url)
+    clean = re.sub(r"\s+", " ", clean).strip()
     return psycopg2.connect(
         clean,
         sslmode="require",
