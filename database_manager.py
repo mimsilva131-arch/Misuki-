@@ -769,7 +769,10 @@ def get_connection(*, application_name: str = "misuki"):
             _prepare_backup_a()
 
         if failures >= _FAILURE_THRESHOLD and activate_emergency():
-            return _connect_managed(FALLBACK_URL, application_name)
+            # Use the same fallback route selection as every other failover
+            # operation. This preserves the configured Supabase pooler route
+            # instead of bypassing it with the raw fallback URL.
+            return _connect_fallback(application_name)
 
         raise
 
