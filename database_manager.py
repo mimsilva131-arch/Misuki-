@@ -16,7 +16,7 @@ import os
 import re
 import socket
 import threading
-from urllib.parse import urlsplit, urlunsplit, quote
+from urllib.parse import urlsplit, urlunsplit, quote, parse_qsl, urlencode
 import time
 from contextlib import contextmanager
 
@@ -182,22 +182,18 @@ def _connect_managed(url: str, application_name: str):
     if not url:
         raise RuntimeError("Database connection string is not configured.")
 
-    # Render's Oregon runtime can prefer an IPv6 route to Supabase's regional
-    # pooler. Resolve an IPv4 address explicitly and give libpq both host and
-    # hostaddr; TLS still validates the original hostname.
+    # Keep host/hostaddr handling deterministic. Some Supabase connection
+    # strings include a hostaddr query parameter containing a hostname; libpq
+    # rejects that value before it can even attempt the connection.
     parsed = urlsplit(url)
-    host = parsed.hostname
-    port = parsed.port or 5432
-    hostaddr = None
-    if host:
-        try:
-            addresses = socket.getaddrinfo(
-                host, port, family=socket.AF_INET, type=socket.SOCK_STREAM
-            )
-            if addresses:
-                hostaddr = addresses[0][4][0]
-        except OSError:
-            hostaddr = None
+    query = [
+        (key, value)
+        for key, value in parse_qsl(parsed.query, keep_blank_values=True)
+        if key.lower() != "hostaddr"
+    ]
+    clean_url = urlunsplit(
+        (parsed.scheme, parsed.netloc, parsed.path, urlencode(query), parsed.fragment)
+    )
 
     kwargs = {
         "sslmode": "require",
@@ -205,11 +201,22 @@ def _connect_managed(url: str, application_name: str):
         "application_name": application_name,
         "cursor_factory": FailoverCursor,
     }
-    if hostaddr:
-        kwargs["hostaddr"] = hostaddr
 
-    return psycopg2.connect(url, **kwargs)
+    # If IPv4 resolution succeeds, provide hostaddr separately while keeping
+    # the original hostname in the connection string for TLS/SNI validation.
+    host = parsed.hostname
+    port = parsed.port or 5432
+    if host:
+        try:
+            addresses = socket.getaddrinfo(
+                host, port, family=socket.AF_INET, type=socket.SOCK_STREAM
+            )
+            if addresses:
+                kwargs["hostaddr"] = addresses[0][4][0]
+        except OSError:
+            pass
 
+    return psycopg2.connect(clean_url, **kwargs)
 
 def _ensure_failover_metadata(conn):
     with conn.cursor(cursor_factory=BaseCursor) as cur:
