@@ -203,15 +203,18 @@ def _connect_managed(url: str, application_name: str):
             f"query_keys={[k for k, _ in parse_qsl(parsed.query, keep_blank_values=True)]}"
         )
         try:
-            with ThreadPoolExecutor(max_workers=1) as executor:
-                future = executor.submit(
-                    socket.getaddrinfo,
-                    params["host"],
-                    int(params["port"]),
-                    socket.AF_INET,
-                    socket.SOCK_STREAM,
-                )
+            executor = ThreadPoolExecutor(max_workers=1)
+            future = executor.submit(
+                socket.getaddrinfo,
+                params["host"],
+                int(params["port"]),
+                socket.AF_INET,
+                socket.SOCK_STREAM,
+            )
+            try:
                 addresses = future.result(timeout=min(3, _CONNECT_TIMEOUT))
+            finally:
+                executor.shutdown(wait=False, cancel_futures=True)
             if addresses:
                 params["hostaddr"] = addresses[0][4][0]
                 print(f"🧪 Fallback IPv4 resolved: {params['hostaddr']}")
