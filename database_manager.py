@@ -206,32 +206,55 @@ def _connect_managed(url: str, application_name: str):
             f"host={params['host']} port={params['port']} "
             f"query_keys={[k for k, _ in parse_qsl(parsed.query, keep_blank_values=True)]}"
         )
-        # Resolve IPv4 in a daemon thread so a broken resolver can never
-        # hold the health-monitor thread indefinitely. If resolution does not
-        # finish quickly, abort this route and let the next configured route
-        # be tried instead.
-        resolved = []
-        resolver_error = []
-        def resolve_ipv4():
-            try:
-                infos = socket.getaddrinfo(params["host"], int(params["port"]), socket.AF_INET, socket.SOCK_STREAM)
-                if infos:
-                    resolved.append(infos[0][4][0])
-            except Exception as exc:
-                resolver_error.append(exc)
+        # Render's resolver is currently hanging on the Supabase pooler host.
+        # Query a public DNS resolver directly over UDP so failover does not
+        # depend on the platform resolver.
+        def resolve_ipv4_direct(hostname):
+            import random
+            labels = hostname.rstrip(".").split(".")
+            packet = bytearray()
+            ident = random.randint(0, 65535)
+            packet.extend(ident.to_bytes(2, "big"))
+            packet.extend(b"\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00")
+            for label in labels:
+                raw = label.encode("ascii")
+                packet.append(len(raw))
+                packet.extend(raw)
+            packet.extend(b"\x00\x00\x01\x00\x01")
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as dns:
+                dns.settimeout(min(2, _CONNECT_TIMEOUT))
+                dns.sendto(packet, ("1.1.1.1", 53))
+                data, _ = dns.recvfrom(4096)
+            if len(data) < 12 or int.from_bytes(data[0:2], "big") != ident:
+                raise RuntimeError("Invalid DNS response.")
+            qd = int.from_bytes(data[4:6], "big")
+            an = int.from_bytes(data[6:8], "big")
+            pos = 12
+            for _ in range(qd):
+                while pos < len(data) and data[pos] != 0:
+                    pos += 1 + data[pos]
+                pos += 5
+            for _ in range(an):
+                if pos + 12 > len(data):
+                    break
+                if data[pos] & 0xC0 == 0xC0:
+                    pos += 2
+                else:
+                    while pos < len(data) and data[pos] != 0:
+                        pos += 1 + data[pos]
+                    pos += 1
+                rtype = int.from_bytes(data[pos:pos+2], "big")
+                rdlen = int.from_bytes(data[pos+10:pos+12], "big")
+                pos += 12
+                if rtype == 1 and rdlen == 4 and pos + 4 <= len(data):
+                    return ".".join(str(x) for x in data[pos:pos+4])
+                pos += rdlen
+            raise RuntimeError("No IPv4 address in DNS response.")
+
         started = time.monotonic()
-        print("🧪 Fallback IPv4 resolution started.")
-        worker = threading.Thread(target=resolve_ipv4, name="misuki-fallback-dns", daemon=True)
-        worker.start()
-        worker.join(timeout=min(3, _CONNECT_TIMEOUT))
-        if worker.is_alive():
-            raise TimeoutError("Fallback DNS resolution exceeded timeout.")
-        if resolver_error:
-            raise resolver_error[0]
-        if not resolved:
-            raise RuntimeError("Fallback DNS returned no IPv4 address.")
-        params["hostaddr"] = resolved[0]
-        print(f"🧪 Fallback IPv4 resolved: {resolved[0]} in {time.monotonic() - started:.2f}s.")
+        print("🧪 Fallback direct DNS resolution started.")
+        params["hostaddr"] = resolve_ipv4_direct(params["host"])
+        print(f"🧪 Fallback IPv4 resolved: {params['hostaddr']} in {time.monotonic() - started:.2f}s.")
         started = time.monotonic()
         print("🧪 Fallback PostgreSQL connect started.")
         conn = psycopg2.connect(**{k: v for k, v in params.items() if v is not None})
