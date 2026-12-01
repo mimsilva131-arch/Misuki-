@@ -8907,6 +8907,19 @@ def _run_health_monitor():
         _health_monitor_started = True
 
     last_day = _health_today_key()
+
+    # Test-only failover probe: execute immediately after startup so the
+    # controlled A -> B test never depends on a browser request or a 60-second
+    # monitor interval. This branch is enabled only by the explicit
+    # MISUKI_FAILOVER_TEST_MODE environment variable and is never used in
+    # normal operation.
+    if (os.getenv("MISUKI_FAILOVER_TEST_MODE") or "").strip().lower() == "fail_first_2":
+        try:
+            print("🧪 Starting deterministic failover test probe.")
+            _check_health_database()
+        except Exception as error:
+            print(f"⚠️ Deterministic failover test probe failed: {error}")
+
     while True:
         try:
             current_day = _health_today_key()
