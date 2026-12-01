@@ -15,6 +15,7 @@ import io
 import os
 import re
 import threading
+from urllib.parse import urlsplit, urlunsplit, quote
 import time
 from contextlib import contextmanager
 
@@ -112,6 +113,20 @@ def _fallback_connection_urls():
         urls.append(POOLER_URL)
     if FALLBACK_URL:
         urls.append(FALLBACK_URL)
+    # Test-only IPv4 discovery for Render -> Supabase connectivity.
+    if ((os.getenv("MISUKI_FAILOVER_TEST_MODE") or "").strip().lower() == "fail_first_2"
+        and not POOLER_URL and FALLBACK_URL):
+        try:
+            parsed = urlsplit(FALLBACK_URL)
+            project_ref = parsed.hostname.split(".")[1] if parsed.hostname and parsed.hostname.startswith("db.") else ""
+            if project_ref and parsed.password is not None:
+                for index in range(4):
+                    host = f"aws-{index}-eu-north-1.pooler.supabase.com"
+                    user = f"postgres.{project_ref}"
+                    auth = quote(user, safe="") + ":" + quote(parsed.password, safe="")
+                    urls.insert(0, urlunsplit(("postgresql", f"{auth}@{host}:5432", parsed.path or "/postgres", parsed.query, parsed.fragment)))
+        except Exception as exc:
+            print(f"⚠️ Test pooler discovery setup failed: {type(exc).__name__}")
     return list(dict.fromkeys(urls))
 
 def _connect_fallback(application_name: str):
