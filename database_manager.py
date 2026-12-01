@@ -38,6 +38,8 @@ _FAILURE_THRESHOLD = max(2, int(os.getenv("DATABASE_FAILOVER_FAILURE_THRESHOLD",
 _CONNECT_TIMEOUT = max(2, int(os.getenv("DATABASE_CONNECT_TIMEOUT", "5")))
 
 _lock = threading.RLock()
+_TEST_FAILURE_COUNT = 0
+
 _state = {
     "active": "primary",
     "consecutive_failures": 0,
@@ -440,7 +442,23 @@ def activate_emergency() -> bool:
 
 
 def check_primary() -> bool:
+    global _TEST_FAILURE_COUNT
     now = time.time()
+
+    # Test-only failure injection. Disabled unless explicitly enabled.
+    test_mode = (os.getenv("MISUKI_FAILOVER_TEST_MODE") or "").strip().lower()
+    if test_mode == "fail_first_2" and _TEST_FAILURE_COUNT < 2:
+        _TEST_FAILURE_COUNT += 1
+        with _lock:
+            _state["consecutive_failures"] += 1
+            _state["last_primary_failure"] = now
+            failures = _state["consecutive_failures"]
+        print(f"🧪 Simulated Neon weak signal ({failures}/{_FAILURE_THRESHOLD}).")
+        if failures == 1:
+            _prepare_backup_a()
+        else:
+            activate_emergency()
+        return False
     with _lock:
         if _state["active"] == "primary" and now - _state["last_primary_ok"] < _HEALTH_TTL:
             return True
@@ -456,14 +474,19 @@ def check_primary() -> bool:
 
         with _lock:
             had_a = _state["a_ready"]
+            active = _state["active"]
             _state["consecutive_failures"] = 0
             _state["last_primary_ok"] = now
             _state["last_primary_failure"] = 0.0
-            active = _state["active"]
+
+        if active == "fallback":
+            # Primary recovered after emergency mode: rebuild it from C and
+            # the journal before returning control to Neon.
+            return try_recover_primary()
 
         # A was only a warning-state snapshot. If Neon recovered before
         # promotion, delete it immediately.
-        if active == "primary" and had_a:
+        if had_a:
             delete_backup_a()
         return True
 
