@@ -856,11 +856,11 @@ class Music(commands.Cog):
                 except Exception:
                     pass
                 print(f"❌ Voice test FFmpeg exited: {stderr_text[-1200:] or 'no diagnostics'}")
-                await interaction.followup.send("❌ O teste de voz também falhou no FFmpeg. Vou usar os logs para localizar o problema.", ephemeral=True)
+                await interaction.followup.send("❌ The voice test also failed in FFmpeg. I will use the logs to locate the problem.", ephemeral=True)
                 return
 
             if not player.voice.is_playing():
-                await interaction.followup.send("❌ O teste de voz arrancou mas o Discord não entrou em reprodução.", ephemeral=True)
+                await interaction.followup.send("❌ The voice test started, but Discord did not begin playback.", ephemeral=True)
                 return
 
             connection = getattr(player.voice, "_connection", None)
