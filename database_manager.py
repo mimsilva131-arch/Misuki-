@@ -19,6 +19,7 @@ import threading
 import traceback
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
 from urllib.parse import urlsplit, urlunsplit, quote, parse_qsl, urlencode, unquote
+from urllib.request import Request, urlopen
 import time
 from contextlib import contextmanager
 
@@ -172,6 +173,29 @@ def _mogrify(cursor, query, vars):
     return rendered.decode("utf-8", "replace") if isinstance(rendered, bytes) else str(rendered)
 
 
+def _resolve_ipv4_https(host: str):
+    """Resolve an A record through HTTPS when the runtime DNS resolver is unavailable."""
+    endpoints = (
+        f"https://cloudflare-dns.com/dns-query?name={quote(host)}&type=A",
+        f"https://dns.google/resolve?name={quote(host)}&type=A",
+    )
+    for endpoint in endpoints:
+        try:
+            request = Request(endpoint, headers={"Accept": "application/dns-json", "User-Agent": "Misuki/1.0"})
+            with urlopen(request, timeout=min(3, _CONNECT_TIMEOUT)) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+            answers = [
+                str(item.get("data", "")).strip()
+                for item in (payload.get("Answer") or [])
+                if item.get("type") == 1 and item.get("data")
+            ]
+            if answers:
+                return answers
+        except Exception as exc:
+            print(f"⚠️ HTTPS DNS fallback failed: {type(exc).__name__}")
+    return []
+
+
 def _connect_managed(url: str, application_name: str):
     if not url:
         raise RuntimeError("Database connection string is not configured.")
@@ -202,26 +226,25 @@ def _connect_managed(url: str, application_name: str):
             f"host={params['host']} port={params['port']} "
             f"query_keys={[k for k, _ in parse_qsl(parsed.query, keep_blank_values=True)]}"
         )
+        addresses = []
         try:
-            executor = ThreadPoolExecutor(max_workers=1)
-            future = executor.submit(
-                socket.getaddrinfo,
+            addresses = socket.getaddrinfo(
                 params["host"],
                 int(params["port"]),
-                socket.AF_INET,
-                socket.SOCK_STREAM,
+                family=socket.AF_INET,
+                type=socket.SOCK_STREAM,
             )
-            try:
-                addresses = future.result(timeout=min(3, _CONNECT_TIMEOUT))
-            finally:
-                executor.shutdown(wait=False, cancel_futures=True)
-            if addresses:
-                params["hostaddr"] = addresses[0][4][0]
-                print(f"🧪 Fallback IPv4 resolved: {params['hostaddr']}")
-        except FutureTimeoutError:
-            raise TimeoutError("Fallback DNS resolution exceeded 3 seconds.")
         except OSError as exc:
-            print(f"⚠️ Fallback IPv4 resolution failed: {type(exc).__name__}")
+            print(f"⚠️ System DNS failed: {type(exc).__name__}; trying HTTPS DNS.")
+        if addresses:
+            params["hostaddr"] = addresses[0][4][0]
+            print(f"🧪 Fallback IPv4 resolved: {params['hostaddr']}")
+        else:
+            https_ips = _resolve_ipv4_https(params["host"])
+            if not https_ips:
+                raise RuntimeError("Could not resolve fallback database host over IPv4.")
+            params["hostaddr"] = https_ips[0]
+            print(f"🧪 Fallback IPv4 resolved via HTTPS DNS: {params['hostaddr']}")
 
         return psycopg2.connect(**{k: v for k, v in params.items() if v is not None})
 
