@@ -436,7 +436,7 @@
                         writeForm.appendChild(errorMessage);
                     }
 
-                    errorMessage.textContent = "Não foi possível enviar a avaliação. Tente novamente.";
+                    errorMessage.textContent = "Could not submit the review. Please try again.";
                 } finally {
                     window.clearTimeout(timeout);
                 }
