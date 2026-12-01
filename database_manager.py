@@ -610,20 +610,28 @@ def check_primary() -> bool:
             prepared = False
             if FALLBACK_URL:
                 try:
+                    print("🧪 Test A: connecting to fallback.")
                     source = _connect_fallback("misuki-test-backup-source")
                     target = _connect_fallback("misuki-test-backup-store")
                     try:
                         _set_statement_timeout(source)
                         _set_statement_timeout(target)
                         _ensure_failover_metadata(target)
-                        tables = _public_tables(source)
-                        if tables:
-                            _snapshot_into_schema(source, target, "misuki_backup_a", tables)
-                            with _lock:
-                                _state["a_ready"] = True
-                                _state["generation"] = "A"
-                            prepared = True
-                            print("🧪 Test Backup A prepared from healthy fallback state.")
+                        print("🧪 Test A: creating isolated probe table.")
+                        with target.cursor(cursor_factory=BaseCursor) as cur:
+                            cur.execute("CREATE TABLE IF NOT EXISTS public.misuki_failover_test_probe (id INTEGER PRIMARY KEY, marker TEXT NOT NULL)")
+                            cur.execute("TRUNCATE public.misuki_failover_test_probe")
+                            cur.execute("INSERT INTO public.misuki_failover_test_probe (id, marker) VALUES (1, 'A')")
+                            cur.execute("DROP SCHEMA IF EXISTS misuki_backup_a CASCADE")
+                            cur.execute("CREATE SCHEMA misuki_backup_a")
+                            cur.execute("CREATE TABLE misuki_backup_a.misuki_failover_test_probe (LIKE public.misuki_failover_test_probe INCLUDING ALL)")
+                            cur.execute("INSERT INTO misuki_backup_a.misuki_failover_test_probe SELECT * FROM public.misuki_failover_test_probe")
+                        target.commit()
+                        with _lock:
+                            _state["a_ready"] = True
+                            _state["generation"] = "A"
+                        prepared = True
+                        print("🧪 Test Backup A prepared from isolated fallback probe.")
                     finally:
                         source.close()
                         target.close()
@@ -634,7 +642,20 @@ def check_primary() -> bool:
                     _state["consecutive_failures"] = _FAILURE_THRESHOLD
                 _TEST_FAILURE_COUNT = 2
                 print("🧪 Test threshold reached after Backup A preparation; promoting Backup B.")
-                activate_emergency()
+                if activate_emergency():
+                    print("🧪 Test Backup B promotion succeeded; verifying Emergency Journal.")
+                    with _connect_managed(FALLBACK_URL, application_name="misuki-test-journal") as conn:
+                        with conn.cursor(cursor_factory=BaseCursor) as cur:
+                            cur.execute("UPDATE public.misuki_failover_test_probe SET marker = 'B' WHERE id = 1")
+                        conn.commit()
+                    with _connect_fallback("misuki-test-journal-check") as conn:
+                        with conn.cursor(cursor_factory=BaseCursor) as cur:
+                            cur.execute("SELECT COUNT(*) FROM misuki_failover_journal")
+                            journal_rows = cur.fetchone()[0]
+                    if journal_rows:
+                        print(f"🧪 Emergency Journal verified with {journal_rows} row(s).")
+                    else:
+                        print("⚠️ Emergency Journal verification returned zero rows.")
             return False
         activate_emergency()
         return False
