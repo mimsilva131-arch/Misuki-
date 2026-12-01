@@ -54,7 +54,7 @@ _state = {
 }
 
 _WRITE_RE = re.compile(
-    r"^\\s*(INSERT|UPDATE|DELETE|TRUNCATE|CREATE|ALTER|DROP|GRANT|REVOKE|COMMENT|REFRESH|CALL)\\b",
+    r"^\s*(INSERT|UPDATE|DELETE|TRUNCATE|CREATE|ALTER|DROP|GRANT|REVOKE|COMMENT|REFRESH|CALL)\b",
     re.IGNORECASE | re.DOTALL,
 )
 
@@ -644,3 +644,9 @@ def connection(*, application_name: str = "misuki"):
 
 def recover_if_possible() -> bool:
     return try_recover_primary()
+
+
+# Test-only bootstrap: when explicitly enabled, prepare Backup A while Neon is healthy.
+# This never activates fallback. The environment flag is removed after verification.
+if (os.getenv("MISUKI_FORCE_BACKUP_A") or "").strip().lower() in {"1", "true", "yes"}:
+    _prepare_backup_a()
