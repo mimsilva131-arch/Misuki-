@@ -9044,12 +9044,11 @@ def call():
 # =========================================================
 
 bot_process = None
-bot_lock_connection = None
-BOT_ADVISORY_LOCK_ID = 455245524
+bot_start_lock = threading.Lock()
 
 
 def start_discord_bot():
-    global bot_process, bot_lock_connection
+    global bot_process
 
     if not BOT_TOKEN:
         print("⚠️ Discord bot not started: DISCORD_BOT_TOKEN is not configured.")
@@ -9057,63 +9056,29 @@ def start_discord_bot():
 
     bot_path = os.path.join(BASE_DIR, "bot.py")
 
-    # Prefer the PostgreSQL advisory lock so zero-downtime deploys do not
-    # create competing Discord Gateway sessions. If PostgreSQL itself is
-    # unavailable, however, the bot must still be allowed to start: bot.py
-    # already handles database-backed features independently and Discord
-    # commands do not require PostgreSQL just to be registered/synchronised.
-    try:
-        lock_connection = managed_database_connection(application_name="misuki-bot-lock")
-        with lock_connection.cursor() as cursor:
-            cursor.execute(
-                "SELECT pg_try_advisory_lock(%s)",
-                (BOT_ADVISORY_LOCK_ID,)
-            )
-            acquired = bool(cursor.fetchone()[0])
-
-        if not acquired:
-            lock_connection.close()
-            print("ℹ️ Discord bot is already owned by another web process.")
+    # Render runs this web process as a single instance. Do not keep a
+    # PostgreSQL advisory-lock connection open just to guard the Discord
+    # subprocess: that persistent connection prevents Neon from reaching
+    # scale-to-zero and needlessly consumes compute time. Process-local
+    # locking is sufficient here; the bot itself remains independent from
+    # PostgreSQL availability.
+    with bot_start_lock:
+        if bot_process is not None and bot_process.poll() is None:
+            print("ℹ️ Discord bot process is already running.")
             return
 
-        bot_lock_connection = lock_connection
-
-        bot_process = subprocess.Popen(
-            [sys.executable, "-u", bot_path],
-            cwd=BASE_DIR
-        )
-        print(
-            f"🤖 Discord bot process started (PID {bot_process.pid}) "
-            f"with PostgreSQL ownership lock."
-        )
-        return
-
-    except Exception as error:
-        if bot_lock_connection:
-            try:
-                bot_lock_connection.close()
-            except Exception:
-                pass
-            bot_lock_connection = None
-
-        print(
-            "⚠️ PostgreSQL bot ownership lock is unavailable; "
-            f"starting the Discord bot without the database lock: {error}"
-        )
-
-    # Database-independent fallback. This keeps the Discord Gateway and
-    # application-command synchronisation available during a Neon outage.
-    try:
-        bot_process = subprocess.Popen(
-            [sys.executable, "-u", bot_path],
-            cwd=BASE_DIR
-        )
-        print(
-            f"🤖 Discord bot process started (PID {bot_process.pid}) "
-            "without PostgreSQL ownership lock."
-        )
-    except Exception as error:
-        print(f"❌ Could not start Discord bot: {error}")
+        try:
+            bot_process = subprocess.Popen(
+                [sys.executable, "-u", bot_path],
+                cwd=BASE_DIR
+            )
+            print(
+                f"🤖 Discord bot process started (PID {bot_process.pid}) "
+                "without a persistent PostgreSQL lock."
+            )
+        except Exception as error:
+            bot_process = None
+            print(f"❌ Could not start Discord bot process: {error}")
 
 
 def stop_discord_bot():
