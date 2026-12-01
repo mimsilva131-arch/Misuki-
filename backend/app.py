@@ -4096,7 +4096,7 @@ def get_review_replies(review_id, user_id=None):
         return []
 
     try:
-        with database_connection() as connection:
+        with managed_database_connection(application_name="misuki-news-publish") as connection:
             with connection.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cursor:
                 cursor.execute(
                     """
@@ -9658,7 +9658,10 @@ def app_news_read():
 @app.route("/api/app/news", methods=["POST"])
 def app_news_create():
     user=get_user()
-    if not user or not (is_admin(user) or (OWNER_DISCORD_ID and str(user.get("id") or "") == str(OWNER_DISCORD_ID))):
+    current_user_id=str(user.get("id") or "").strip() if user else ""
+    is_owner=bool(OWNER_DISCORD_ID and current_user_id == str(OWNER_DISCORD_ID).strip())
+    is_configured_admin=bool(current_user_id and current_user_id in ADMIN_DISCORD_IDS)
+    if not user or not (is_owner or is_configured_admin or is_admin(user)):
         return jsonify({"ok":False,"error":"Staff access required."}),403
     payload=request.get_json(silent=True) or {}
     title=str(payload.get("title") or "").strip()
@@ -9723,7 +9726,11 @@ def app_news_create():
 @app.route("/api/app/news/access", methods=["GET"])
 def app_news_access():
     user=get_user()
-    return jsonify({"authenticated":bool(user),"staff":bool(user and is_admin(user))})
+    current_user_id=str(user.get("id") or "").strip() if user else ""
+    is_owner=bool(OWNER_DISCORD_ID and current_user_id == str(OWNER_DISCORD_ID).strip())
+    is_configured_admin=bool(current_user_id and current_user_id in ADMIN_DISCORD_IDS)
+    staff=bool(user and (is_owner or is_configured_admin or is_admin(user)))
+    return jsonify({"authenticated":bool(user),"staff":staff,"owner":is_owner,"configured_admin":is_configured_admin})
 
 @app.route("/api/app/licenses", methods=["GET"])
 def app_licenses():
@@ -9749,5 +9756,4 @@ def app_licenses():
     except Exception as error:
         print(f"❌ App license list error: {error}")
         return jsonify({"ok":False,"licenses":[],"error":"Licenses are temporarily unavailable."}),503
-
 
