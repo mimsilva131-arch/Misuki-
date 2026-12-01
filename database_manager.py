@@ -226,23 +226,11 @@ def _connect_managed(url: str, application_name: str):
             f"host={params['host']} port={params['port']} "
             f"query_keys={[k for k, _ in parse_qsl(parsed.query, keep_blank_values=True)]}"
         )
-        addresses = []
-        try:
-            addresses = socket.getaddrinfo(
-                params["host"],
-                int(params["port"]),
-                family=socket.AF_INET,
-                type=socket.SOCK_STREAM,
-            )
-        except OSError as exc:
-            print(f"⚠️ System DNS failed: {type(exc).__name__}; trying HTTPS DNS.")
-        if addresses:
-            params["hostaddr"] = addresses[0][4][0]
-            print(f"🧪 Fallback IPv4 resolved: {params['hostaddr']}")
-        else:
-            https_ips = _resolve_ipv4_https(params["host"])
-            if not https_ips:
-                raise RuntimeError("Could not resolve fallback database host over IPv4.")
+        # Render can occasionally have a broken libc resolver path. Prefer
+        # DNS-over-HTTPS here so failover detection cannot be trapped in
+        # getaddrinfo() before psycopg's connect_timeout is reached.
+        https_ips = _resolve_ipv4_https(params["host"])
+        if https_ips:
             params["hostaddr"] = https_ips[0]
             print(f"🧪 Fallback IPv4 resolved via HTTPS DNS: {params['hostaddr']}")
 
