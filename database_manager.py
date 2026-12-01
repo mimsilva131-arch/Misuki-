@@ -32,6 +32,7 @@ FALLBACK_URL = (
     or os.getenv("DATABASE_FALLBACK_URL")
     or ""
 ).strip()
+POOLER_URL = (os.getenv("SUPABASE_POOLER_URL") or "").strip()
 
 _HEALTH_TTL = float(os.getenv("DATABASE_FAILOVER_HEALTH_TTL", "5"))
 _FAILURE_THRESHOLD = max(2, int(os.getenv("DATABASE_FAILOVER_FAILURE_THRESHOLD", "2")))
