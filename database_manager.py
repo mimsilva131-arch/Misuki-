@@ -610,19 +610,23 @@ def check_primary() -> bool:
             prepared = False
             if FALLBACK_URL:
                 try:
-                    fallback = _connect_fallback("misuki-test-backup-source")
+                    source = _connect_fallback("misuki-test-backup-source")
+                    target = _connect_fallback("misuki-test-backup-store")
                     try:
-                        _ensure_failover_metadata(fallback)
-                        tables = _public_tables(fallback)
+                        _set_statement_timeout(source)
+                        _set_statement_timeout(target)
+                        _ensure_failover_metadata(target)
+                        tables = _public_tables(source)
                         if tables:
-                            _snapshot_into_schema(fallback, fallback, "misuki_backup_a", tables)
+                            _snapshot_into_schema(source, target, "misuki_backup_a", tables)
                             with _lock:
                                 _state["a_ready"] = True
                                 _state["generation"] = "A"
                             prepared = True
                             print("🧪 Test Backup A prepared from healthy fallback state.")
                     finally:
-                        fallback.close()
+                        source.close()
+                        target.close()
                 except Exception as exc:
                     print(f"⚠️ Test fallback snapshot failed: {type(exc).__name__}: {exc}")
             if prepared:
