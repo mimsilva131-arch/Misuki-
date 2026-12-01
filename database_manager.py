@@ -16,6 +16,7 @@ import os
 import re
 import socket
 import threading
+import traceback
 from urllib.parse import urlsplit, urlunsplit, quote, parse_qsl, urlencode, unquote
 import time
 from contextlib import contextmanager
@@ -652,6 +653,7 @@ def check_primary() -> bool:
                         source.close()
                 except Exception as exc:
                     print(f"⚠️ Test fallback snapshot failed: {type(exc).__name__}: {exc}")
+                    print("🧪 Fallback trace:\n" + "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))[-1800:]
             if prepared:
                 with _lock:
                     _state["consecutive_failures"] = _FAILURE_THRESHOLD
