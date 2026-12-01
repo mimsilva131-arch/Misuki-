@@ -182,9 +182,9 @@ def _connect_managed(url: str, application_name: str):
     if not url:
         raise RuntimeError("Database connection string is not configured.")
 
-    # Keep host/hostaddr handling deterministic. Some Supabase connection
-    # strings include a hostaddr query parameter containing a hostname; libpq
-    # rejects that value before it can even attempt the connection.
+    # Use the connection URL's hostname directly. The transaction pooler is
+    # already the IPv4-compatible route selected for Render; forcing
+    # hostaddr here is unsafe because libpq requires a literal IP.
     parsed = urlsplit(url)
     query = [
         (key, value)
@@ -194,29 +194,13 @@ def _connect_managed(url: str, application_name: str):
     clean_url = urlunsplit(
         (parsed.scheme, parsed.netloc, parsed.path, urlencode(query), parsed.fragment)
     )
-
-    kwargs = {
-        "sslmode": "require",
-        "connect_timeout": _CONNECT_TIMEOUT,
-        "application_name": application_name,
-        "cursor_factory": FailoverCursor,
-    }
-
-    # If IPv4 resolution succeeds, provide hostaddr separately while keeping
-    # the original hostname in the connection string for TLS/SNI validation.
-    host = parsed.hostname
-    port = parsed.port or 5432
-    if host:
-        try:
-            addresses = socket.getaddrinfo(
-                host, port, family=socket.AF_INET, type=socket.SOCK_STREAM
-            )
-            if addresses:
-                kwargs["hostaddr"] = addresses[0][4][0]
-        except OSError:
-            pass
-
-    return psycopg2.connect(clean_url, **kwargs)
+    return psycopg2.connect(
+        clean_url,
+        sslmode="require",
+        connect_timeout=_CONNECT_TIMEOUT,
+        application_name=application_name,
+        cursor_factory=FailoverCursor,
+    )
 
 def _ensure_failover_metadata(conn):
     with conn.cursor(cursor_factory=BaseCursor) as cur:
