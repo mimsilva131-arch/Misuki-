@@ -199,6 +199,14 @@ def _connect_managed(url: str, application_name: str):
                 params["sslmode"] = value or "require"
             elif key:
                 params[key] = value
+        try:
+            addresses = socket.getaddrinfo(
+                params["host"], int(params["port"]), family=socket.AF_INET, type=socket.SOCK_STREAM
+            )
+            if addresses:
+                params["hostaddr"] = addresses[0][4][0]
+        except OSError:
+            pass
         return psycopg2.connect(**{k: v for k, v in params.items() if v is not None})
 
     # Keyword-style libpq connection string.
