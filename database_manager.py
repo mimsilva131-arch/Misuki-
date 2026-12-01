@@ -14,6 +14,7 @@ from __future__ import annotations
 import io
 import os
 import re
+import socket
 import threading
 from urllib.parse import urlsplit, urlunsplit, quote
 import time
@@ -133,66 +134,23 @@ def _connect_fallback(application_name: str):
     last_error = None
     for url in _fallback_connection_urls():
         try:
+            parsed = urlsplit(url)
+            host = parsed.hostname or ""
+            port = parsed.port or 5432
+            try:
+                ipv4 = socket.getaddrinfo(host, port, family=socket.AF_INET, type=socket.SOCK_STREAM)
+                if not ipv4:
+                    raise OSError("no IPv4 address")
+            except Exception as dns_exc:
+                last_error = dns_exc
+                print(f"⚠️ Fallback route skipped: {host}:{port} has no IPv4 DNS result ({type(dns_exc).__name__})")
+                continue
+            print(f"🧪 Fallback route probe: {host}:{port} has IPv4 DNS; connecting.")
             return _connect_managed(url, application_name)
         except Exception as exc:
             last_error = exc
             print(f"⚠️ Fallback database route failed: {type(exc).__name__}")
     raise last_error or RuntimeError("Fallback database connection is not configured.")
-
-
-class FailoverCursor(BaseCursor):
-    """Cursor that journals successful writes while fallback is active."""
-
-    def execute(self, query, vars=None):
-        result = super().execute(query, vars)
-        self._journal_if_needed(query, vars)
-        return result
-
-    def executemany(self, query, vars_list):
-        result = super().executemany(query, vars_list)
-        try:
-            if _WRITE_RE.match(_query_text(query)):
-                for params in vars_list:
-                    self._journal_sql(_mogrify(self, query, params))
-        except Exception as exc:
-            print(f"⚠️ Emergency journal could not record executemany: {exc}")
-        return result
-
-    def _journal_if_needed(self, query, vars):
-        try:
-            text_query = _query_text(query)
-            if not _WRITE_RE.match(text_query):
-                return
-            if "misuki_failover_journal" in text_query.lower():
-                return
-            with _lock:
-                emergency = _state["active"] == "fallback"
-            if emergency:
-                self._journal_sql(_mogrify(self, query, vars))
-        except Exception as exc:
-            print(f"⚠️ Emergency journal could not record write: {exc}")
-
-    def _journal_sql(self, rendered_sql: str):
-        conn = self.connection
-        if conn.closed:
-            return
-        with conn.cursor(cursor_factory=BaseCursor) as journal_cursor:
-            journal_cursor.execute(
-                """
-                INSERT INTO misuki_failover_journal
-                    (created_at, sql_text)
-                VALUES (%s, %s)
-                """,
-                (time.time(), rendered_sql),
-            )
-
-
-class ManagedConnection(BaseConnection):
-    """Connection subclass used so every application cursor is journal-aware."""
-
-    pass
-
-
 def _query_text(query) -> str:
     if isinstance(query, bytes):
         return query.decode("utf-8", "replace")
