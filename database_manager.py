@@ -186,6 +186,7 @@ def _connect_managed(url: str, application_name: str):
     # remove hostaddr when it contains a hostname (Supabase connection strings
     # sometimes expose that form); libpq requires hostaddr to be a literal IP.
     parsed = urlsplit(url)
+    print(f"🧪 Fallback connection format: scheme={parsed.scheme or "keyword"} host={parsed.hostname or "unset"} port={parsed.port or "unset"} query_keys={[k for k, _ in parse_qsl(parsed.query, keep_blank_values=True)]}")
     if parsed.scheme in {"postgresql", "postgres"} and parsed.hostname:
         params = {
             "host": parsed.hostname,
