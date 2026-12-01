@@ -39,6 +39,7 @@ _CONNECT_TIMEOUT = max(2, int(os.getenv("DATABASE_CONNECT_TIMEOUT", "5")))
 
 _lock = threading.RLock()
 _TEST_FAILURE_COUNT = 0
+_FORCE_BACKUP_A_DONE = False
 
 _state = {
     "active": "primary",
@@ -442,8 +443,14 @@ def activate_emergency() -> bool:
 
 
 def check_primary() -> bool:
-    global _TEST_FAILURE_COUNT
+    global _TEST_FAILURE_COUNT, _FORCE_BACKUP_A_DONE
     now = time.time()
+
+    # Controlled one-shot Backup A preparation for the isolated Test environment.
+    if (os.getenv("MISUKI_FORCE_BACKUP_A") or "").strip().lower() in {"1", "true", "yes"} and not _FORCE_BACKUP_A_DONE:
+        if _prepare_backup_a():
+            _FORCE_BACKUP_A_DONE = True
+            print("🧪 Forced Backup A preparation completed; Neon remains primary.")
 
     # Test-only failure injection. Disabled unless explicitly enabled.
     test_mode = (os.getenv("MISUKI_FAILOVER_TEST_MODE") or "").strip().lower()
