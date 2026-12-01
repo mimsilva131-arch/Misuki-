@@ -460,12 +460,16 @@ def _prepare_backup_a():
 
     primary = fallback = None
     try:
+        print("🧪 Backup A: connecting to Neon...")
         primary = _connect(PRIMARY_URL, application_name="misuki-backup-a-source")
+        print("🧪 Backup A: connecting to fallback...")
         fallback = _connect_fallback("misuki-backup-a-store")
+        print("🧪 Backup A: reading Neon tables...")
         _ensure_failover_metadata(fallback)
         tables = _public_tables(primary)
         if not tables:
             raise RuntimeError("Neon public schema has no application tables.")
+        print(f"🧪 Backup A: snapshotting {len(tables)} tables...")
         _snapshot_into_schema(primary, fallback, "misuki_backup_a", tables)
         with _lock:
             _state["a_ready"] = True
@@ -473,7 +477,7 @@ def _prepare_backup_a():
         print("🛟 Backup A prepared from healthy Neon state.")
         return True
     except Exception as exc:
-        print(f"⚠️ Could not prepare Backup A: {exc}")
+        print(f"⚠️ Could not prepare Backup A: {type(exc).__name__}: {exc}")
         return False
     finally:
         for conn in (primary, fallback):
