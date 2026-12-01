@@ -107,21 +107,8 @@ def _set_statement_timeout(conn, milliseconds=None):
 
 
 def _fallback_connection_urls():
-    """Return configured Supabase fallback routes without parsing libpq strings."""
-    urls = []
-    for raw in (POOLER_URL, FALLBACK_URL):
-        if not raw:
-            continue
-        # Only PostgreSQL URIs can safely be rewritten to transaction mode.
-        # Keyword-style libpq strings are passed through unchanged.
-        parsed = urlsplit(raw) if raw.startswith(("postgresql://", "postgres://")) else None
-        if parsed and parsed.hostname and parsed.port == 5432 and parsed.hostname.endswith(".pooler.supabase.com"):
-            transaction = parsed._replace(
-                netloc=parsed.netloc.rsplit(":", 1)[0] + ":6543"
-            ).geturl()
-            urls.append(transaction)
-        urls.append(raw)
-    return list(dict.fromkeys(urls))
+    """Return configured Supabase routes exactly as supplied by Render."""
+    return list(dict.fromkeys([u for u in (POOLER_URL, FALLBACK_URL) if u]))
 
 
 def _connect_fallback(application_name: str):
