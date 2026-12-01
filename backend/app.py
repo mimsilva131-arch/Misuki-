@@ -8037,7 +8037,7 @@ def send_web_push_notification(user_id, title, body, url="/advertise/status"):
     sent = 0
 
     try:
-        with database_connection() as connection:
+        with managed_database_connection(application_name="misuki-notifications") as connection:
             with connection.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cursor:
                 cursor.execute(
                     """
@@ -8256,7 +8256,7 @@ def unsubscribe_notifications():
     if not endpoint:
         return jsonify({"error":"Invalid notification subscription."}),400
     try:
-        with database_connection() as connection:
+        with managed_database_connection(application_name="misuki-notifications") as connection:
             with connection.cursor() as cursor:
                 cursor.execute("DELETE FROM notification_subscriptions WHERE user_id=%s AND endpoint=%s",(str(user.get("id")),endpoint))
             connection.commit()
@@ -9570,7 +9570,7 @@ def app_news():
     """Return staff-published news and the authenticated user's unread count."""
     user=get_user()
     try:
-        with database_connection() as connection:
+        with managed_database_connection(application_name="misuki-news") as connection:
             with connection.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cursor:
                 cursor.execute("""
                     CREATE TABLE IF NOT EXISTS app_news_items (
@@ -9633,7 +9633,7 @@ def app_news_read():
         ids=[ids]
     try:
         news_ids=[int(x) for x in ids if str(x).isdigit()]
-        with database_connection() as connection:
+        with managed_database_connection(application_name="misuki-news") as connection:
             with connection.cursor() as cursor:
                 cursor.execute("""
                     CREATE TABLE IF NOT EXISTS app_news_reads (
@@ -9658,7 +9658,7 @@ def app_news_read():
 @app.route("/api/app/news", methods=["POST"])
 def app_news_create():
     user=get_user()
-    if not user or not is_admin(user):
+    if not user or not (is_admin(user) or (OWNER_DISCORD_ID and str(user.get("id") or "") == str(OWNER_DISCORD_ID))):
         return jsonify({"ok":False,"error":"Staff access required."}),403
     payload=request.get_json(silent=True) or {}
     title=str(payload.get("title") or "").strip()
