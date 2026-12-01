@@ -12,6 +12,7 @@ This is event-driven: there are no periodic backups.
 from __future__ import annotations
 
 import io
+import json
 import os
 import re
 import socket
