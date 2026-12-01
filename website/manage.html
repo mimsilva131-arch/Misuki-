@@ -63,30 +63,30 @@ Misuki
                     </div>
 
                     <div class="license-detail">
-                        <span data-i18n="license.key">Chave da licença</span>
+                        <span data-i18n="license.key">License key</span>
                         <strong class="license-key">{{ license_data[1] }}</strong>
                     </div>
 
                     <div class="license-detail">
-                        <span data-i18n="license.expires">Expira em</span>
+                        <span data-i18n="license.expires">Expires</span>
                         <strong>
                             {% if license_data[3] %}
                                 {{ license_data[3]|short_datetime }}
                             {% else %}
-                                <span data-i18n="license.never">Sem data de expiração</span>
+                                <span data-i18n="license.never">No expiration date</span>
                             {% endif %}
                         </strong>
                     </div>
 
                     <div class="license-detail">
-                        <span data-i18n="license.created">Criada em</span>
+                        <span data-i18n="license.created">Created</span>
                         <strong>{{ license_data[4]|short_datetime }}</strong>
                     </div>
                 </div>
             {% else %}
                 <div class="license-empty">
-                    <strong data-i18n="license.no_license_title">Sem licença</strong>
-                    <span data-i18n="license.no_license">Este servidor não tem uma licença registada.</span>
+                    <strong data-i18n="license.no_license_title">No license</strong>
+                    <span data-i18n="license.no_license">This server does not have a registered license.</span>
                 </div>
             {% endif %}
         </div>
