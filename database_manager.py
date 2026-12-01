@@ -207,15 +207,13 @@ def _connect_managed(url: str, application_name: str):
             f"host={params['host']} port={params['port']} "
             f"query_keys={[k for k, _ in parse_qsl(parsed.query, keep_blank_values=True)]}"
         )
-        # Render can occasionally have a broken libc resolver path. Prefer
-        # DNS-over-HTTPS here so failover detection cannot be trapped in
-        # getaddrinfo() before psycopg's connect_timeout is reached.
-        https_ips = _resolve_ipv4_https(params["host"])
-        if https_ips:
-            params["hostaddr"] = https_ips[0]
-            print(f"🧪 Fallback IPv4 selected: {params['hostaddr']}")
-
-        return psycopg2.connect(**{k: v for k, v in params.items() if v is not None})
+        # Let libpq perform DNS and TCP connection handling with its
+        # explicit connect_timeout. Do not depend on a separate resolver.
+        started = time.monotonic()
+        print("🧪 Fallback PostgreSQL connect started.")
+        conn = psycopg2.connect(**{k: v for k, v in params.items() if v is not None})
+        print(f"🧪 Fallback PostgreSQL connected in {time.monotonic() - started:.2f}s.")
+        return conn
 
     clean = re.sub(r'(?i)(?:^|\s)hostaddr=(?:\'[^\']*\'|"[^"]*"|\S+)', "", url)
     clean = re.sub(r"\s+", " ", clean).strip()
