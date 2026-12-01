@@ -918,3 +918,44 @@ def connection(*, application_name: str = "misuki"):
 
 def recover_if_possible() -> bool:
     return try_recover_primary()
+
+def _autorun_controlled_failover_test():
+    """Run the deterministic failover test on Test only when explicitly enabled."""
+    mode=(os.getenv("MISUKI_FAILOVER_TEST_MODE") or "").strip().lower()
+    autorun=(os.getenv("MISUKI_FAILOVER_TEST_AUTORUN") or "").strip().lower()
+    if mode!="fail_first_2" or autorun not in {"1","true","yes"}:
+        return
+    print("🧪 AUTORUN: deterministic failover test starting.")
+    try:
+        first=check_primary()
+        print(f"🧪 AUTORUN: first probe returned {first}; state={status()}")
+        recovered=try_recover_primary()
+        print(f"🧪 AUTORUN: first recovery returned {recovered}; state={status()}")
+        # Reset only the in-memory test counters/state for the second independent run.
+        global _TEST_FAILURE_COUNT, _FORCE_BACKUP_A_DONE
+        with _lock:
+            _state.update({
+                "active":"primary",
+                "consecutive_failures":0,
+                "last_primary_ok":0.0,
+                "last_primary_failure":0.0,
+                "emergency_started":0.0,
+                "generation":"A",
+                "a_ready":False,
+                "b_ready":False,
+                "recovery_in_progress":False,
+            })
+        _TEST_FAILURE_COUNT=0
+        _FORCE_BACKUP_A_DONE=False
+        second=check_primary()
+        print(f"🧪 AUTORUN: second probe returned {second}; state={status()}")
+        recovered2=try_recover_primary()
+        print(f"🧪 AUTORUN: second recovery returned {recovered2}; state={status()}")
+        if recovered and recovered2:
+            print("✅ AUTORUN: deterministic failover test completed twice.")
+        else:
+            print("❌ AUTORUN: deterministic failover test did not fully recover.")
+    except Exception as exc:
+        print(f"❌ AUTORUN: deterministic failover test crashed: {type(exc).__name__}: {exc}")
+
+_autorun_controlled_failover_test()
