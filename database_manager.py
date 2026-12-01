@@ -569,3 +569,128 @@ def check_primary() -> bool:
 
 
 def delete_backup_a():
+    if not FALLBACK_URL:
+        return
+    try:
+        with _connect(FALLBACK_URL, application_name="misuki-delete-backup-a") as conn:
+            _clear_schema(conn, "misuki_backup_a")
+        with _lock:
+            _state["a_ready"] = False
+        print("🧹 Backup A removed after primary recovery.")
+    except Exception as exc:
+        print(f"⚠️ Could not remove Backup A: {exc}")
+
+def _rebuild_primary_from_fallback():
+    primary = fallback = None
+    try:
+        primary = _connect(PRIMARY_URL, application_name="misuki-recovery-target")
+        fallback = _connect(FALLBACK_URL, application_name="misuki-recovery-source")
+        _ensure_failover_metadata(fallback)
+        tables = _verify_schema(primary, fallback)
+
+        # C is a frozen snapshot of the active B + all committed journaled
+        # writes. The public fallback tables already contain B + journal.
+        _snapshot_into_schema(fallback, fallback, "misuki_backup_c", tables)
+
+        # Rebuild Neon from C.
+        _replace_public_from_source(fallback, primary, tables)
+        _validate_same_data(fallback, primary, tables)
+
+        # Only after validation is A discarded. B remains as the latest
+        # emergency copy and C is kept as the recovery audit snapshot.
+        delete_backup_a()
+
+        with fallback.cursor(cursor_factory=BaseCursor) as cur:
+            cur.execute("TRUNCATE misuki_failover_journal")
+        fallback.commit()
+
+        return True
+    except Exception as exc:
+        print(f"❌ Primary recovery validation failed: {exc}")
+        return False
+    finally:
+        for conn in (primary, fallback):
+            if conn:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+
+
+def try_recover_primary() -> bool:
+    with _lock:
+        if _state["active"] != "fallback" or _state["recovery_in_progress"]:
+            return _state["active"] == "primary"
+        _state["recovery_in_progress"] = True
+
+    try:
+        if not PRIMARY_URL:
+            return False
+
+        with _connect(PRIMARY_URL, application_name="misuki-primary-recovery-check") as conn:
+            with conn.cursor(cursor_factory=BaseCursor) as cur:
+                cur.execute("SELECT 1")
+                cur.fetchone()
+
+        if not _rebuild_primary_from_fallback():
+            return False
+
+        with _lock:
+            _state["active"] = "primary"
+            _state["consecutive_failures"] = 0
+            _state["last_primary_ok"] = time.time()
+            _state["last_primary_failure"] = 0.0
+            _state["emergency_started"] = 0.0
+            _state["generation"] = "C"
+            _state["b_ready"] = True
+        print("🟢 Neon restored from Backup C (Backup B + Emergency Journal).")
+        return True
+    finally:
+        with _lock:
+            _state["recovery_in_progress"] = False
+
+
+def get_connection(*, application_name: str = "misuki"):
+    with _lock:
+        active = _state["active"]
+
+    if active == "fallback":
+        return _connect_managed(FALLBACK_URL, application_name)
+
+    try:
+        return _connect_managed(PRIMARY_URL, application_name)
+    except Exception as primary_error:
+        print(f"⚠️ Primary database connection failed: {primary_error}")
+        with _lock:
+            _state["consecutive_failures"] += 1
+            failures = _state["consecutive_failures"]
+
+        if failures == 1:
+            _prepare_backup_a()
+
+        if failures >= _FAILURE_THRESHOLD and activate_emergency():
+            return _connect_managed(FALLBACK_URL, application_name)
+
+        raise
+
+
+@contextmanager
+def connection(*, application_name: str = "misuki"):
+    conn = get_connection(application_name=application_name)
+    try:
+        yield conn
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        raise
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+
+def recover_if_possible() -> bool:
+    return try_recover_primary()
