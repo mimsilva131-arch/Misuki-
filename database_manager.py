@@ -450,6 +450,12 @@ def _clear_schema(conn, schema_name):
 
 def _prepare_backup_a():
     if not FALLBACK_URL or not PRIMARY_URL:
+        print(
+            "⚠️ Backup A cannot start: "
+            f"primary_configured={bool(PRIMARY_URL)} "
+            f"fallback_configured={bool(FALLBACK_URL)} "
+            f"pooler_configured={bool(POOLER_URL)}"
+        )
         return False
 
     primary = fallback = None
