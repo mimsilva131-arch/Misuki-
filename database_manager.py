@@ -96,55 +96,17 @@ def _connect(url: str, *, application_name: str = "misuki-db", logging=False):
 
 
 def _fallback_connection_urls():
-    """Prefer the exact Supabase Session Pooler URL configured in Render."""
+    """Return only explicitly configured Supabase routes.
+
+    Never derive a Supavisor hostname from the project region: Supabase pooler
+    hostnames are deployment-specific and must come from the Connect details.
+    """
     urls = []
     if POOLER_URL:
         urls.append(POOLER_URL)
     if FALLBACK_URL:
         urls.append(FALLBACK_URL)
-    try:
-        # Parse the connection URL without asking urllib to interpret the host
-        # as an IP literal. Some Supabase URLs trigger a ValueError there when
-        # the hostname is resolved through Render's network stack.
-        from urllib.parse import quote, unquote
-        import re as _re
-
-        match = _re.match(
-            r"^postgres(?:ql)?://(?P<user>[^:/@]+)(?::(?P<password>[^@]*))?@(?P<host>[^:/]+)(?::(?P<port>\\d+))?(?:/(?P<db>[^?]*))?(?:\\?(?P<query>.*))?$",
-            FALLBACK_URL,
-        )
-        if not match:
-            raise ValueError("Supabase connection URL format could not be parsed")
-
-        host = (match.group("host") or "").lower()
-        if host.startswith("db.") and host.endswith(".supabase.co"):
-            project_ref = host[3:-len(".supabase.co")]
-            region_map = {
-                "aolzesnaghzchuykdbws": "eu-north-1",
-                "xqpytqxhdifpythbhzow": "eu-west-1",
-            }
-            region = (os.getenv("SUPABASE_POOLER_REGION") or "").strip() or region_map.get(project_ref, "")
-            if region:
-                pooler_host = f"aws-0-{region}.pooler.supabase.com"
-                username = unquote(match.group("user") or "")
-                if username == "postgres":
-                    username = f"postgres.{project_ref}"
-                password = match.group("password")
-                auth = quote(username, safe="")
-                if password is not None:
-                    # Passwords in Supabase URLs can contain URL-significant
-                    # characters. Encode them before constructing the pooler
-                    # URL so the generated fallback route is always valid.
-                    auth += ":" + quote(unquote(password), safe="")
-                # Prefer Supavisor transaction pooling for the app. Keep the
-                # session pooler as a second route because availability can
-                # differ between the two ports.
-                urls.append(f"postgresql://{auth}@{pooler_host}:6543/postgres")
-                urls.append(f"postgresql://{auth}@{pooler_host}:5432/postgres")
-    except Exception as exc:
-        print(f"⚠️ Could not derive Supabase pooler route: {exc}")
     return list(dict.fromkeys(urls))
-
 
 def _connect_fallback(application_name: str):
     last_error = None
