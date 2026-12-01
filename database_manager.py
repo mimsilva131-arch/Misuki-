@@ -107,21 +107,18 @@ def _set_statement_timeout(conn, milliseconds=None):
 
 
 def _fallback_connection_urls():
-    """Return explicit Supabase fallback routes, preferring transaction mode.
-
-    Render's free IPv4 runtime can otherwise sit behind a session-pooler queue.
-    Transaction mode (6543) is IPv4-only and designed for short-lived database
-    work, which is exactly how failover snapshots and journal operations are
-    executed here.
-    """
+    """Return configured Supabase fallback routes without parsing libpq strings."""
     urls = []
     for raw in (POOLER_URL, FALLBACK_URL):
         if not raw:
             continue
-        parsed = urlsplit(raw)
-        host = parsed.hostname or ""
-        if host.endswith(".pooler.supabase.com") and (parsed.port or 5432) == 5432:
-            transaction = parsed._replace(netloc=parsed.netloc.rsplit(":", 1)[0] + ":6543").geturl()
+        # Only PostgreSQL URIs can safely be rewritten to transaction mode.
+        # Keyword-style libpq strings are passed through unchanged.
+        parsed = urlsplit(raw) if raw.startswith(("postgresql://", "postgres://")) else None
+        if parsed and parsed.hostname and parsed.port == 5432 and parsed.hostname.endswith(".pooler.supabase.com"):
+            transaction = parsed._replace(
+                netloc=parsed.netloc.rsplit(":", 1)[0] + ":6543"
+            ).geturl()
             urls.append(transaction)
         urls.append(raw)
     return list(dict.fromkeys(urls))
