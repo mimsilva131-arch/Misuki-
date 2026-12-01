@@ -132,7 +132,14 @@ def _fallback_connection_urls():
                 password = match.group("password")
                 auth = quote(username, safe="")
                 if password is not None:
-                    auth += ":" + password
+                    # Passwords in Supabase URLs can contain URL-significant
+                    # characters. Encode them before constructing the pooler
+                    # URL so the generated fallback route is always valid.
+                    auth += ":" + quote(unquote(password), safe="")
+                # Prefer Supavisor transaction pooling for the app. Keep the
+                # session pooler as a second route because availability can
+                # differ between the two ports.
+                urls.append(f"postgresql://{auth}@{pooler_host}:6543/postgres")
                 urls.append(f"postgresql://{auth}@{pooler_host}:5432/postgres")
     except Exception as exc:
         print(f"⚠️ Could not derive Supabase pooler route: {exc}")
