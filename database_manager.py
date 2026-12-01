@@ -95,10 +95,12 @@ def _connect(url: str, *, application_name: str = "misuki-db", logging=False):
 
 
 def _fallback_connection_urls():
-    """Return the configured Supabase URL plus a robust IPv4-friendly pooler route."""
-    if not FALLBACK_URL:
-        return []
-    urls = [FALLBACK_URL]
+    """Prefer the exact Supabase Session Pooler URL configured in Render."""
+    urls = []
+    if POOLER_URL:
+        urls.append(POOLER_URL)
+    if FALLBACK_URL:
+        urls.append(FALLBACK_URL)
     try:
         # Parse the connection URL without asking urllib to interpret the host
         # as an IP literal. Some Supabase URLs trigger a ValueError there when
