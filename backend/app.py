@@ -273,6 +273,32 @@ COOKIE_SECURE = (
 
 app.config["PROPAGATE_EXCEPTIONS"] = True
 
+# Dedicated Test-only failover validation. It starts from the first live
+# request, so Flask/Discord/database startup has already completed far enough
+# for the validator to run without import-time races.
+_AUTO_FAILOVER_STARTED = False
+
+@app.before_request
+def autorun_test_failover_after_readiness():
+    global _AUTO_FAILOVER_STARTED
+    if _AUTO_FAILOVER_STARTED:
+        return
+    if (os.getenv("MISUKI_FAILOVER_TEST_MODE") or "").strip().lower() != "full":
+        return
+    if (os.getenv("MISUKI_FAILOVER_TEST_AUTORUN") or "").strip().lower() not in {"1", "true", "yes"}:
+        return
+    _AUTO_FAILOVER_STARTED = True
+    print("🧪 AUTORUN: first live request detected; scheduling controlled failover validation.")
+    try:
+        from database_manager import _autorun_controlled_failover_test
+        timer = threading.Timer(10.0, _autorun_controlled_failover_test)
+        timer.daemon = False
+        timer.name = "misuki-failover-test-ready"
+        timer.start()
+    except Exception as exc:
+        print(f"❌ Could not schedule controlled failover test: {type(exc).__name__}: {exc}")
+
+
 @app.route("/api/test/failover", methods=["GET"])
 def controlled_failover_test():
     """Run the deterministic failover validation only on the Test service."""
