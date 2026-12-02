@@ -69,6 +69,38 @@ class TriggerManager(commands.Cog):
         except Exception as error:
             print(f"❌ Trigger database error: {error}")
 
+    def _authorized(self, interaction):
+        guild = interaction.guild
+        if guild is None:
+            return False
+        if getattr(guild, "owner_id", None) == interaction.user.id:
+            return True
+        if getattr(interaction.user.guild_permissions, "administrator", False):
+            return True
+        config = self.bot.get_cog("Config")
+        if config is not None:
+            try:
+                role_ids = config.get_roles(guild.id, "staff") or []
+                user_role_ids = {role.id for role in getattr(interaction.user, "roles", [])}
+                if any(int(role_id) in user_role_ids for role_id in role_ids):
+                    return True
+            except Exception:
+                pass
+        try:
+            owner_id = int(os.getenv("OWNER_ID", "0") or "0")
+        except (TypeError, ValueError):
+            owner_id = 0
+        return bool(owner_id and interaction.user.id == owner_id)
+
+    async def _require_authorized(self, interaction):
+        if self._authorized(interaction):
+            return True
+        await interaction.response.send_message(
+            "❌ Staff only. You do not have permission to manage triggers.",
+            ephemeral=True,
+        )
+        return False
+
     def invalidate_trigger_cache(self, guild_id):
         self._trigger_cache.pop(int(guild_id), None)
 
@@ -129,6 +161,9 @@ class TriggerManager(commands.Cog):
         response="The message the bot should send."
     )
     async def add(self, interaction: discord.Interaction, trigger: str, response: str):
+        if not await self._require_authorized(interaction):
+            return
+
         if interaction.guild is None:
             await interaction.response.send_message(
                 "❌ This command can only be used in a server.",
@@ -177,6 +212,9 @@ class TriggerManager(commands.Cog):
     @app_commands.command(name="remove", description="Remove a trigger.")
     @app_commands.describe(trigger="The trigger to remove.")
     async def remove(self, interaction: discord.Interaction, trigger: str):
+        if not await self._require_authorized(interaction):
+            return
+
         if interaction.guild is None:
             await interaction.response.send_message(
                 "❌ This command can only be used in a server.",
@@ -229,6 +267,9 @@ class TriggerManager(commands.Cog):
         response="The new response."
     )
     async def edit(self, interaction: discord.Interaction, trigger: str, response: str):
+        if not await self._require_authorized(interaction):
+            return
+
         if interaction.guild is None:
             await interaction.response.send_message(
                 "❌ This command can only be used in a server.",
@@ -280,6 +321,9 @@ class TriggerManager(commands.Cog):
 
     @app_commands.command(name="list", description="List all triggers.")
     async def list(self, interaction: discord.Interaction):
+        if not await self._require_authorized(interaction):
+            return
+
         if interaction.guild is None:
             await interaction.response.send_message(
                 "❌ This command can only be used in a server.",
@@ -326,6 +370,9 @@ class TriggerManager(commands.Cog):
     @app_commands.command(name="enable", description="Enable a trigger.")
     @app_commands.describe(trigger="The trigger to enable.")
     async def enable(self, interaction: discord.Interaction, trigger: str):
+        if not await self._require_authorized(interaction):
+            return
+
         if interaction.guild is None:
             await interaction.response.send_message(
                 "❌ This command can only be used in a server.",
@@ -376,6 +423,9 @@ class TriggerManager(commands.Cog):
     @app_commands.command(name="disable", description="Disable a trigger.")
     @app_commands.describe(trigger="The trigger to disable.")
     async def disable(self, interaction: discord.Interaction, trigger: str):
+        if not await self._require_authorized(interaction):
+            return
+
         if interaction.guild is None:
             await interaction.response.send_message(
                 "❌ This command can only be used in a server.",
