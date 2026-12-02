@@ -252,6 +252,16 @@ class Music(commands.Cog):
                 else:
                     player.queue.append(track)
                 return
+            if action == "refresh":
+                if not player.current:
+                    raise RuntimeError("Nothing is currently playing.")
+                source_url = player.current.webpage_url
+                refreshed = await self._extract(source_url)
+                refreshed.requester_id = player.current.requester_id
+                player.current = refreshed
+                player.last_activity = asyncio.get_running_loop().time()
+                print(f"🎵 Refreshed app audio stream for {refreshed.title!r}")
+                return
             if action in {"pause", "resume", "skip", "stop", "loop", "shuffle", "leave"}:
                 if action == "pause":
                     if not player.voice or not player.voice.is_playing():
