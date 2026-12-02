@@ -6342,21 +6342,7 @@ def statistics_api():
 
     try:
 
-        database_url = os.getenv(
-            "DATABASE_URL"
-        )
-
-        if not database_url:
-
-            raise RuntimeError(
-                "DATABASE_URL não está configurado."
-            )
-
-
-        with psycopg2.connect(
-            database_url,
-            connect_timeout=2
-        ) as connection:
+        with managed_database_connection(application_name="misuki-statistics") as connection:
 
             with connection.cursor() as cursor:
 
