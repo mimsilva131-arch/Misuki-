@@ -6294,6 +6294,10 @@ def get_admin_users(admin_servers, snapshot_users=None):
 @app.route("/api/statistics")
 def statistics_api():
 
+    cached = getattr(app, "_statistics_api_cache", None)
+    if cached and time.time() - cached[0] < 5:
+        return jsonify(cached[1])
+
     current_user = get_user()
 
     user_is_admin = is_admin(
@@ -6663,6 +6667,8 @@ def statistics_api():
             "announcements": statistics_data["announcements"],
         }
 
+
+    app._statistics_api_cache = (time.time(), response)
 
     return jsonify(
         response
