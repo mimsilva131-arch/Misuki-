@@ -8339,26 +8339,21 @@ def subscribe_notifications():
             with connection.cursor() as cursor:
                 cursor.execute(
                     """
-                    INSERT INTO notification_subscriptions
-                        (user_id, endpoint, p256dh, auth, created_at, updated_at)
-                    VALUES
-                        (%s, %s, %s, %s, %s, %s)
-                    ON CONFLICT (endpoint)
-                    DO UPDATE SET
-                        user_id = EXCLUDED.user_id,
-                        p256dh = EXCLUDED.p256dh,
-                        auth = EXCLUDED.auth,
-                        updated_at = EXCLUDED.updated_at
+                    UPDATE notification_subscriptions
+                    SET user_id=%s, p256dh=%s, auth=%s, updated_at=%s
+                    WHERE endpoint=%s
                     """,
-                    (
-                        str(user.get("id")),
-                        endpoint,
-                        p256dh,
-                        auth,
-                        now,
-                        now
-                    )
+                    (str(user.get("id")), p256dh, auth, now, endpoint)
                 )
+                if cursor.rowcount == 0:
+                    cursor.execute(
+                        """
+                        INSERT INTO notification_subscriptions
+                            (user_id, endpoint, p256dh, auth, created_at, updated_at)
+                        VALUES (%s, %s, %s, %s, %s, %s)
+                        """,
+                        (str(user.get("id")), endpoint, p256dh, auth, now, now)
+                    )
             connection.commit()
     except Exception as error:
         print(f"❌ Notification subscription error: {error}")
@@ -9862,7 +9857,7 @@ def app_licenses():
                 cursor.execute("""
                     SELECT guild_id, status, expires_at, created_at
                     FROM licenses
-                    WHERE guild_id = ANY(%s)
+                    WHERE guild_id = ANY(%s::bigint[])
                     ORDER BY created_at DESC
                 """,(ids,))
                 rows=cursor.fetchall()
