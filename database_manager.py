@@ -130,7 +130,16 @@ def _connect_fallback(application_name: str):
     for url in _fallback_connection_urls():
         parsed = urlsplit(url)
         host = parsed.hostname or ""
-        port = parsed.port or 5432
+        authority = parsed.netloc.rsplit("@", 1)[-1]
+        port = 5432
+        if authority.startswith("["):
+            closing = authority.find("]")
+            if closing >= 0 and authority[closing + 1:closing + 2] == ":":
+                tail = authority[closing + 2:].split("/", 1)[0]
+                if tail.isdigit(): port = int(tail)
+        elif ":" in authority:
+            tail = authority.rsplit(":", 1)[-1].split("/", 1)[0]
+            if tail.isdigit(): port = int(tail)
         print(f"🧪 Fallback route candidate: {host}:{port}")
         try:
             # Do not perform a separate DNS preflight here. A resolver can block
@@ -710,7 +719,7 @@ def check_primary() -> bool:
             _state["last_primary_failure"] = now
             failures = _state["consecutive_failures"]
         print(f"🧪 Simulated Neon weak signal ({failures}/{_FAILURE_THRESHOLD}).")
-        if failures == 1:
+        if test_mode == "full" or failures == 1:
             # In the isolated test mode, perform both threshold transitions
             # in one probe. This avoids depending on a second HTTP request
             # while Backup A is being copied, and exercises the real A -> B
