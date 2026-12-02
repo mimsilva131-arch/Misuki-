@@ -911,27 +911,21 @@ def _autorun_controlled_failover_test():
         print("🧪 AUTORUN R1: weak-signal/A deletion path passed.", flush=True)
 
         # R2: A -> B, journal a real write, then C -> Neon and validate the data.
+        print("🧪 AUTORUN R2: preparing emergency scenario.", flush=True)
         with _lock:
             _state.update({"active":"primary","consecutive_failures":_FAILURE_THRESHOLD,
                            "last_primary_ok":time.time(),"last_primary_failure":0.0,
                            "emergency_started":0.0,"generation":"A","a_ready":False,
                            "b_ready":False,"recovery_in_progress":False})
-        with _connect(PRIMARY_URL,"misuki-failover-test-primary-probe") as primary:
-            _set_statement_timeout(primary)
-            with primary.cursor(cursor_factory=BaseCursor) as cur:
-                cur.execute("CREATE TABLE IF NOT EXISTS public.misuki_failover_test_probe (id INTEGER PRIMARY KEY, marker TEXT NOT NULL)")
-                cur.execute("TRUNCATE public.misuki_failover_test_probe")
-                cur.execute("INSERT INTO public.misuki_failover_test_probe VALUES (1,'A')")
-            primary.commit()
-        with _connect_fallback("misuki-failover-test-fallback-probe") as fallback:
-            _set_statement_timeout(fallback)
-            with fallback.cursor(cursor_factory=BaseCursor) as cur:
-                cur.execute("CREATE TABLE IF NOT EXISTS public.misuki_failover_test_probe (id INTEGER PRIMARY KEY, marker TEXT NOT NULL)")
-                cur.execute("TRUNCATE public.misuki_failover_test_probe")
-                cur.execute("INSERT INTO public.misuki_failover_test_probe VALUES (1,'A')")
-            fallback.commit()
 
+        # The isolated probe is maintained on Supabase for this deterministic
+        # validation. Avoid opening a second Neon connection here; the real
+        # production Backup A path still snapshots Neon in _prepare_backup_a().
+        print("🧪 AUTORUN R2: preparing isolated Backup A on fallback.", flush=True)
         prepare_test_a()
+        if not status()["a_ready"]:
+            raise RuntimeError("Run 2 could not prepare Backup A.")
+        print("🧪 AUTORUN R2: Backup A ready; forcing threshold promotion.", flush=True)
         if not activate_emergency():
             raise RuntimeError("Run 2 could not promote Backup B.")
         if status()["active"]!="fallback" or not status()["b_ready"] or not status()["a_ready"]:
