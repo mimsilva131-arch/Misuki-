@@ -50,7 +50,7 @@ button{cursor:pointer}.refresh,.primary,.control{border:1px solid var(--line);co
 #music .volume-row{padding:4px 2px 0}
 #music .slider{height:24px}
 #music .app-audio-card{padding:15px;border-radius:18px;background:rgba(255,255,255,.025)}
-#music .app-audio{height:42px;border-radius:12px}
+#music .app-audio{display:none}.app-progress{height:6px;margin-top:16px;border-radius:999px;background:rgba(255,255,255,.09);overflow:hidden}.app-progress div{height:100%;width:0;background:var(--blue);border-radius:999px;transition:width .15s}.app-times{display:flex;justify-content:space-between;margin-top:5px;font-size:10px;color:var(--muted)}
 #music .app-audio-actions{display:grid;grid-template-columns:1.35fr 1fr}
 #music .app-audio-actions button{margin:0;min-height:42px;border-radius:12px}
 #music .queue{margin-top:14px}
@@ -80,31 +80,22 @@ html.light #music .now{box-shadow:0 12px 30px rgba(15,23,42,.07)}
 <div id="musicAuth">
 <select id="guildSelect" class="select"><option value="">Select a server</option></select>
 <div class="search"><input id="query" type="text" maxlength="500" placeholder="Search for a song…"><button onclick="musicControl('play_app')">Play</button></div>
-<div id="nowCard" class="now">
-<div class="muted">Now playing</div>
-<h3 id="nowTitle">Nothing playing</h3>
-<p id="nowChannel">Misuki is not in a voice channel.</p>
+<div class="now">
+<div class="muted">Now playing</div><h3 id="nowTitle">Nothing playing</h3><p id="nowChannel">Playing directly in Misuki.</p>
+<div class="app-progress"><div id="appProgressBar"></div></div><div class="app-times"><span id="appElapsed">0:00</span><span id="appDuration">0:00</span></div>
 <div class="controls">
-<button class="music-control" onclick="musicControl('skip')" aria-label="Skip" title="Skip">⏭</button>
-<button class="music-control main" id="pauseBtn" onclick="togglePause()" aria-label="Pause or resume" title="Pause or resume">▶</button>
-<button class="music-control" onclick="musicControl('loop')" aria-label="Loop" title="Loop">↻</button>
-<button class="music-control" onclick="musicControl('shuffle')" aria-label="Shuffle" title="Shuffle">⤨</button>
-<button class="music-control danger" onclick="musicControl('leave')" aria-label="Stop app playback" title="Stop app playback">↪</button>
+<button class="music-control main" id="pauseBtn" onclick="togglePause()" title="Play or pause">▶</button>
+<button class="music-control" onclick="musicControl('skip')" title="Skip">⏭</button>
+<button class="music-control danger" onclick="musicControl('stop')" title="Stop">■</button>
 </div>
-<div class="volume-row"><label for="volume">Volume</label><input id="volume" class="slider" type="range" min="0" max="200" value="100" aria-label="Volume" oninput="setVolume(this.value)"></div>
+<div class="volume-row"><label for="volume">Volume</label><input id="volume" class="slider" type="range" min="0" max="100" value="100" aria-label="Volume" oninput="setVolume(this.value)"></div>
 </div>
-<div class="app-audio-card">
-<div class="app-audio-head"><span class="app-audio-label">Play in Misuki app</span><span id="appAudioState" class="music-status">Ready</span></div>
-<audio id="appAudio" class="app-audio" controls preload="metadata" playsinline></audio>
-<div class="app-audio-actions"><button class="control main" id="appPlayBtn" onclick="playAppAudio()">▶ Play in app</button><button class="control" onclick="pauseAppAudio()">⏸ Pause</button></div>
-<p id="appAudioNotice" class="app-audio-notice">Music plays directly in the Misuki app. Discord does not need to be open.</p>
-</div>
+<audio id="appAudio" preload="metadata" playsinline></audio>
 <div class="queue"><div class="queue-title">Queue</div><div id="queueList" class="empty">The queue is empty.</div></div>
-<div class="music-actions"><button class="refresh" onclick="musicControl('stop')">Stop & clear queue</button><button class="refresh" onclick="loadMusicState()">↻ Refresh player</button></div>
+<div class="music-actions"><button class="refresh" onclick="musicControl('stop')">Stop</button><button class="refresh" onclick="loadMusicState()">↻ Refresh</button></div>
 </div>
 <div id="musicLogin" style="display:none"><div class="empty">Sign in with Discord to control music.</div><a class="login" href="/login?next=/app">Sign in with Discord</a></div>
 </section>
-
 
 <section id="economy" class="view"><h2 class="section-title">Economy</h2>
 <div class="game-card"><span class="pill">MISUKI COINS · MC</span><div id="economyBalance" class="coin-value">— MC</div><p>Misuki Coins are the virtual currency used by Misuki. They are separate from real money.</p><div class="game-actions"><button class="primary" onclick="openWorkModal()">Work</button><button class="refresh" onclick="loadEconomy()">↻ Refresh</button></div><div id="economyNotice" class="notice"></div></div>
@@ -287,9 +278,12 @@ setText("sLatency",latency);
 setText("sUptime",uptime);
 setText("sBackend",database);
 setText("sAppStatus",health.app_status||"Operational");
+const updated=health.updated_at?new Date(health.updated_at):null;
+setText("pulseSummary",overallOk?(updated?"Live status · Updated "+updated.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit",second:"2-digit"}):"Everything is running normally."):overallClass==="degraded"?"Live status · One or more services need attention.":"Live status · One or more services are unavailable.");
+const feed=document.getElementById("activityFeed");if(feed){const items=[];items.push({label:"System",value:overallState});items.push({label:"Bot",value:status+(latency!=="Unavailable"?" · "+latency:"")});items.push({label:"Database",value:database});items.push({label:"Updated",value:updated?updated.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit",second:"2-digit"}):"—"});feed.innerHTML=items.map(x=>'<div class="row"><span>'+escapeHtml(x.label)+'</span><b>'+escapeHtml(String(x.value))+"</b></div>").join("")}
 renderHealthHistory();
 }async function loadMusicGuilds(){try{const r=await fetch("/api/app/music/guilds",{cache:"no-store"});if(r.status===401){document.getElementById("musicAuth").style.display="none";document.getElementById("musicLogin").style.display="block";return}const d=await r.json();const s=document.getElementById("guildSelect");s.innerHTML="";(d.guilds||[]).forEach(g=>{const o=document.createElement("option");o.value=g.id;o.textContent=g.name;s.appendChild(o)});if(selectedGuild&&[...s.options].some(o=>o.value===selectedGuild))s.value=selectedGuild;else if(s.options.length){s.selectedIndex=0;selectedGuild=s.value}document.getElementById("musicAuth").style.display="block";document.getElementById("musicLogin").style.display="none";s.onchange=()=>{selectedGuild=s.value;loadMusicState()}}catch(e){document.getElementById("musicAuth").style.display="none";document.getElementById("musicLogin").style.display="block"}}
-function renderMusic(d){const current=d.current;setText("nowTitle",current?current.title:"Nothing playing");setText("nowChannel",d.voice_channel_name?("Voice: "+d.voice_channel_name):"Misuki is not in a voice channel.");currentPaused=!!d.paused;currentVolume=Number(d.volume??100);document.getElementById("pauseBtn").textContent=currentPaused?"▶":"⏸";document.getElementById("volume").value=currentVolume;const state=document.getElementById("musicState");if(state){state.textContent=d.playing?"Playing":currentPaused?"Paused":"Idle";state.className="music-status"+(d.playing?" playing":"")}syncAppAudio(current);const q=document.getElementById("queueList");q.innerHTML="";if(!d.queue||!d.queue.length){q.className="empty";q.textContent="The queue is empty."}else{q.className="";d.queue.forEach((t,i)=>{const row=document.createElement("div");row.className="queue-item";row.innerHTML='<span class="num">'+(i+1)+'</span><span class="title"></span><button aria-label="Remove">×</button>';row.querySelector(".title").textContent=t.title;row.querySelector("button").onclick=()=>musicControl("remove",{index:i+1});q.appendChild(row)})}}
+function renderMusic(d){const current=d.current;setText("nowTitle",current?current.title:"Nothing playing");setText("nowChannel",current?(d.voice_channel_name?("Discord: "+d.voice_channel_name):"Playing directly in Misuki."):"Nothing is playing.");currentPaused=!!d.paused;currentVolume=Number(d.volume??100);document.getElementById("pauseBtn").textContent=currentPaused?"▶":"⏸";document.getElementById("volume").value=currentVolume;const state=document.getElementById("musicState");if(state){state.textContent=d.playing?"Playing":currentPaused?"Paused":"Idle";state.className="music-status"+(d.playing?" playing":"")}syncAppAudio(current);const q=document.getElementById("queueList");q.innerHTML="";if(!d.queue||!d.queue.length){q.className="empty";q.textContent="The queue is empty."}else{q.className="";d.queue.forEach((t,i)=>{const row=document.createElement("div");row.className="queue-item";row.innerHTML='<span class="num">'+(i+1)+'</span><span class="title"></span><button aria-label="Remove">×</button>';row.querySelector(".title").textContent=t.title;row.querySelector("button").onclick=()=>musicControl("remove",{index:i+1});q.appendChild(row)})}}
 async function loadMusicState(){if(!selectedGuild)return;try{const r=await fetch("/api/app/music/state?guild_id="+encodeURIComponent(selectedGuild),{cache:"no-store"});if(r.status===401){document.getElementById("musicAuth").style.display="none";document.getElementById("musicLogin").style.display="block";return}const d=await r.json();if(d.ok)renderMusic(d.guild)}catch(e){}} 
 function syncAppAudio(current){const audio=document.getElementById("appAudio");if(!audio)return;if(!current){if(appAudioPlaying)audio.pause();audio.removeAttribute("src");audio.load();appAudioTrack="";appAudioReady=false;setText("appAudioState","Ready");return}const trackKey=String(current.url||current.title||"");if(trackKey&&trackKey!==appAudioTrack){audio.pause();audio.src="/api/app/music/audio?guild_id="+encodeURIComponent(selectedGuild)+"&v="+Date.now();audio.load();appAudioTrack=trackKey;appAudioReady=true;setText("appAudioState","Ready");setText("appAudioNotice","The track is ready. Tap Play in app if your device blocks automatic playback.");updateMediaSession(current.title||"Misuki");}if(currentPaused){if(!audio.paused)audio.pause();}else if(didUserRequestAppPlayback){try{audio.play().then(()=>{appAudioPlaying=true;setText("appAudioState","Playing");}).catch(()=>{appAudioPlaying=false;setText("appAudioState","Tap to play");});}catch(e){setText("appAudioState","Tap to play")}}}
 let didUserRequestAppPlayback=false;
