@@ -9776,8 +9776,8 @@ def app_news_create():
                 for uid in subscribed_users:
                     cursor.execute("""
                         INSERT INTO notifications(user_id,type,title_key,body_key,payload,url,is_read,created_at)
-                        VALUES(%s,'app_news',%s,%s,%s,'/app',FALSE,%s)
-                    """,(uid,"news:"+str(news_id),title,json.dumps({"news_id":news_id,"tag":tag}),now))
+                        VALUES(%s,'app_news',%s,%s,%s,'/app#news-' || %s,FALSE,%s)
+                    """,(uid,"news:"+str(news_id),title,json.dumps({"news_id":news_id,"tag":tag}),news_id,now))
             connection.commit()
         push_count=0
         for uid in subscribed_users:
