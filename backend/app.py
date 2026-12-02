@@ -9563,25 +9563,24 @@ if __name__ == "__main__":
     start_discord_bot()
     atexit.register(stop_discord_bot)
 
-    # On the dedicated Test service only, start the deterministic validator
-    # after the application has had time to finish its normal startup work.
-    # This avoids relying on Render's first health request to trigger the test.
-    # This branch is the dedicated Test deployment. Start its deterministic
-    # validator once after startup; production is on main and does not receive
-    # this Test-only branch change.
-    if (os.getenv("MISUKI_FAILOVER_TEST_MODE") or "").strip().lower() == "full":
+    # Dedicated Test service only: launch the deterministic validator directly
+    # after the bot process has been started. The validator itself has a short
+    # startup grace period, so there is no fragile outer timer that can be lost
+    # during Render instance transitions.
+    test_key_configured = bool((os.getenv("MISUKI_FAILOVER_TEST_KEY") or "").strip())
+    test_mode = (os.getenv("MISUKI_FAILOVER_TEST_MODE") or "").strip().lower()
+    print(f"🧪 Test failover launcher: key_configured={test_key_configured}, mode={test_mode or 'unset'}")
+    if test_key_configured and test_mode == "full":
         def _start_controlled_test():
             try:
                 from database_manager import _autorun_controlled_failover_test
-                print("🧪 AUTORUN: Test service startup settled; launching controlled failover validation.")
+                print("🧪 AUTORUN: launching controlled failover validation from Test startup.")
                 _autorun_controlled_failover_test()
             except Exception as exc:
                 print(f"❌ Could not launch controlled failover validation: {type(exc).__name__}: {exc}")
 
-        timer = threading.Timer(30.0, _start_controlled_test)
-        timer.daemon = False
-        timer.name = "misuki-failover-test-startup"
-        timer.start()
+        thread = threading.Thread(target=_start_controlled_test, name="misuki-failover-test-startup", daemon=False)
+        thread.start()
 
     app.run(
         host="0.0.0.0",
