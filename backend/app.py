@@ -8222,11 +8222,7 @@ def get_notifications():
                     FROM notifications n
                     LEFT JOIN app_news_items news
                       ON n.type = 'app_news'
-                     AND news.id = CASE
-                         WHEN COALESCE(n.payload::text, '') ~ '"news_id"\\s*:\\s*[0-9]+'
-                         THEN ((regexp_match(n.payload::text, '"news_id"\\s*:\\s*([0-9]+)'))[1])::integer
-                         ELSE NULL
-                       END
+                     AND news.id = NULLIF(n.payload->>'news_id','')::integer
                     WHERE n.user_id = %s
                     ORDER BY n.created_at DESC, n.id DESC
                     LIMIT 30
