@@ -1038,30 +1038,29 @@ def _autorun_controlled_failover_test():
         print("🧪 AUTORUN R2.1: Backup B promoted; Emergency Journal active.")
 
         print("🧪 AUTORUN R2.1: writing through active fallback and journaling.", flush=True)
-        # Keep the write and verification on the same fallback session. This
-        # avoids a second transaction-pooler session being queued while the
-        # first one is being released.
+        # Keep the controlled validation on one dedicated session. The
+        # application write and journal entry are committed together, then
+        # verified before that session is released. Opening a second Supabase
+        # pooler session here can block when the service is simultaneously
+        # initializing normal database consumers.
         with connection(application_name="misuki-failover-test-write") as conn:
             _set_statement_timeout(conn, 10000)
             with conn.cursor() as cur:
-                # Use the connection's FailoverCursor here deliberately: this
-                # is the same cursor factory used by normal application
-                # connections, so the real Emergency Journal hook is exercised.
                 cur.execute("UPDATE public.misuki_failover_test_probe SET marker='B' WHERE id=1")
             conn.commit()
             print("🧪 AUTORUN R2.1: fallback write and automatic journal entry committed.", flush=True)
-        # Verification deliberately uses a fresh fallback session. The write
-        # and journal are already committed atomically above; a fresh session
-        # proves another transaction-pooler connection can immediately observe
-        # the durable state and avoids relying on session-local pooler behavior.
-        print("🧪 AUTORUN R2.2: opening fresh fallback session for durable journal verification.", flush=True)
-        with _connect_fallback("misuki-failover-test-journal-verify") as verify_conn:
-            _set_statement_timeout(verify_conn, 10000)
-            with verify_conn.cursor(cursor_factory=BaseCursor) as cur:
+
+            print("🧪 AUTORUN R2.2: verifying durable journal on the committed fallback session.", flush=True)
+            with conn.cursor(cursor_factory=BaseCursor) as cur:
+                print("🧪 AUTORUN R2.2: checking journal row count.", flush=True)
                 cur.execute("SELECT COUNT(*) FROM misuki_failover_journal")
                 journal_rows=int(cur.fetchone()[0] or 0)
+                print(f"🧪 AUTORUN R2.2: journal count read as {journal_rows}.", flush=True)
+                print("🧪 AUTORUN R2.2: checking fallback marker.", flush=True)
                 cur.execute("SELECT marker FROM public.misuki_failover_test_probe WHERE id=1")
                 marker=cur.fetchone()[0]
+                print(f"🧪 AUTORUN R2.2: fallback marker read as {marker!r}.", flush=True)
+
         if journal_rows<1 or marker!="B":
             raise RuntimeError(f"Emergency Journal validation failed: rows={journal_rows}, marker={marker!r}.")
         print(f"🧪 AUTORUN R2.2: Emergency Journal verified with {journal_rows} row(s).", flush=True)
