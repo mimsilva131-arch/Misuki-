@@ -9567,8 +9567,8 @@ if __name__ == "__main__":
     # after the application has had time to finish its normal startup work.
     # This avoids relying on Render's first health request to trigger the test.
     if (
-        (os.getenv("MISUKI_FAILOVER_TEST_MODE") or "").strip().lower() == "full"
-        and (os.getenv("MISUKI_FAILOVER_TEST_AUTORUN") or "").strip().lower() in {"1", "true", "yes"}
+        bool((os.getenv("MISUKI_FAILOVER_TEST_KEY") or "").strip())
+        and (os.getenv("MISUKI_FAILOVER_TEST_MODE") or "").strip().lower() == "full"
     ):
         def _start_controlled_test():
             try:
