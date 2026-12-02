@@ -456,6 +456,28 @@ def _validate_same_data(left, right, tables, *, left_schema="public", right_sche
             )
 
 
+def _apply_emergency_journal(conn):
+    """Replay every committed emergency write onto the active fallback state."""
+    with conn.cursor(cursor_factory=BaseCursor) as cur:
+        cur.execute(
+            "SELECT id, sql_text FROM misuki_failover_journal ORDER BY id"
+        )
+        entries = cur.fetchall()
+
+    if not entries:
+        return 0
+
+    print("🧪 Recovery: replaying " + str(len(entries)) + " Emergency Journal entr" +
+          ("y" if len(entries) == 1 else "ies") + " into Backup B.", flush=True)
+    with conn.cursor(cursor_factory=BaseCursor) as cur:
+        for entry_id, sql_text in entries:
+            if not _WRITE_RE.match(sql_text):
+                raise RuntimeError(f"Emergency Journal entry {entry_id} is not a supported write.")
+            cur.execute(sql_text)
+    conn.commit()
+    return len(entries)
+
+
 def _repair_sequences(conn, tables):
     with conn.cursor(cursor_factory=BaseCursor) as cur:
         for table in tables:
@@ -721,14 +743,19 @@ def _rebuild_primary_from_fallback():
         _ensure_failover_metadata(fallback_snapshot)
         tables = _verify_schema(primary, fallback_source)
 
-        # The emergency journal must exist and be readable before C is created.
+        # C is B plus every committed Emergency Journal write.
         with fallback_source.cursor(cursor_factory=BaseCursor) as cur:
             cur.execute("SELECT COUNT(*) FROM misuki_failover_journal")
             journal_count = int(cur.fetchone()[0] or 0)
-        print(f"🧪 Recovery: Emergency Journal contains {journal_count} row(s).")
+        print(f"🧪 Recovery: Emergency Journal contains {journal_count} row(s).", flush=True)
 
-        # Backup C is an isolated frozen snapshot of active Backup B plus
-        # every write already committed while the Emergency Journal was active.
+        replayed = _apply_emergency_journal(fallback_source)
+        if replayed != journal_count:
+            raise RuntimeError(
+                f"Emergency Journal replay incomplete: expected {journal_count}, replayed {replayed}."
+            )
+
+        # Freeze the complete B + Journal state as C. A remains untouched.
         _snapshot_into_schema(
             fallback_source,
             fallback_snapshot,
@@ -736,7 +763,14 @@ def _rebuild_primary_from_fallback():
             tables,
         )
 
-        # Neon is rebuilt only from the validated C snapshot.
+        c_tables = set(_public_tables(fallback_snapshot))
+        missing_from_c = [table for table in tables if table not in c_tables]
+        if missing_from_c:
+            raise RuntimeError(
+                "Backup C is incomplete; missing tables: " + ", ".join(missing_from_c[:20])
+            )
+
+        # Rebuild Neon only from the complete C snapshot.
         _replace_public_from_source(
             fallback_snapshot,
             primary,
@@ -751,7 +785,14 @@ def _rebuild_primary_from_fallback():
             right_schema="public",
         )
 
-        # A is removed only after C -> Neon has been validated successfully.
+        # Require a fresh successful Neon read before A can be destroyed.
+        with primary.cursor(cursor_factory=BaseCursor) as cur:
+            cur.execute("SELECT 1")
+            cur.fetchone()
+
+        print("🧪 Recovery: Backup C is complete, Neon matches C, and Neon is stable.", flush=True)
+
+        # A is deleted only after C is complete and Neon has been validated.
         with fallback_source.cursor(cursor_factory=BaseCursor) as cur:
             cur.execute("DROP SCHEMA IF EXISTS misuki_backup_a CASCADE")
             cur.execute("TRUNCATE misuki_failover_journal")
@@ -760,6 +801,7 @@ def _rebuild_primary_from_fallback():
         with _lock:
             _state["a_ready"] = False
 
+        print("🧹 Recovery: Backup A removed only after stable C validation.", flush=True)
         return True
     except Exception as exc:
         print(f"❌ Primary recovery validation failed: {type(exc).__name__}: {exc}")
@@ -921,7 +963,14 @@ def _autorun_controlled_failover_test():
         # The isolated probe is maintained on Supabase for this deterministic
         # validation. Avoid opening a second Neon connection here; the real
         # production Backup A path still snapshots Neon in _prepare_backup_a().
-        print("🧪 AUTORUN R2: preparing isolated Backup A on fallback.", flush=True)
+        print("🧪 AUTORUN R2: preparing isolated Neon probe and Backup A.", flush=True)
+        with _connect(PRIMARY_URL, application_name="misuki-failover-test-neon-prepare") as conn:
+            _set_statement_timeout(conn, 10000)
+            with conn.cursor(cursor_factory=BaseCursor) as cur:
+                cur.execute("CREATE TABLE IF NOT EXISTS public.misuki_failover_test_probe (id INTEGER PRIMARY KEY, marker TEXT NOT NULL)")
+                cur.execute("TRUNCATE public.misuki_failover_test_probe")
+                cur.execute("INSERT INTO public.misuki_failover_test_probe VALUES (1,'A')")
+            conn.commit()
         prepare_test_a()
         if not status()["a_ready"]:
             raise RuntimeError("Run 2 could not prepare Backup A.")
@@ -933,16 +982,12 @@ def _autorun_controlled_failover_test():
         print("🧪 AUTORUN R2.1: Backup B promoted; Emergency Journal active.")
 
         print("🧪 AUTORUN R2.1: writing through active fallback and journaling.", flush=True)
-        with _connect_fallback("misuki-failover-test-write") as conn:
+        with connection(application_name="misuki-failover-test-write") as conn:
             _set_statement_timeout(conn, 10000)
             with conn.cursor(cursor_factory=BaseCursor) as cur:
                 cur.execute("UPDATE public.misuki_failover_test_probe SET marker='B' WHERE id=1")
-                cur.execute(
-                    "INSERT INTO misuki_failover_journal (created_at, sql_text) VALUES (%s, %s)",
-                    (time.time(), "UPDATE public.misuki_failover_test_probe SET marker='B' WHERE id=1"),
-                )
             conn.commit()
-        print("🧪 AUTORUN R2.1: fallback write and journal entry committed.", flush=True)
+        print("🧪 AUTORUN R2.1: fallback write and automatic journal entry committed.", flush=True)
 
         # Reuse one fallback connection for the journal verification. The
         # Supabase transaction pooler can queue a second session while the
@@ -960,6 +1005,7 @@ def _autorun_controlled_failover_test():
             raise RuntimeError(f"Emergency Journal validation failed: rows={journal_rows}, marker={marker!r}.")
         print(f"🧪 AUTORUN R2.2: Emergency Journal verified with {journal_rows} row(s).", flush=True)
 
+        print("🧪 AUTORUN R2.3: recovering Neon from Backup C (B + Journal).", flush=True)
         if not try_recover_primary():
             raise RuntimeError("Run 2 could not recover Neon from Backup C.")
         if status()["active"]!="primary" or status()["generation"]!="C":
