@@ -952,12 +952,16 @@ def _autorun_controlled_failover_test():
                 "generation":"A","a_ready":False,"b_ready":False,
                 "recovery_in_progress":False,
             })
-        if not _prepare_backup_a():
-            raise RuntimeError("Run 2 could not create Backup A.")
-
-        # The isolated probe is created on both sides so the journaled write is
-        # part of the same schema/data set that C later restores.
-        with _connect_fallback("misuki-failover-test-prepare") as conn:
+        # The isolated probe is created on both sides before A is built, so
+        # Backup C can validate the journaled change on the same schema.
+        with _connect(PRIMARY_URL, application_name="misuki-failover-test-prepare-primary") as conn:
+            _set_statement_timeout(conn)
+            with conn.cursor(cursor_factory=BaseCursor) as cur:
+                cur.execute("CREATE TABLE IF NOT EXISTS public.misuki_failover_test_probe (id INTEGER PRIMARY KEY, marker TEXT NOT NULL)")
+                cur.execute("TRUNCATE public.misuki_failover_test_probe")
+                cur.execute("INSERT INTO public.misuki_failover_test_probe (id, marker) VALUES (1, 'A')")
+            conn.commit()
+        with _connect_fallback("misuki-failover-test-prepare-fallback") as conn:
             _set_statement_timeout(conn)
             with conn.cursor(cursor_factory=BaseCursor) as cur:
                 cur.execute("CREATE TABLE IF NOT EXISTS public.misuki_failover_test_probe (id INTEGER PRIMARY KEY, marker TEXT NOT NULL)")
@@ -965,10 +969,8 @@ def _autorun_controlled_failover_test():
                 cur.execute("INSERT INTO public.misuki_failover_test_probe (id, marker) VALUES (1, 'A')")
             conn.commit()
 
-        # Refresh A so the probe is included in the immutable safety snapshot.
-        delete_backup_a()
         if not _prepare_backup_a():
-            raise RuntimeError("Run 2 could not refresh Backup A with the probe.")
+            raise RuntimeError("Run 2 could not create Backup A with the probe.")
         with _lock:
             _state["consecutive_failures"]=_FAILURE_THRESHOLD
         if not activate_emergency():
