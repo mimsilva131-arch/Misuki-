@@ -23,6 +23,12 @@ from cogs.utility import get_server_translation
 # =========================================================
 
 DATABASE_URL = os.getenv("DATABASE_URL")
+FALLBACK_DATABASE_URL = (
+    os.getenv("SUPABASE_POOLER_URL")
+    or os.getenv("SUPABASE_DB_URL")
+    or os.getenv("DATABASE_FALLBACK_URL")
+    or ""
+).strip()
 
 OWNER_ID = int(
     os.getenv(
@@ -43,6 +49,7 @@ class LicenseManager(commands.Cog):
         self.bot = bot
         self.pool = None
         self.expiration_task = None
+        self.active_database_url = ""
 
     # =====================================================
     # DATABASE
@@ -50,17 +57,38 @@ class LicenseManager(commands.Cog):
 
     async def create_database(self):
 
-        if not DATABASE_URL:
+        urls = [
+            url for url in (DATABASE_URL, FALLBACK_DATABASE_URL)
+            if url
+        ]
+        if not urls:
+            raise RuntimeError("No license database connection string is configured.")
 
-            raise RuntimeError(
-                "DATABASE_URL is not configured."
-            )
-
-        self.pool = await asyncpg.create_pool(
-            DATABASE_URL,
-            min_size=1,
-            max_size=5
-        )
+        last_error = None
+        for url in urls:
+            try:
+                pool = await asyncpg.create_pool(
+                    url,
+                    min_size=1,
+                    max_size=5,
+                    command_timeout=15,
+                )
+                async with pool.acquire() as connection:
+                    await connection.execute("SELECT 1")
+                old_pool = self.pool
+                self.pool = pool
+                self.active_database_url = url
+                if old_pool is not None and old_pool is not pool:
+                    try:
+                        await old_pool.close()
+                    except Exception:
+                        pass
+                break
+            except Exception as error:
+                last_error = error
+                continue
+        else:
+            raise RuntimeError(f"License database unavailable: {last_error}")
 
         async with self.pool.acquire() as connection:
 
@@ -169,6 +197,7 @@ class LicenseManager(commands.Cog):
         except Exception as error:
 
             self.pool = None
+            self.active_database_url = ""
 
             print(
                 "⚠️ LicenseManager iniciado sem Neon; "
@@ -205,6 +234,7 @@ class LicenseManager(commands.Cog):
             await self.pool.close()
 
             self.pool = None
+            self.active_database_url = ""
 
 
     async def sync_verification_panel(self, guild_id, active):
@@ -255,6 +285,17 @@ class LicenseManager(commands.Cog):
                         pass
                     self.pool = None
             await asyncio.sleep(retry_delay)
+
+    async def _recover_database(self):
+        """Recreate the license pool, preferring Neon and falling back to Supabase."""
+        try:
+            if self.pool is not None:
+                await self.pool.close()
+        except Exception:
+            pass
+        self.pool = None
+        self.active_database_url = ""
+        await self.create_database()
 
     # =====================================================
     # DATABASE CHECK
@@ -320,35 +361,36 @@ class LicenseManager(commands.Cog):
     ):
 
         if not self.database_ready():
-
-            return None
+            try:
+                await self._recover_database()
+            except Exception:
+                return None
 
         try:
-
             guild_id = int(guild_id)
-
-        except (
-            TypeError,
-            ValueError
-        ):
-
+        except (TypeError, ValueError):
             return None
 
-        async with self.pool.acquire() as connection:
-
-            return await connection.fetchrow(
-                """
-                SELECT
-                    guild_id,
-                    license_key,
-                    status,
-                    expires_at,
-                    created_at
-                FROM licenses
-                WHERE guild_id = $1
-                """,
-                guild_id
-            )
+        for attempt in range(2):
+            try:
+                async with self.pool.acquire() as connection:
+                    return await connection.fetchrow(
+                        """
+                        SELECT guild_id, license_key, status, expires_at, created_at
+                        FROM licenses
+                        WHERE guild_id = $1
+                        """,
+                        guild_id
+                    )
+            except Exception:
+                if attempt == 0:
+                    try:
+                        await self._recover_database()
+                    except Exception:
+                        break
+                else:
+                    break
+        return None
 
     # =====================================================
     # ACTIVE LICENSE
