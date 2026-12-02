@@ -9824,7 +9824,7 @@ def app_news_access():
     current_user_id=str(user.get("id") or "").strip() if user else ""
     is_owner=bool(OWNER_DISCORD_ID and current_user_id == str(OWNER_DISCORD_ID).strip())
     is_configured_admin=bool(current_user_id and current_user_id in ADMIN_DISCORD_IDS)
-    staff=bool(user and (is_owner or is_configured_admin))
+    staff=bool(user and (is_owner or is_configured_admin or is_admin(user)))
     return jsonify({
         "authenticated": bool(user),
         "staff": staff,
