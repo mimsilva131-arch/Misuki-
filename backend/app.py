@@ -9441,6 +9441,37 @@ def app_music_audio():
     if range_header:
         upstream_headers["Range"] = range_header
 
+    def _queue_music_refresh():
+        command = {
+            "id": secrets.token_hex(12),
+            "action": "refresh",
+            "guild_id": guild_id,
+            "user_id": str(user.get("id") or ""),
+            "created_at": time.time(),
+        }
+        command_path = os.path.join(MUSIC_COMMANDS_DIR, command["id"] + ".json")
+        temporary_path = command_path + ".tmp"
+        try:
+            with open(temporary_path, "w", encoding="utf-8") as file:
+                json.dump(command, file, ensure_ascii=False)
+            os.replace(temporary_path, command_path)
+            return True
+        except OSError as error:
+            print(f"⚠️ Could not queue app music refresh: {type(error).__name__}: {error}")
+            try:
+                os.remove(temporary_path)
+            except OSError:
+                pass
+            return False
+
+    def _read_current():
+        try:
+            with open(MUSIC_STATE_FILE, "r", encoding="utf-8") as file:
+                fresh_state = json.load(file)
+        except (OSError, ValueError):
+            return {}
+        return ((fresh_state.get("guilds") or {}).get(guild_id) or {}).get("current") or {}
+
     try:
         upstream = requests.get(
             stream_url,
@@ -9451,11 +9482,50 @@ def app_music_audio():
         )
     except requests.RequestException as error:
         print(f"⚠️ App music upstream request failed: {type(error).__name__}: {error}")
-        return jsonify({"ok": False, "error": "The audio stream is temporarily unavailable."}), 502
+        upstream = None
 
-    if upstream.status_code not in (200, 206):
-        upstream.close()
-        return jsonify({"ok": False, "error": "The audio stream is temporarily unavailable."}), 502
+    if upstream is None or upstream.status_code not in (200, 206):
+        if upstream is not None:
+            upstream.close()
+
+        # YouTube/SoundCloud stream URLs expire. Refresh the resolved source
+        # through the music cog, then retry once with the new URL.
+        if _queue_music_refresh():
+            deadline = time.monotonic() + 6.0
+            previous_url = stream_url
+            while time.monotonic() < deadline:
+                time.sleep(0.35)
+                refreshed = _read_current()
+                refreshed_url = str(refreshed.get("stream_url") or "").strip()
+                if refreshed_url and refreshed_url != previous_url:
+                    stream_url = refreshed_url
+                    upstream_headers = {
+                        str(key): str(value)
+                        for key, value in (refreshed.get("http_headers") or {}).items()
+                        if str(key).lower() in {"user-agent", "referer", "origin", "accept", "accept-language"} and value
+                    }
+                    if range_header:
+                        upstream_headers["Range"] = range_header
+                    try:
+                        upstream = requests.get(
+                            stream_url,
+                            headers=upstream_headers,
+                            stream=True,
+                            timeout=(10, 30),
+                            allow_redirects=True,
+                        )
+                    except requests.RequestException:
+                        upstream = None
+                    if upstream is not None and upstream.status_code in (200, 206):
+                        break
+                    if upstream is not None:
+                        upstream.close()
+                        upstream = None
+
+        if upstream is None or upstream.status_code not in (200, 206):
+            if upstream is not None:
+                upstream.close()
+            return jsonify({"ok": False, "error": "The audio stream is temporarily unavailable. Try Play again to refresh it."}), 502
 
     response_headers = {}
     for header in ("Content-Type", "Content-Length", "Content-Range", "Accept-Ranges", "Cache-Control"):
@@ -9494,7 +9564,7 @@ def app_music_control():
     payload = request.get_json(silent=True) or {}
     action = str(payload.get("action") or "").strip().lower()
     guild_id = str(payload.get("guild_id") or "").strip()
-    allowed_actions = {"play", "pause", "resume", "skip", "stop", "loop", "shuffle", "remove", "volume", "leave"}
+    allowed_actions = {"play", "pause", "resume", "skip", "stop", "loop", "shuffle", "remove", "volume", "leave", "refresh"}
 
     if action not in allowed_actions or not guild_id:
         return jsonify({"ok": False, "error": "Invalid music request."}), 400
