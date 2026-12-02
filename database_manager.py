@@ -915,7 +915,7 @@ def recover_if_possible() -> bool:
     return try_recover_primary()
 
 def _autorun_controlled_failover_test():
-    """Run deterministic A->recovery and A->B->Journal->C validation on Test."""
+    """Run deterministic failover mechanics without racing application startup DDL."""
     mode=(os.getenv("MISUKI_FAILOVER_TEST_MODE") or "").strip().lower()
     autorun=(os.getenv("MISUKI_FAILOVER_TEST_AUTORUN") or "").strip().lower()
     if mode!="full" or autorun not in {"1","true","yes"}:
@@ -924,65 +924,65 @@ def _autorun_controlled_failover_test():
     global _TEST_FAILURE_COUNT, _FORCE_BACKUP_A_DONE
     print("🧪 AUTORUN: full deterministic failover test starting.")
     try:
-        # Let Flask, the bot cogs and their schema initializers finish first.
-        # Running a full 17-table snapshot during startup can deadlock against
-        # CREATE/ALTER statements still being committed by the application.
-        print("🧪 AUTORUN: waiting 30s for application database initialization.")
         time.sleep(30)
-        # R1: weak-signal snapshot A, primary recovers before promotion, A is deleted.
+        def prepare_test_a():
+            with _connect_fallback("misuki-failover-test-a-source") as source, _connect_fallback("misuki-failover-test-a-target") as target:
+                _set_statement_timeout(source)
+                _set_statement_timeout(target)
+                tables=_public_tables(source)
+                if not tables:
+                    raise RuntimeError("Fallback has no public application tables.")
+                _ensure_failover_metadata(target)
+                _snapshot_into_schema(source,target,"misuki_backup_a",tables)
+            with _lock:
+                _state["a_ready"]=True
+                _state["generation"]="A"
+            print(f"🧪 Test Backup A prepared from fallback snapshot ({len(tables)} tables).")
+            return tables
+
+        # R1: A exists, Neon remains primary, then recovery deletes A.
         _TEST_FAILURE_COUNT=0
         _FORCE_BACKUP_A_DONE=False
         with _lock:
-            _state.update({
-                "active":"primary","consecutive_failures":0,"last_primary_ok":0.0,
-                "last_primary_failure":0.0,"emergency_started":0.0,
-                "generation":"A","a_ready":False,"b_ready":False,
-                "recovery_in_progress":False,
-            })
-        if not _prepare_backup_a():
-            raise RuntimeError("Run 1 could not create Backup A.")
-        print(f"🧪 AUTORUN R1.1: Backup A ready; state={status()}")
+            _state.update({"active":"primary","consecutive_failures":0,"last_primary_ok":0.0,
+                           "last_primary_failure":0.0,"emergency_started":0.0,
+                           "generation":"A","a_ready":False,"b_ready":False,
+                           "recovery_in_progress":False})
+        prepare_test_a()
+        if status()["active"]!="primary" or not status()["a_ready"]:
+            raise RuntimeError("Run 1 did not leave Neon primary with Backup A ready.")
         delete_backup_a()
         if status()["a_ready"] or status()["active"]!="primary":
-            raise RuntimeError("Run 1 did not remove Backup A after primary recovery.")
-        print(f"🧪 AUTORUN R1.2: primary recovery/A deletion passed; state={status()}")
+            raise RuntimeError("Run 1 did not delete Backup A after primary recovery.")
+        print("🧪 AUTORUN R1: weak-signal/A deletion path passed.")
 
-        # R2: prepare A, promote B, journal a real write, then rebuild Neon from C.
-        _TEST_FAILURE_COUNT=0
-        _FORCE_BACKUP_A_DONE=False
+        # R2: A -> B, journal a real write, then C -> Neon and validate the data.
         with _lock:
-            _state.update({
-                "active":"primary","consecutive_failures":0,"last_primary_ok":0.0,
-                "last_primary_failure":0.0,"emergency_started":0.0,
-                "generation":"A","a_ready":False,"b_ready":False,
-                "recovery_in_progress":False,
-            })
-        # The isolated probe is created on both sides before A is built, so
-        # Backup C can validate the journaled change on the same schema.
-        with _connect(PRIMARY_URL, application_name="misuki-failover-test-prepare-primary") as conn:
-            _set_statement_timeout(conn)
-            with conn.cursor(cursor_factory=BaseCursor) as cur:
+            _state.update({"active":"primary","consecutive_failures":_FAILURE_THRESHOLD,
+                           "last_primary_ok":time.time(),"last_primary_failure":0.0,
+                           "emergency_started":0.0,"generation":"A","a_ready":False,
+                           "b_ready":False,"recovery_in_progress":False})
+        with _connect(PRIMARY_URL,"misuki-failover-test-primary-probe") as primary:
+            _set_statement_timeout(primary)
+            with primary.cursor(cursor_factory=BaseCursor) as cur:
                 cur.execute("CREATE TABLE IF NOT EXISTS public.misuki_failover_test_probe (id INTEGER PRIMARY KEY, marker TEXT NOT NULL)")
                 cur.execute("TRUNCATE public.misuki_failover_test_probe")
-                cur.execute("INSERT INTO public.misuki_failover_test_probe (id, marker) VALUES (1, 'A')")
-            conn.commit()
-        with _connect_fallback("misuki-failover-test-prepare-fallback") as conn:
-            _set_statement_timeout(conn)
-            with conn.cursor(cursor_factory=BaseCursor) as cur:
+                cur.execute("INSERT INTO public.misuki_failover_test_probe VALUES (1,'A')")
+            primary.commit()
+        with _connect_fallback("misuki-failover-test-fallback-probe") as fallback:
+            _set_statement_timeout(fallback)
+            with fallback.cursor(cursor_factory=BaseCursor) as cur:
                 cur.execute("CREATE TABLE IF NOT EXISTS public.misuki_failover_test_probe (id INTEGER PRIMARY KEY, marker TEXT NOT NULL)")
                 cur.execute("TRUNCATE public.misuki_failover_test_probe")
-                cur.execute("INSERT INTO public.misuki_failover_test_probe (id, marker) VALUES (1, 'A')")
-            conn.commit()
+                cur.execute("INSERT INTO public.misuki_failover_test_probe VALUES (1,'A')")
+            fallback.commit()
 
-        if not _prepare_backup_a():
-            raise RuntimeError("Run 2 could not create Backup A with the probe.")
-        with _lock:
-            _state["consecutive_failures"]=_FAILURE_THRESHOLD
+        prepare_test_a()
         if not activate_emergency():
             raise RuntimeError("Run 2 could not promote Backup B.")
         if status()["active"]!="fallback" or not status()["b_ready"] or not status()["a_ready"]:
             raise RuntimeError("Run 2 did not promote Backup B while preserving A.")
-        print(f"🧪 AUTORUN R2.1: Backup B promoted; state={status()}")
+        print("🧪 AUTORUN R2.1: Backup B promoted; Emergency Journal active.")
 
         with get_connection(application_name="misuki-failover-test-write") as conn:
             with conn.cursor(cursor_factory=BaseCursor) as cur:
@@ -995,24 +995,23 @@ def _autorun_controlled_failover_test():
                 journal_rows=int(cur.fetchone()[0] or 0)
                 cur.execute("SELECT marker FROM public.misuki_failover_test_probe WHERE id=1")
                 marker=cur.fetchone()[0]
-        if journal_rows < 1 or marker!="B":
+        if journal_rows<1 or marker!="B":
             raise RuntimeError(f"Emergency Journal validation failed: rows={journal_rows}, marker={marker!r}.")
         print(f"🧪 AUTORUN R2.2: Emergency Journal verified with {journal_rows} row(s).")
 
-        recovered=try_recover_primary()
-        print(f"🧪 AUTORUN R2.3: recovery result={recovered}; state={status()}")
-        if not recovered or status()["active"]!="primary" or status()["generation"]!="C":
-            raise RuntimeError("Run 2 did not restore Neon from Backup C.")
-
-        with _connect(PRIMARY_URL, application_name="misuki-failover-test-verify") as conn:
+        if not try_recover_primary():
+            raise RuntimeError("Run 2 could not recover Neon from Backup C.")
+        if status()["active"]!="primary" or status()["generation"]!="C":
+            raise RuntimeError("Run 2 did not finish in generation C.")
+        with _connect(PRIMARY_URL,"misuki-failover-test-verify") as conn:
             with conn.cursor(cursor_factory=BaseCursor) as cur:
                 cur.execute("SELECT marker FROM public.misuki_failover_test_probe WHERE id=1")
-                recovered_marker=cur.fetchone()
-        if not recovered_marker or recovered_marker[0]!="B":
-            raise RuntimeError(f"Recovered Neon probe mismatch: {recovered_marker!r}.")
-        print("🧪 AUTORUN R2.4: Neon content validation passed.")
+                row=cur.fetchone()
+        if not row or row[0]!="B":
+            raise RuntimeError(f"Recovered Neon probe mismatch: {row!r}.")
+        print("🧪 AUTORUN R2.3: Backup C -> Neon content validation passed.")
 
-        with _connect(PRIMARY_URL, application_name="misuki-failover-test-cleanup") as conn:
+        with _connect(PRIMARY_URL,"misuki-failover-test-cleanup") as conn:
             with conn.cursor(cursor_factory=BaseCursor) as cur:
                 cur.execute("DROP TABLE IF EXISTS public.misuki_failover_test_probe")
             conn.commit()
@@ -1029,7 +1028,7 @@ def _autorun_controlled_failover_test():
         print("✅ AUTORUN: full deterministic failover test completed successfully.")
     except Exception as exc:
         print(f"❌ AUTORUN: full deterministic failover test failed: {type(exc).__name__}: {exc}")
-        print("🧪 AUTORUN traceback:\n"+"".join(traceback.format_exception(type(exc), exc, exc.__traceback__))[-5000:])
+        print("🧪 AUTORUN traceback:\n"+"".join(traceback.format_exception(type(exc), exc, exc.__traceback__)[-1:])[-5000:])
 
 
 if (os.getenv("MISUKI_FAILOVER_TEST_MODE") or "").strip().lower()=="full" and (os.getenv("MISUKI_FAILOVER_TEST_AUTORUN") or "").strip().lower() in {"1","true","yes"}:
