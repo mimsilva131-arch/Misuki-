@@ -142,7 +142,7 @@ if(name==="economy"){loadEconomy()}
 if(name==="animals"){loadAnimals()}
 if(name==="rankings"){loadLeaderboard("balance")}
 if(name==="music"){loadMusicGuilds();loadMusicState()}
-if(name==="news"){loadNews();requestAnimationFrame(()=>loadNews())}
+if(name==="news"){loadNews()}
 document.querySelector('.bottom button[data-view="'+name+'"]')?.scrollIntoView({block:"nearest",inline:"center",behavior:"smooth"});window.scrollTo({top:0,behavior:"smooth"});
 }
 function setTheme(theme){localStorage.setItem("misuki_theme",theme);const resolved=theme==="system"?(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):theme;document.documentElement.classList.toggle("light",resolved==="light");const s=document.getElementById("themeSelect");if(s)s.value=theme}
