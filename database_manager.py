@@ -795,69 +795,90 @@ def delete_backup_a():
         print(f"⚠️ Could not remove Backup A: {exc}")
 
 def _rebuild_primary_from_fallback():
-    primary = fallback_source = fallback_snapshot = None
+    primary = fallback_source = None
     try:
+        print("🧪 Recovery R3.0: opening Neon recovery target.", flush=True)
         primary = _connect(PRIMARY_URL, application_name="misuki-recovery-target")
+        print("🧪 Recovery R3.1: opening one dedicated fallback recovery session.", flush=True)
         fallback_source = _connect_fallback("misuki-recovery-source")
-        fallback_snapshot = _connect_fallback("misuki-recovery-snapshot")
 
-        for conn in (primary, fallback_source, fallback_snapshot):
-            _set_statement_timeout(conn)
+        _set_statement_timeout(primary)
+        _set_statement_timeout(fallback_source)
 
+        print("🧪 Recovery R3.2: preparing failover metadata.", flush=True)
         _ensure_failover_metadata(fallback_source)
-        _ensure_failover_metadata(fallback_snapshot)
         tables = _verify_schema(primary, fallback_source)
+        print(f"🧪 Recovery R3.3: schema verified across {len(tables)} public table(s).", flush=True)
 
-        # C is B plus every committed Emergency Journal write.
+        # C is B plus every committed Emergency Journal write. The journal
+        # entries are already atomically present in B, so only validate them.
         with fallback_source.cursor(cursor_factory=BaseCursor) as cur:
             cur.execute("SELECT COUNT(*) FROM misuki_failover_journal")
             journal_count = int(cur.fetchone()[0] or 0)
-        print(f"🧪 Recovery: Emergency Journal contains {journal_count} row(s).", flush=True)
+        print(f"🧪 Recovery R3.4: Emergency Journal contains {journal_count} row(s).", flush=True)
 
-        replayed = _apply_emergency_journal(fallback_source)
-        if replayed != journal_count:
+        validated = _apply_emergency_journal(fallback_source)
+        if validated != journal_count:
             raise RuntimeError(
-                f"Emergency Journal replay incomplete: expected {journal_count}, replayed {replayed}."
+                f"Emergency Journal validation incomplete: expected {journal_count}, validated {validated}."
             )
 
-        # Freeze the complete B + Journal state as C. A remains untouched.
+        # Avoid a second Supabase session. On a pooler, opening a second
+        # recovery connection can queue indefinitely while normal app traffic
+        # is active. Freeze C inside the same dedicated fallback session.
+        print("🧪 Recovery R3.5: freezing Backup C inside the dedicated fallback session.", flush=True)
         _snapshot_into_schema(
             fallback_source,
-            fallback_snapshot,
+            fallback_source,
             "misuki_backup_c",
             tables,
         )
+        print("🧪 Recovery R3.6: Backup C snapshot committed.", flush=True)
 
-        c_tables = set(_public_tables(fallback_snapshot))
+        with fallback_source.cursor(cursor_factory=BaseCursor) as cur:
+            cur.execute("SELECT COUNT(*) FROM misuki_backup_c.pg_class")
+        # The catalog check above is only a bounded connection sanity check;
+        # table completeness is checked explicitly below.
+        c_tables = set(_public_tables(fallback_source))
+        # _public_tables() reads public only, so inspect the C schema directly.
+        with fallback_source.cursor(cursor_factory=BaseCursor) as cur:
+            cur.execute(
+                "SELECT tablename FROM pg_catalog.pg_tables "
+                "WHERE schemaname='misuki_backup_c' ORDER BY tablename"
+            )
+            c_tables = {row[0] for row in cur.fetchall()}
         missing_from_c = [table for table in tables if table not in c_tables]
         if missing_from_c:
             raise RuntimeError(
                 "Backup C is incomplete; missing tables: " + ", ".join(missing_from_c[:20])
             )
+        print(f"🧪 Recovery R3.7: Backup C contains all {len(tables)} table(s).", flush=True)
 
         # Rebuild Neon only from the complete C snapshot.
+        print("🧪 Recovery R3.8: restoring Neon from Backup C.", flush=True)
         _replace_public_from_source(
-            fallback_snapshot,
+            fallback_source,
             primary,
             tables,
             source_schema="misuki_backup_c",
         )
+        print("🧪 Recovery R3.9: validating C against recovered Neon.", flush=True)
         _validate_same_data(
-            fallback_snapshot,
+            fallback_source,
             primary,
             tables,
             left_schema="misuki_backup_c",
             right_schema="public",
         )
 
-        # Require a fresh successful Neon read before A can be destroyed.
         with primary.cursor(cursor_factory=BaseCursor) as cur:
             cur.execute("SELECT 1")
             cur.fetchone()
 
-        print("🧪 Recovery: Backup C is complete, Neon matches C, and Neon is stable.", flush=True)
+        print("🧪 Recovery R3.10: Backup C is complete, Neon matches C, and Neon is stable.", flush=True)
 
         # A is deleted only after C is complete and Neon has been validated.
+        print("🧪 Recovery R3.11: deleting Backup A and clearing the committed journal.", flush=True)
         with fallback_source.cursor(cursor_factory=BaseCursor) as cur:
             cur.execute("DROP SCHEMA IF EXISTS misuki_backup_a CASCADE")
             cur.execute("TRUNCATE misuki_failover_journal")
@@ -869,10 +890,10 @@ def _rebuild_primary_from_fallback():
         print("🧹 Recovery: Backup A removed only after stable C validation.", flush=True)
         return True
     except Exception as exc:
-        print(f"❌ Primary recovery validation failed: {type(exc).__name__}: {exc}")
+        print(f"❌ Primary recovery validation failed: {type(exc).__name__}: {exc}", flush=True)
         return False
     finally:
-        for conn in (primary, fallback_source, fallback_snapshot):
+        for conn in (primary, fallback_source):
             if conn:
                 try:
                     conn.close()
