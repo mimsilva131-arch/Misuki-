@@ -947,10 +947,13 @@ def try_recover_primary() -> bool:
         if not PRIMARY_URL:
             return False
 
-        with _connect(PRIMARY_URL, application_name="misuki-primary-recovery-check") as conn:
+        print("🧪 Recovery check: probing Neon with managed connection.", flush=True)
+        with _connect_managed(PRIMARY_URL, "misuki-primary-recovery-check") as conn:
+            _set_statement_timeout(conn, 10000)
             with conn.cursor(cursor_factory=BaseCursor) as cur:
                 cur.execute("SELECT 1")
                 cur.fetchone()
+        print("🧪 Recovery check: Neon is reachable; starting C rebuild.", flush=True)
 
         if not _rebuild_primary_from_fallback():
             return False
