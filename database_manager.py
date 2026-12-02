@@ -397,8 +397,7 @@ def _replace_public_from_source(source_conn, target_conn, tables, *, source_sche
             src.copy_expert(
                 sql.SQL("COPY {}.{} TO STDOUT WITH CSV").format(
                     sql.Identifier(source_schema), sql.Identifier(table)
-                ),                buffer,
-            )
+                ),                buffer,            )
         buffer.seek(0)
         with target_conn.cursor(cursor_factory=BaseCursor) as dst:
             dst.copy_expert(
@@ -796,9 +795,9 @@ def try_recover_primary() -> bool:
             _state["generation"] = "C"
             _state["b_ready"] = True
         print("🟢 Neon restored from Backup C (Backup B + Emergency Journal).")
-        return True    finally:
-        with _lock:
-            _state["recovery_in_progress"] = False
+        return True
+    finally:
+        with _lock:            _state["recovery_in_progress"] = False
 
 
 def get_connection(*, application_name: str = "misuki"):
