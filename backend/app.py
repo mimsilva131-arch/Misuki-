@@ -9405,6 +9405,85 @@ def app_music_state():
     }
     return jsonify({"ok": True, "guild": guild_state})
 
+@app.route("/api/app/music/audio", methods=["GET", "HEAD"])
+def app_music_audio():
+    """Proxy the current track's resolved audio stream to the installed app."""
+    user = get_user()
+    if not user:
+        return jsonify({"ok": False, "authenticated": False}), 401
+
+    guild_id = str(request.args.get("guild_id") or "").strip()
+    if not guild_id:
+        return jsonify({"ok": False, "error": "A server is required."}), 400
+
+    allowed = {item["id"] for item in _app_music_authorized_guilds(user)}
+    if guild_id not in allowed:
+        return jsonify({"ok": False, "error": "You are not authorized for that server."}), 403
+
+    try:
+        with open(MUSIC_STATE_FILE, "r", encoding="utf-8") as file:
+            state = json.load(file)
+    except (OSError, ValueError):
+        state = {"guilds": {}}
+
+    current = ((state.get("guilds") or {}).get(guild_id) or {}).get("current") or {}
+    stream_url = str(current.get("stream_url") or "").strip()
+    if not stream_url:
+        return jsonify({"ok": False, "error": "No playable track is ready."}), 404
+
+    upstream_headers = {
+        str(key): str(value)
+        for key, value in (current.get("http_headers") or {}).items()
+        if str(key).lower() in {"user-agent", "referer", "origin", "accept", "accept-language"} and value
+    }
+    range_header = request.headers.get("Range")
+    if range_header:
+        upstream_headers["Range"] = range_header
+
+    try:
+        upstream = requests.get(
+            stream_url,
+            headers=upstream_headers,
+            stream=True,
+            timeout=(10, 30),
+            allow_redirects=True,
+        )
+    except requests.RequestException as error:
+        print(f"⚠️ App music upstream request failed: {type(error).__name__}: {error}")
+        return jsonify({"ok": False, "error": "The audio stream is temporarily unavailable."}), 502
+
+    if upstream.status_code not in (200, 206):
+        upstream.close()
+        return jsonify({"ok": False, "error": "The audio stream is temporarily unavailable."}), 502
+
+    response_headers = {}
+    for header in ("Content-Type", "Content-Length", "Content-Range", "Accept-Ranges", "Cache-Control"):
+        value = upstream.headers.get(header)
+        if value:
+            response_headers[header] = value
+    response_headers.setdefault("Accept-Ranges", "bytes")
+    response_headers.setdefault("Cache-Control", "no-store")
+
+    if request.method == "HEAD":
+        upstream.close()
+        return ("", upstream.status_code, response_headers)
+
+    def stream_chunks():
+        try:
+            for chunk in upstream.iter_content(chunk_size=64 * 1024):
+                if chunk:
+                    yield chunk
+        finally:
+            upstream.close()
+
+    return app.response_class(
+        stream_chunks(),
+        status=upstream.status_code,
+        headers=response_headers,
+        direct_passthrough=True,
+    )
+
+
 @app.route("/api/app/music/control", methods=["POST"])
 def app_music_control():
     user = get_user()
@@ -9795,8 +9874,13 @@ def app_news_access():
     current_user_id=str(user.get("id") or "").strip() if user else ""
     is_owner=bool(OWNER_DISCORD_ID and current_user_id == str(OWNER_DISCORD_ID).strip())
     is_configured_admin=bool(current_user_id and current_user_id in ADMIN_DISCORD_IDS)
-    staff=bool(user and (is_owner or is_configured_admin or is_admin(user)))
-    return jsonify({"authenticated":bool(user),"staff":staff,"owner":is_owner,"configured_admin":is_configured_admin})
+    staff=bool(user and (is_owner or is_configured_admin))
+    return jsonify({
+        "authenticated": bool(user),
+        "staff": staff,
+        "owner": is_owner,
+        "configured_admin": is_configured_admin,
+    })
 
 @app.route("/api/app/licenses", methods=["GET"])
 def app_licenses():
