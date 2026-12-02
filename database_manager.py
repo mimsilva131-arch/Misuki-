@@ -1052,5 +1052,6 @@ def _autorun_controlled_failover_test():
         print("🧪 AUTORUN: controlled-test lock released; normal health monitoring restored.")
 
 
-if (os.getenv("MISUKI_FAILOVER_TEST_MODE") or "").strip().lower()=="full" and (os.getenv("MISUKI_FAILOVER_TEST_AUTORUN") or "").strip().lower() in {"1","true","yes"}:
-    threading.Thread(target=_autorun_controlled_failover_test, name="misuki-failover-test", daemon=False).start()
+# The Test service starts the controlled validator from Flask after its first
+# live request. Keeping the coordinator import side-effect free prevents it
+# from racing application startup and avoids duplicate autorun threads.
