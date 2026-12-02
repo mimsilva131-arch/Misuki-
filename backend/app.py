@@ -9670,7 +9670,7 @@ def app_news():
         with managed_database_connection(application_name="misuki-news") as connection:
             with connection.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cursor:
                 cursor.execute("""
-                    SELECT id, title, body, tag, author_name, created_at
+                    SELECT id, title, body, tag, author_name, created_at, banner_image, banner_color
                     FROM app_news_items
                     ORDER BY created_at DESC, id DESC
                     LIMIT 50
