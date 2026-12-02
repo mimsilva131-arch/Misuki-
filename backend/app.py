@@ -160,17 +160,15 @@ SECRET_KEY = os.getenv(
 )
 
 
-OWNER_DISCORD_ID = os.getenv("OWNER_ID", "1146083816503529545").strip()
+OWNER_DISCORD_ID = (os.getenv("OWNER_DISCORD_ID") or os.getenv("OWNER_ID") or "1146083816503529545").strip()
 
 ADMIN_DISCORD_IDS = {
     str(admin_id).strip()
-    for admin_id in os.getenv(
-        "ADMIN_DISCORD_IDS",
-        ""
-    ).split(",")
+    for admin_id in os.getenv("ADMIN_DISCORD_IDS", "").split(",")
     if admin_id.strip()
 }
 
+# Owner and configured admins are the canonical staff identities for app actions.
 if OWNER_DISCORD_ID:
     ADMIN_DISCORD_IDS.add(OWNER_DISCORD_ID)
 
