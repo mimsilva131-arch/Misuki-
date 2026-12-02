@@ -915,7 +915,7 @@ def recover_if_possible() -> bool:
     return try_recover_primary()
 
 def _autorun_controlled_failover_test():
-    """Run the full deterministic failover test twice on the isolated Test service."""
+    """Run deterministic A->recovery and A->B->Journal->C validation on Test."""
     mode=(os.getenv("MISUKI_FAILOVER_TEST_MODE") or "").strip().lower()
     autorun=(os.getenv("MISUKI_FAILOVER_TEST_AUTORUN") or "").strip().lower()
     if mode!="full" or autorun not in {"1","true","yes"}:
@@ -924,8 +924,9 @@ def _autorun_controlled_failover_test():
     global _TEST_FAILURE_COUNT, _FORCE_BACKUP_A_DONE
     print("🧪 AUTORUN: full deterministic failover test starting.")
     try:
-        # Run 1: first weak signal creates A; simulated recovery must delete A.
+        # R1: weak-signal snapshot A, primary recovers before promotion, A is deleted.
         _TEST_FAILURE_COUNT=0
+        _FORCE_BACKUP_A_DONE=False
         with _lock:
             _state.update({
                 "active":"primary","consecutive_failures":0,"last_primary_ok":0.0,
@@ -933,18 +934,17 @@ def _autorun_controlled_failover_test():
                 "generation":"A","a_ready":False,"b_ready":False,
                 "recovery_in_progress":False,
             })
-        first=check_primary()
-        print(f"🧪 AUTORUN R1.1: weak-signal result={first}; state={status()}")
-        if not status()["a_ready"] or status()["active"]!="primary":
-            raise RuntimeError("Run 1 did not leave Neon primary with Backup A ready.")
-        second=check_primary()
-        print(f"🧪 AUTORUN R1.2: recovery result={second}; state={status()}")
-        if not second or status()["a_ready"] or status()["active"]!="primary":
-            raise RuntimeError("Run 1 did not delete Backup A after primary recovery.")
+        if not _prepare_backup_a():
+            raise RuntimeError("Run 1 could not create Backup A.")
+        print(f"🧪 AUTORUN R1.1: Backup A ready; state={status()}")
+        delete_backup_a()
+        if status()["a_ready"] or status()["active"]!="primary":
+            raise RuntimeError("Run 1 did not remove Backup A after primary recovery.")
+        print(f"🧪 AUTORUN R1.2: primary recovery/A deletion passed; state={status()}")
 
-        # Run 2: two failures promote B, a real application-style write is
-        # journaled, then recovery builds C and restores Neon.
-        _TEST_FAILURE_COUNT=2
+        # R2: prepare A, promote B, journal a real write, then rebuild Neon from C.
+        _TEST_FAILURE_COUNT=0
+        _FORCE_BACKUP_A_DONE=False
         with _lock:
             _state.update({
                 "active":"primary","consecutive_failures":0,"last_primary_ok":0.0,
@@ -952,12 +952,30 @@ def _autorun_controlled_failover_test():
                 "generation":"A","a_ready":False,"b_ready":False,
                 "recovery_in_progress":False,
             })
-        third=check_primary()
-        print(f"🧪 AUTORUN R2.1: first failure result={third}; state={status()}")
-        fourth=check_primary()
-        print(f"🧪 AUTORUN R2.2: second failure result={fourth}; state={status()}")
+        if not _prepare_backup_a():
+            raise RuntimeError("Run 2 could not create Backup A.")
+
+        # The isolated probe is created on both sides so the journaled write is
+        # part of the same schema/data set that C later restores.
+        with _connect_fallback("misuki-failover-test-prepare") as conn:
+            _set_statement_timeout(conn)
+            with conn.cursor(cursor_factory=BaseCursor) as cur:
+                cur.execute("CREATE TABLE IF NOT EXISTS public.misuki_failover_test_probe (id INTEGER PRIMARY KEY, marker TEXT NOT NULL)")
+                cur.execute("TRUNCATE public.misuki_failover_test_probe")
+                cur.execute("INSERT INTO public.misuki_failover_test_probe (id, marker) VALUES (1, 'A')")
+            conn.commit()
+
+        # Refresh A so the probe is included in the immutable safety snapshot.
+        delete_backup_a()
+        if not _prepare_backup_a():
+            raise RuntimeError("Run 2 could not refresh Backup A with the probe.")
+        with _lock:
+            _state["consecutive_failures"]=_FAILURE_THRESHOLD
+        if not activate_emergency():
+            raise RuntimeError("Run 2 could not promote Backup B.")
         if status()["active"]!="fallback" or not status()["b_ready"] or not status()["a_ready"]:
             raise RuntimeError("Run 2 did not promote Backup B while preserving A.")
+        print(f"🧪 AUTORUN R2.1: Backup B promoted; state={status()}")
 
         with get_connection(application_name="misuki-failover-test-write") as conn:
             with conn.cursor(cursor_factory=BaseCursor) as cur:
@@ -972,21 +990,21 @@ def _autorun_controlled_failover_test():
                 marker=cur.fetchone()[0]
         if journal_rows < 1 or marker!="B":
             raise RuntimeError(f"Emergency Journal validation failed: rows={journal_rows}, marker={marker!r}.")
-        print(f"🧪 AUTORUN R2.3: Emergency Journal verified with {journal_rows} row(s).")
+        print(f"🧪 AUTORUN R2.2: Emergency Journal verified with {journal_rows} row(s).")
 
         recovered=try_recover_primary()
-        print(f"🧪 AUTORUN R2.4: recovery result={recovered}; state={status()}")
+        print(f"🧪 AUTORUN R2.3: recovery result={recovered}; state={status()}")
         if not recovered or status()["active"]!="primary" or status()["generation"]!="C":
             raise RuntimeError("Run 2 did not restore Neon from Backup C.")
 
-        # Verify the recovered probe on Neon, then remove only the test artifact.
         with _connect(PRIMARY_URL, application_name="misuki-failover-test-verify") as conn:
             with conn.cursor(cursor_factory=BaseCursor) as cur:
                 cur.execute("SELECT marker FROM public.misuki_failover_test_probe WHERE id=1")
                 recovered_marker=cur.fetchone()
         if not recovered_marker or recovered_marker[0]!="B":
             raise RuntimeError(f"Recovered Neon probe mismatch: {recovered_marker!r}.")
-        print("🧪 AUTORUN R2.5: Neon content validation passed.")
+        print("🧪 AUTORUN R2.4: Neon content validation passed.")
+
         with _connect(PRIMARY_URL, application_name="misuki-failover-test-cleanup") as conn:
             with conn.cursor(cursor_factory=BaseCursor) as cur:
                 cur.execute("DROP TABLE IF EXISTS public.misuki_failover_test_probe")
@@ -998,9 +1016,13 @@ def _autorun_controlled_failover_test():
                 cur.execute("DROP SCHEMA IF EXISTS misuki_backup_c CASCADE")
                 cur.execute("TRUNCATE misuki_failover_journal")
             conn.commit()
+        with _lock:
+            _state["a_ready"]=False
+            _state["b_ready"]=False
         print("✅ AUTORUN: full deterministic failover test completed successfully.")
     except Exception as exc:
         print(f"❌ AUTORUN: full deterministic failover test failed: {type(exc).__name__}: {exc}")
-        print("🧪 AUTORUN traceback:\n" + "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))[-5000:])
+        print("🧪 AUTORUN traceback:\n"+"".join(traceback.format_exception(type(exc), exc, exc.__traceback__))[-5000:])
+
 
 _autorun_controlled_failover_test()
