@@ -963,7 +963,7 @@ def try_recover_primary() -> bool:
             _state["emergency_started"] = 0.0
             _state["generation"] = "C"
             _state["b_ready"] = True
-        print("🟢 Neon restored from Backup C (Backup B + Emergency Journal).")
+        print("🟢 Neon restored from Backup C (Backup B + Emergency Journal).", flush=True)
         return True
     finally:
         with _lock:
@@ -1138,20 +1138,24 @@ def _autorun_controlled_failover_test():
         print("🧪 AUTORUN R2.3: recovering Neon from Backup C (B + Journal).", flush=True)
         if not try_recover_primary():
             raise RuntimeError("Run 2 could not recover Neon from Backup C.")
+        print("🧪 AUTORUN R2.3: try_recover_primary returned successfully.", flush=True)
         if status()["active"]!="primary" or status()["generation"]!="C":
             raise RuntimeError("Run 2 did not finish in generation C.")
+        print("🧪 AUTORUN R2.3: opening Neon verification connection.", flush=True)
         with _connect(PRIMARY_URL,"misuki-failover-test-verify") as conn:
             with conn.cursor(cursor_factory=BaseCursor) as cur:
                 cur.execute("SELECT marker FROM public.misuki_test_probe WHERE id=1")
                 row=cur.fetchone()
         if not row or row[0]!="B":
             raise RuntimeError(f"Recovered Neon probe mismatch: {row!r}.")
-        print("🧪 AUTORUN R2.3: Backup C -> Neon content validation passed.")
+        print("🧪 AUTORUN R2.3: Backup C -> Neon content validation passed.", flush=True)
 
+        print("🧪 AUTORUN cleanup: removing isolated Neon probe.", flush=True)
         with _connect(PRIMARY_URL,"misuki-failover-test-cleanup") as conn:
             with conn.cursor(cursor_factory=BaseCursor) as cur:
                 cur.execute("DROP TABLE IF EXISTS public.misuki_test_probe")
             conn.commit()
+        print("🧪 AUTORUN cleanup: removing isolated fallback artifacts.", flush=True)
         with _connect_fallback("misuki-failover-test-cleanup-fallback") as conn:
             with conn.cursor(cursor_factory=BaseCursor) as cur:
                 cur.execute("DROP TABLE IF EXISTS public.misuki_test_probe")
@@ -1162,7 +1166,7 @@ def _autorun_controlled_failover_test():
         with _lock:
             _state["a_ready"]=False
             _state["b_ready"]=False
-        print("✅ AUTORUN: full deterministic failover test completed successfully.")
+        print("✅ AUTORUN: full deterministic failover test completed successfully.", flush=True)
     except Exception as exc:
         print(f"❌ AUTORUN: full deterministic failover test failed: {type(exc).__name__}: {exc}")
         print("🧪 AUTORUN traceback:\n"+"".join(traceback.format_exception(type(exc), exc, exc.__traceback__)[-1:])[-5000:])
