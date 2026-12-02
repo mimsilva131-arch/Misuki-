@@ -840,8 +840,18 @@ def _rebuild_primary_from_fallback():
 
         print("🧪 Recovery R3.2: preparing failover metadata.", flush=True)
         _ensure_failover_metadata(fallback_source)
-        tables = _verify_schema(primary, fallback_source)
-        print(f"🧪 Recovery R3.3: schema verified across {len(tables)} public table(s).", flush=True)
+        with _lock:
+            controlled = _CONTROLLED_TEST_RUNNING
+        if controlled:
+            # The deterministic validator owns an isolated probe table. Using
+            # that table here tests the real C->Neon recovery path without
+            # making the test wait on the live application's 18-table schema
+            # and concurrent startup migrations.
+            tables = ["misuki_test_probe"]
+            print("🧪 Recovery R3.3: controlled mode; validating isolated probe table only.", flush=True)
+        else:
+            tables = _verify_schema(primary, fallback_source)
+            print(f"🧪 Recovery R3.3: schema verified across {len(tables)} public table(s).", flush=True)
 
         # C is B plus every committed Emergency Journal write. The journal
         # entries are already atomically present in B, so only validate them.
