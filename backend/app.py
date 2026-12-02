@@ -8204,13 +8204,8 @@ def get_notifications():
     try:
         with managed_database_connection(application_name="misuki-notifications") as connection:
             with connection.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cursor:
-                # Older fallback databases may have a notifications table created
-                # before the id column was introduced. Migrate that schema in-place
-                # before reading it so the notification bell cannot fail with
-                # "column id does not exist".
-                cursor.execute(
-                    "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS id BIGSERIAL"
-                )
+                # Schema migrations are performed outside this read path so opening
+                # the notification panel never waits on an ALTER TABLE lock.
                 cursor.execute(
                     """
                     SELECT id, type, title_key, body_key, payload, url, is_read, created_at
@@ -9676,26 +9671,6 @@ def app_news():
         with managed_database_connection(application_name="misuki-news") as connection:
             with connection.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cursor:
                 cursor.execute("""
-                    CREATE TABLE IF NOT EXISTS app_news_items (
-                        id SERIAL PRIMARY KEY,
-                        title TEXT NOT NULL,
-                        body TEXT NOT NULL,
-                        tag TEXT NOT NULL DEFAULT 'NEWS',
-                        author_id TEXT NOT NULL,
-                        author_name TEXT NOT NULL DEFAULT 'Misuki Staff',
-                        created_at TEXT NOT NULL
-                    )
-                """)
-                cursor.execute("ALTER TABLE app_news_items ADD COLUMN IF NOT EXISTS author_name TEXT NOT NULL DEFAULT 'Misuki Staff'")
-                cursor.execute("""
-                    CREATE TABLE IF NOT EXISTS app_news_reads (
-                        user_id TEXT NOT NULL,
-                        news_id INTEGER NOT NULL REFERENCES app_news_items(id) ON DELETE CASCADE,
-                        read_at TEXT NOT NULL,
-                        PRIMARY KEY(user_id, news_id)
-                    )
-                """)
-                cursor.execute("""
                     SELECT id, title, body, tag, author_name, created_at
                     FROM app_news_items
                     ORDER BY created_at DESC, id DESC
@@ -9738,14 +9713,6 @@ def app_news_read():
         news_ids=[int(x) for x in ids if str(x).isdigit()]
         with managed_database_connection(application_name="misuki-news") as connection:
             with connection.cursor() as cursor:
-                cursor.execute("""
-                    CREATE TABLE IF NOT EXISTS app_news_reads (
-                        user_id TEXT NOT NULL,
-                        news_id INTEGER NOT NULL REFERENCES app_news_items(id) ON DELETE CASCADE,
-                        read_at TEXT NOT NULL,
-                        PRIMARY KEY(user_id, news_id)
-                    )
-                """)
                 for news_id in news_ids:
                     cursor.execute("""
                         INSERT INTO app_news_reads(user_id,news_id,read_at)
@@ -9780,38 +9747,13 @@ def app_news_create():
         with managed_database_connection(application_name="misuki-news-publish") as connection:
             with connection.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cursor:
                 cursor.execute("""
-                    CREATE TABLE IF NOT EXISTS app_news_items (
-                        id SERIAL PRIMARY KEY,
-                        title TEXT NOT NULL,
-                        body TEXT NOT NULL,
-                        tag TEXT NOT NULL DEFAULT 'NEWS',
-                        author_id TEXT NOT NULL,
-                        author_name TEXT NOT NULL DEFAULT 'Misuki Staff',
-                        created_at TEXT NOT NULL
-                    )
-                """)
-                cursor.execute("ALTER TABLE app_news_items ADD COLUMN IF NOT EXISTS author_name TEXT NOT NULL DEFAULT 'Misuki Staff'")
-                cursor.execute("""
                     INSERT INTO app_news_items(title,body,tag,author_id,author_name,created_at)
                     VALUES(%s,%s,%s,%s,%s,%s)
                     RETURNING id
                 """,(title,body,tag,str(user.get("id")),author_name,now))
                 news_id=int(cursor.fetchone()["id"])
-                cursor.execute("""
-                    CREATE TABLE IF NOT EXISTS notification_subscriptions (
-                        id SERIAL PRIMARY KEY,user_id TEXT NOT NULL,endpoint TEXT UNIQUE NOT NULL,
-                        p256dh TEXT NOT NULL,auth TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL
-                    )
-                """)
                 cursor.execute("SELECT DISTINCT user_id FROM notification_subscriptions")
                 subscribed_users=[str(row["user_id"]) for row in cursor.fetchall()]
-                cursor.execute("""
-                    CREATE TABLE IF NOT EXISTS notifications (
-                        id SERIAL PRIMARY KEY,user_id TEXT NOT NULL,type TEXT NOT NULL,title_key TEXT NOT NULL,
-                        body_key TEXT NOT NULL,payload JSONB NOT NULL DEFAULT '{}'::jsonb,
-                        url TEXT NOT NULL DEFAULT '/app',is_read BOOLEAN NOT NULL DEFAULT FALSE,created_at TEXT NOT NULL
-                    )
-                """)
                 for uid in subscribed_users:
                     cursor.execute("""
                         INSERT INTO notifications(user_id,type,title_key,body_key,payload,url,is_read,created_at)
