@@ -9817,7 +9817,7 @@ def app_news_modify(news_id):
                     return jsonify({"ok":False,"error":"Title and content are required."}),400
                 if len(title)>160 or len(body)>5000:
                     return jsonify({"ok":False,"error":"News content is too long."}),400
-                                cursor.execute("""
+                cursor.execute("""
                     UPDATE app_news_items
                     SET title=%s,body=%s,tag=%s,author_name='Misuki Team',banner_image=%s,banner_color=%s
                     WHERE id=%s
