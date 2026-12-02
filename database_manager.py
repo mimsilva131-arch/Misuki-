@@ -797,7 +797,8 @@ def try_recover_primary() -> bool:
         print("🟢 Neon restored from Backup C (Backup B + Emergency Journal).")
         return True
     finally:
-        with _lock:            _state["recovery_in_progress"] = False
+        with _lock:
+            _state["recovery_in_progress"] = False
 
 
 def get_connection(*, application_name: str = "misuki"):
