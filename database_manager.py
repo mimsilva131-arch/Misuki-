@@ -130,12 +130,18 @@ def _fallback_connection_urls():
     for raw in (POOLER_URL, FALLBACK_URL):
         if not raw:
             continue
-        # Prefer the exact configured route first. If it is a shared pooler
-        # session URL (5432), retain a transaction-mode variant only as a
-        # fallback. If it is a direct URL, leave it untouched.
-        urls.append(raw)
-        if ".pooler.supabase.com" in raw and ":5432" in raw:
-            urls.append(raw.replace(":5432", ":6543", 1))
+        # A persistent Render process requires Supabase session semantics.
+        # If the configured pooler URL points at transaction mode (6543),
+        # normalize it to session mode (5432) for failover/recovery work.
+        # Keep the original route only as a last resort.
+        if ".pooler.supabase.com" in raw and ":6543" in raw:
+            session = raw.replace(":6543", ":5432", 1)
+            urls.append(session)
+            urls.append(raw)
+        else:
+            urls.append(raw)
+            if ".pooler.supabase.com" in raw and ":5432" in raw:
+                urls.append(raw.replace(":5432", ":6543", 1))
     return list(dict.fromkeys(urls))
 
 
