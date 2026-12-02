@@ -164,6 +164,15 @@ class FailoverCursor(BaseCursor):
 
     def execute(self, query, vars=None):
         result = super().execute(query, vars)
+        self._journal_write_if_needed(query, vars)
+        return result
+
+    def executemany(self, query, vars_list):
+        result = super().executemany(query, vars_list)
+        self._journal_write_if_needed(query, None)
+        return result
+
+    def _journal_write_if_needed(self, query, vars):
         with _lock:
             emergency = _state["active"] == "fallback"
         text_query = _mogrify(self, query, vars)
@@ -178,7 +187,6 @@ class FailoverCursor(BaseCursor):
                     "INSERT INTO misuki_failover_journal (created_at, sql_text) VALUES (%s, %s)",
                     (time.time(), text_query),
                 )
-        return result
 
 
 def _mogrify(cursor, query, vars):
