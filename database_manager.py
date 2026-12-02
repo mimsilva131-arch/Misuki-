@@ -1145,7 +1145,8 @@ def _autorun_controlled_failover_test():
         if status()["active"]!="primary" or status()["generation"]!="C":
             raise RuntimeError("Run 2 did not finish in generation C.")
         print("🧪 AUTORUN R2.3: opening Neon verification connection.", flush=True)
-        with _connect(PRIMARY_URL,"misuki-failover-test-verify") as conn:
+        with _connect_managed(PRIMARY_URL,"misuki-failover-test-verify") as conn:
+            _set_statement_timeout(conn, 10000)
             with conn.cursor(cursor_factory=BaseCursor) as cur:
                 cur.execute("SELECT marker FROM public.misuki_test_probe WHERE id=1")
                 row=cur.fetchone()
@@ -1154,7 +1155,8 @@ def _autorun_controlled_failover_test():
         print("🧪 AUTORUN R2.3: Backup C -> Neon content validation passed.", flush=True)
 
         print("🧪 AUTORUN cleanup: removing isolated Neon probe.", flush=True)
-        with _connect(PRIMARY_URL,"misuki-failover-test-cleanup") as conn:
+        with _connect_managed(PRIMARY_URL,"misuki-failover-test-cleanup") as conn:
+            _set_statement_timeout(conn, 10000)
             with conn.cursor(cursor_factory=BaseCursor) as cur:
                 cur.execute("DROP TABLE IF EXISTS public.misuki_test_probe")
             conn.commit()
