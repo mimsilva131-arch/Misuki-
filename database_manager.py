@@ -187,99 +187,25 @@ def _mogrify(cursor, query, vars):
 
 
 def _connect_managed(url: str, application_name: str):
+    """Connect to a managed PostgreSQL URL with a bounded native timeout.
+
+    Keep URL parsing out of the failover path: Supabase connection strings can
+    contain URL-encoded credentials and IPv6/host syntax that urllib.parse may
+    reject before psycopg2 gets a chance to handle them.
+    """
     if not url:
         raise RuntimeError("Database connection string is not configured.")
-
-    parsed = urlsplit(url)
-    if parsed.scheme in {"postgresql", "postgres"} and parsed.hostname:
-        params = {
-            "host": parsed.hostname,
-            "port": parsed.port or 5432,
-            "dbname": parsed.path.lstrip("/") or None,
-            "user": unquote(parsed.username) if parsed.username else None,
-            "password": unquote(parsed.password) if parsed.password else None,
-            "sslmode": "require",
-            "connect_timeout": _CONNECT_TIMEOUT,
-            "application_name": application_name,
-            "cursor_factory": FailoverCursor,
-        }
-        for key, value in parse_qsl(parsed.query, keep_blank_values=True):
-            if key.lower() in {"hostaddr", "host", "port", "user", "password", "dbname", "database"}:
-                continue
-            if key.lower() == "sslmode":
-                params["sslmode"] = value or "require"
-            elif key:
-                params[key] = value
-
-        print(
-            f"🧪 Fallback connection format: scheme={parsed.scheme} "
-            f"host={params['host']} port={params['port']} "
-            f"query_keys={[k for k, _ in parse_qsl(parsed.query, keep_blank_values=True)]}"
-        )
-        # Render's resolver is currently hanging on the Supabase pooler host.
-        # Query a public DNS resolver directly over UDP so failover does not
-        # depend on the platform resolver.
-        def resolve_ipv4_direct(hostname):
-            import random
-            labels = hostname.rstrip(".").split(".")
-            packet = bytearray()
-            ident = random.randint(0, 65535)
-            packet.extend(ident.to_bytes(2, "big"))
-            packet.extend(b"\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00")
-            for label in labels:
-                raw = label.encode("ascii")
-                packet.append(len(raw))
-                packet.extend(raw)
-            packet.extend(b"\x00\x00\x01\x00\x01")
-            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as dns:
-                dns.settimeout(min(2, _CONNECT_TIMEOUT))
-                dns.sendto(packet, ("1.1.1.1", 53))
-                data, _ = dns.recvfrom(4096)
-            if len(data) < 12 or int.from_bytes(data[0:2], "big") != ident:
-                raise RuntimeError("Invalid DNS response.")
-            qd = int.from_bytes(data[4:6], "big")
-            an = int.from_bytes(data[6:8], "big")
-            pos = 12
-            for _ in range(qd):
-                while pos < len(data) and data[pos] != 0:
-                    pos += 1 + data[pos]
-                pos += 5
-            for _ in range(an):
-                if pos + 12 > len(data):
-                    break
-                if data[pos] & 0xC0 == 0xC0:
-                    pos += 2
-                else:
-                    while pos < len(data) and data[pos] != 0:
-                        pos += 1 + data[pos]
-                    pos += 1
-                rtype = int.from_bytes(data[pos:pos+2], "big")
-                rdlen = int.from_bytes(data[pos+10:pos+12], "big")
-                pos += 12
-                if rtype == 1 and rdlen == 4 and pos + 4 <= len(data):
-                    return ".".join(str(x) for x in data[pos:pos+4])
-                pos += rdlen
-            raise RuntimeError("No IPv4 address in DNS response.")
-
-        started = time.monotonic()
-        print("🧪 Fallback direct DNS resolution started.")
-        params["hostaddr"] = resolve_ipv4_direct(params["host"])
-        print(f"🧪 Fallback IPv4 resolved: {params['hostaddr']} in {time.monotonic() - started:.2f}s.")
-        started = time.monotonic()
-        print("🧪 Fallback PostgreSQL connect started.")
-        conn = psycopg2.connect(**{k: v for k, v in params.items() if v is not None})
-        print(f"🧪 Fallback PostgreSQL connected in {time.monotonic() - started:.2f}s.")
-        return conn
-
-    clean = re.sub(r'(?i)(?:^|\s)hostaddr=(?:\'[^\']*\'|"[^"]*"|\S+)', "", url)
-    clean = re.sub(r"\s+", " ", clean).strip()
-    return psycopg2.connect(
-        clean,
+    started = time.monotonic()
+    print("🧪 Managed PostgreSQL connect started.")
+    conn = psycopg2.connect(
+        url,
         sslmode="require",
         connect_timeout=_CONNECT_TIMEOUT,
         application_name=application_name,
         cursor_factory=FailoverCursor,
     )
+    print(f"🧪 Managed PostgreSQL connected in {time.monotonic() - started:.2f}s.")
+    return conn
 
 def _ensure_failover_metadata(conn):
     with conn.cursor(cursor_factory=BaseCursor) as cur:
