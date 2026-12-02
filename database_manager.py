@@ -413,25 +413,32 @@ def _replace_public_from_source(source_conn, target_conn, tables, *, source_sche
 
 def _table_digest(conn, schema_name, table):
     """Return a deterministic row count + SHA-256 digest for one table."""
-    with conn.cursor(name=f"misuki_hash_{os.getpid()}_{threading.get_ident()}") as cur:
-        cur.itersize = 500
+    with conn.cursor(cursor_factory=BaseCursor) as cur:
         cur.execute(
             sql.SQL("SELECT * FROM {}.{}").format(
                 sql.Identifier(schema_name), sql.Identifier(table)
             )
         )
-        digest = hashlib.sha256()
-        count = 0
-        for row in cur:
-            payload = json.dumps(
-                [str(value) if value is not None else None for value in row],
-                ensure_ascii=False,
-                separators=(",", ":"),
-            ).encode("utf-8")
-            digest.update(len(payload).to_bytes(8, "big"))
-            digest.update(payload)
-            count += 1
-    return count, digest.hexdigest()
+        rows = cur.fetchall()
+
+    # PostgreSQL does not guarantee SELECT * row order. Sort serialized rows so
+    # recovery validation cannot fail merely because two databases return the
+    # same records in different physical order.
+    payloads = []
+    for row in rows:
+        payload = json.dumps(
+            [str(value) if value is not None else None for value in row],
+            ensure_ascii=False,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        payloads.append(payload)
+    payloads.sort()
+
+    digest = hashlib.sha256()
+    for payload in payloads:
+        digest.update(len(payload).to_bytes(8, "big"))
+        digest.update(payload)
+    return len(rows), digest.hexdigest()
 
 
 def _validate_same_data(left, right, tables, *, left_schema="public", right_schema="public"):
@@ -922,9 +929,13 @@ def _autorun_controlled_failover_test():
             print("⚠️ AUTORUN: controlled failover test already running; skipping duplicate start.")
             return
         _CONTROLLED_TEST_RUNNING = True
-    print("🧪 AUTORUN: full deterministic failover test starting.")
+    print("🧪 AUTORUN: full deterministic failover test queued; waiting for application startup to settle.")
     try:
-        time.sleep(30)
+        # The failover coordinator is imported before the Flask/Discord startup
+        # sequence finishes. Wait for the application to become quiescent before
+        # touching the fallback store, so startup DDL cannot race the test.
+        time.sleep(90)
+        print("🧪 AUTORUN: application startup grace period complete; beginning validation.")
         def prepare_test_a():
             with _connect_fallback("misuki-failover-test-a-source") as source, _connect_fallback("misuki-failover-test-a-target") as target:
                 _set_statement_timeout(source)
