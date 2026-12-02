@@ -1027,4 +1027,5 @@ def _autorun_controlled_failover_test():
         print("🧪 AUTORUN traceback:\n"+"".join(traceback.format_exception(type(exc), exc, exc.__traceback__))[-5000:])
 
 
-_autorun_controlled_failover_test()
+if (os.getenv("MISUKI_FAILOVER_TEST_MODE") or "").strip().lower()=="full" and (os.getenv("MISUKI_FAILOVER_TEST_AUTORUN") or "").strip().lower() in {"1","true","yes"}:
+    threading.Thread(target=_autorun_controlled_failover_test, name="misuki-failover-test", daemon=True).start()
