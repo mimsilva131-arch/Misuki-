@@ -1033,8 +1033,14 @@ def _autorun_controlled_failover_test():
                 cur.execute("UPDATE public.misuki_failover_test_probe SET marker='B' WHERE id=1")
             conn.commit()
             print("🧪 AUTORUN R2.1: fallback write and automatic journal entry committed.", flush=True)
-            print("🧪 AUTORUN R2.2: checking journal and fallback marker.", flush=True)
-            with conn.cursor(cursor_factory=BaseCursor) as cur:
+        # Verification deliberately uses a fresh fallback session. The write
+        # and journal are already committed atomically above; a fresh session
+        # proves another transaction-pooler connection can immediately observe
+        # the durable state and avoids relying on session-local pooler behavior.
+        print("🧪 AUTORUN R2.2: opening fresh fallback session for durable journal verification.", flush=True)
+        with _connect_fallback("misuki-failover-test-journal-verify") as verify_conn:
+            _set_statement_timeout(verify_conn, 10000)
+            with verify_conn.cursor(cursor_factory=BaseCursor) as cur:
                 cur.execute("SELECT COUNT(*) FROM misuki_failover_journal")
                 journal_rows=int(cur.fetchone()[0] or 0)
                 cur.execute("SELECT marker FROM public.misuki_failover_test_probe WHERE id=1")
