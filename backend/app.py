@@ -8197,7 +8197,8 @@ def notification_public_key():
     methods=["GET"]
 )
 def get_notifications():
-    user = get_user()
+    session_user_id = str(session.get("user_id") or "").strip()
+    user = get_user() if not session_user_id else {"id": session_user_id}
     if not user:
         return jsonify({"error": "Login required."}), 401
 
@@ -8237,7 +8238,8 @@ def get_notifications():
     methods=["POST"]
 )
 def read_notifications():
-    user = get_user()
+    session_user_id = str(session.get("user_id") or "").strip()
+    user = get_user() if not session_user_id else {"id": session_user_id}
     if not user:
         return jsonify({"error": "Login required."}), 401
 
@@ -8247,9 +8249,6 @@ def read_notifications():
     try:
         with managed_database_connection(application_name="misuki-notifications") as connection:
             with connection.cursor() as cursor:
-                cursor.execute(
-                    "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS id BIGSERIAL"
-                )
                 if notification_id:
                     cursor.execute(
                         """
@@ -9666,7 +9665,7 @@ def app_license_spending():
 @app.route("/api/app/news", methods=["GET"])
 def app_news():
     """Return staff-published news and the authenticated user's unread count."""
-    user=get_user()
+    session_user_id = str(session.get("user_id") or "").strip()
     try:
         with managed_database_connection(application_name="misuki-news") as connection:
             with connection.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cursor:
@@ -9678,13 +9677,13 @@ def app_news():
                 """)
                 rows=cursor.fetchall()
                 unread=0
-                if user:
+                if session_user_id:
                     cursor.execute("""
                         SELECT COUNT(*) AS count
                         FROM app_news_items n
                         LEFT JOIN app_news_reads r ON r.news_id=n.id AND r.user_id=%s
                         WHERE r.news_id IS NULL
-                    """,(str(user.get("id")),))
+                    """,(session_user_id,))
                     unread=int(cursor.fetchone()["count"] or 0)
         items=[]
         for row in rows:
