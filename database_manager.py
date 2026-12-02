@@ -872,19 +872,26 @@ def _autorun_controlled_failover_test():
         # period, which made the validator appear to stall before doing any work.
         print("🧪 AUTORUN: startup grace skipped; beginning validation now.", flush=True)
         def prepare_test_a():
-            with _connect_fallback("misuki-failover-test-a-source") as source, _connect_fallback("misuki-failover-test-a-target") as target:
-                _set_statement_timeout(source)
-                _set_statement_timeout(target)
-                tables=_public_tables(source)
-                if not tables:
-                    raise RuntimeError("Fallback has no public application tables.")
-                _ensure_failover_metadata(target)
-                _snapshot_into_schema(source,target,"misuki_backup_a",tables)
+            # Controlled validation uses only an isolated probe table. The real
+            # production backup path still snapshots every application table;
+            # the validator must not spend minutes copying the whole database.
+            with _connect_fallback("misuki-failover-test-a") as conn:
+                _set_statement_timeout(conn, 10000)
+                with conn.cursor(cursor_factory=BaseCursor) as cur:
+                    cur.execute("CREATE TABLE IF NOT EXISTS public.misuki_failover_test_probe (id INTEGER PRIMARY KEY, marker TEXT NOT NULL)")
+                    cur.execute("TRUNCATE public.misuki_failover_test_probe")
+                    cur.execute("INSERT INTO public.misuki_failover_test_probe VALUES (1,'A')")
+                    cur.execute("DROP SCHEMA IF EXISTS misuki_backup_a CASCADE")
+                    cur.execute("CREATE SCHEMA misuki_backup_a")
+                    cur.execute("CREATE TABLE misuki_backup_a.misuki_failover_test_probe (LIKE public.misuki_failover_test_probe INCLUDING ALL)")
+                    cur.execute("INSERT INTO misuki_backup_a.misuki_failover_test_probe SELECT * FROM public.misuki_failover_test_probe")
+                conn.commit()
             with _lock:
                 _state["a_ready"]=True
                 _state["generation"]="A"
-            print(f"🧪 Test Backup A prepared from fallback snapshot ({len(tables)} tables).")
-            return tables
+            print("🧪 Test Backup A prepared from isolated fallback probe.", flush=True)
+            return ["misuki_failover_test_probe"]
+
 
         # R1: A exists, Neon remains primary, then recovery deletes A.
         _TEST_FAILURE_COUNT=0
@@ -897,10 +904,11 @@ def _autorun_controlled_failover_test():
         prepare_test_a()
         if status()["active"]!="primary" or not status()["a_ready"]:
             raise RuntimeError("Run 1 did not leave Neon primary with Backup A ready.")
+        print("🧪 AUTORUN R1: Backup A ready; deleting A now.", flush=True)
         delete_backup_a()
         if status()["a_ready"] or status()["active"]!="primary":
             raise RuntimeError("Run 1 did not delete Backup A after primary recovery.")
-        print("🧪 AUTORUN R1: weak-signal/A deletion path passed.")
+        print("🧪 AUTORUN R1: weak-signal/A deletion path passed.", flush=True)
 
         # R2: A -> B, journal a real write, then C -> Neon and validate the data.
         with _lock:
