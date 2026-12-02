@@ -58,6 +58,8 @@ class GuildPlayer:
     loop: bool = False
     volume: float = 1.0
     source_wrapper: Optional[discord.PCMVolumeTransformer] = None
+    app_playing: bool = False
+    app_paused: bool = False
     last_activity: float = field(default_factory=lambda: asyncio.get_running_loop().time())
 
 class Music(commands.Cog):
@@ -146,8 +148,8 @@ class Music(commands.Cog):
             voice = player.voice
             current = player.current
             state["guilds"][str(guild_id)] = {
-                "playing": bool(voice and voice.is_connected() and voice.is_playing()),
-                "paused": bool(voice and voice.is_connected() and voice.is_paused()),
+                "playing": bool((voice and voice.is_connected() and voice.is_playing()) or player.app_playing),
+                "paused": bool((voice and voice.is_connected() and voice.is_paused()) or player.app_paused),
                 "loop": bool(player.loop),
                 "volume": round(float(player.volume) * 100),
                 "voice_channel_id": getattr(getattr(voice, "channel", None), "id", None),
