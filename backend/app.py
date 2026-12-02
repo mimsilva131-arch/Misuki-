@@ -9740,16 +9740,22 @@ def app_news_create():
         return jsonify({"ok":False,"error":"Title and body are required."}),400
     if len(title)>160 or len(body)>5000:
         return jsonify({"ok":False,"error":"News content is too long."}),400
-    author_name=str(user.get("global_name") or user.get("username") or "Misuki Staff").strip()[:100] or "Misuki Staff"
+    banner_image=str(payload.get("banner_image") or "").strip()[:1000]
+    banner_color=str(payload.get("banner_color") or "#5865F2").strip()
+    if not re.fullmatch(r"#[0-9A-Fa-f]{6}", banner_color):
+        banner_color="#5865F2"
+    author_name="Misuki Team"
     now=utc_now().isoformat()
     try:
         with managed_database_connection(application_name="misuki-news-publish") as connection:
             with connection.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cursor:
+                cursor.execute("ALTER TABLE app_news_items ADD COLUMN IF NOT EXISTS banner_image TEXT NOT NULL DEFAULT ''")
+                cursor.execute("ALTER TABLE app_news_items ADD COLUMN IF NOT EXISTS banner_color TEXT NOT NULL DEFAULT '#5865F2'")
                 cursor.execute("""
-                    INSERT INTO app_news_items(title,body,tag,author_id,author_name,created_at)
-                    VALUES(%s,%s,%s,%s,%s,%s)
+                    INSERT INTO app_news_items(title,body,tag,author_id,author_name,created_at,banner_image,banner_color)
+                    VALUES(%s,%s,%s,%s,%s,%s,%s,%s)
                     RETURNING id
-                """,(title,body,tag,str(user.get("id")),author_name,now))
+                """,(title,body,tag,str(user.get("id")),author_name,now,banner_image,banner_color))
                 news_id=int(cursor.fetchone()["id"])
                 cursor.execute("SELECT DISTINCT user_id FROM notification_subscriptions")
                 subscribed_users=[str(row["user_id"]) for row in cursor.fetchall()]
@@ -9766,6 +9772,54 @@ def app_news_create():
     except Exception as error:
         print(f"❌ App news publish error: {error}")
         return jsonify({"ok":False,"error":"Could not publish the news item."}),500
+
+@app.route("/api/app/news/<int:news_id>", methods=["PATCH", "DELETE"])
+def app_news_modify(news_id):
+    user=get_user()
+    current_user_id=str(user.get("id") or "").strip() if user else ""
+    is_owner=bool(OWNER_DISCORD_ID and current_user_id == str(OWNER_DISCORD_ID).strip())
+    is_configured_admin=bool(current_user_id and current_user_id in ADMIN_DISCORD_IDS)
+    if not user or not (is_owner or is_configured_admin or is_admin(user)):
+        return jsonify({"ok":False,"error":"Staff access required."}),403
+    try:
+        with managed_database_connection(application_name="misuki-news-modify") as connection:
+            with connection.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cursor:
+                if request.method=="DELETE":
+                    cursor.execute("DELETE FROM app_news_items WHERE id=%s RETURNING id",(news_id,))
+                    deleted=cursor.fetchone()
+                    if not deleted:
+                        return jsonify({"ok":False,"error":"News item not found."}),404
+                    connection.commit()
+                    return jsonify({"ok":True,"deleted":news_id})
+                payload=request.get_json(silent=True) or {}
+                title=str(payload.get("title") or "").strip()
+                body=str(payload.get("body") or "").strip()
+                tag=str(payload.get("tag") or "NEWS").strip()[:32] or "NEWS"
+                banner_image=str(payload.get("banner_image") or "").strip()[:1000]
+                banner_color=str(payload.get("banner_color") or "#5865F2").strip()
+                if not re.fullmatch(r"#[0-9A-Fa-f]{6}",banner_color):
+                    banner_color="#5865F2"
+                if not title or not body:
+                    return jsonify({"ok":False,"error":"Title and content are required."}),400
+                if len(title)>160 or len(body)>5000:
+                    return jsonify({"ok":False,"error":"News content is too long."}),400
+                cursor.execute("ALTER TABLE app_news_items ADD COLUMN IF NOT EXISTS banner_image TEXT NOT NULL DEFAULT ''")
+                cursor.execute("ALTER TABLE app_news_items ADD COLUMN IF NOT EXISTS banner_color TEXT NOT NULL DEFAULT '#5865F2'")
+                cursor.execute("""
+                    UPDATE app_news_items
+                    SET title=%s,body=%s,tag=%s,author_name='Misuki Team',banner_image=%s,banner_color=%s
+                    WHERE id=%s
+                    RETURNING id
+                """,(title,body,tag,banner_image,banner_color,news_id))
+                updated=cursor.fetchone()
+                if not updated:
+                    connection.rollback()
+                    return jsonify({"ok":False,"error":"News item not found."}),404
+            connection.commit()
+        return jsonify({"ok":True,"id":news_id})
+    except Exception as error:
+        print(f"❌ App news modify error: {error}")
+        return jsonify({"ok":False,"error":"Could not modify the news item."}),500
 
 @app.route("/api/app/news/access", methods=["GET"])
 def app_news_access():
