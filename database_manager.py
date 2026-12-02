@@ -976,19 +976,19 @@ def _autorun_controlled_failover_test():
             with _connect_fallback("misuki-failover-test-a") as conn:
                 _set_statement_timeout(conn, 10000)
                 with conn.cursor(cursor_factory=BaseCursor) as cur:
-                    cur.execute("CREATE TABLE IF NOT EXISTS public.misuki_failover_test_probe (id INTEGER PRIMARY KEY, marker TEXT NOT NULL)")
-                    cur.execute("TRUNCATE public.misuki_failover_test_probe")
-                    cur.execute("INSERT INTO public.misuki_failover_test_probe VALUES (1,'A')")
+                    cur.execute("CREATE TABLE IF NOT EXISTS public.misuki_test_probe (id INTEGER PRIMARY KEY, marker TEXT NOT NULL)")
+                    cur.execute("TRUNCATE public.misuki_test_probe")
+                    cur.execute("INSERT INTO public.misuki_test_probe VALUES (1,'A')")
                     cur.execute("DROP SCHEMA IF EXISTS misuki_backup_a CASCADE")
                     cur.execute("CREATE SCHEMA misuki_backup_a")
-                    cur.execute("CREATE TABLE misuki_backup_a.misuki_failover_test_probe (LIKE public.misuki_failover_test_probe INCLUDING ALL)")
-                    cur.execute("INSERT INTO misuki_backup_a.misuki_failover_test_probe SELECT * FROM public.misuki_failover_test_probe")
+                    cur.execute("CREATE TABLE misuki_backup_a.misuki_test_probe (LIKE public.misuki_test_probe INCLUDING ALL)")
+                    cur.execute("INSERT INTO misuki_backup_a.misuki_test_probe SELECT * FROM public.misuki_test_probe")
                 conn.commit()
             with _lock:
                 _state["a_ready"]=True
                 _state["generation"]="A"
             print("🧪 Test Backup A prepared from isolated fallback probe.", flush=True)
-            return ["misuki_failover_test_probe"]
+            return ["misuki_test_probe"]
 
 
         # R1: A exists, Neon remains primary, then recovery deletes A.
@@ -1023,9 +1023,9 @@ def _autorun_controlled_failover_test():
         with _connect(PRIMARY_URL, application_name="misuki-failover-test-neon-prepare") as conn:
             _set_statement_timeout(conn, 10000)
             with conn.cursor(cursor_factory=BaseCursor) as cur:
-                cur.execute("CREATE TABLE IF NOT EXISTS public.misuki_failover_test_probe (id INTEGER PRIMARY KEY, marker TEXT NOT NULL)")
-                cur.execute("TRUNCATE public.misuki_failover_test_probe")
-                cur.execute("INSERT INTO public.misuki_failover_test_probe VALUES (1,'A')")
+                cur.execute("CREATE TABLE IF NOT EXISTS public.misuki_test_probe (id INTEGER PRIMARY KEY, marker TEXT NOT NULL)")
+                cur.execute("TRUNCATE public.misuki_test_probe")
+                cur.execute("INSERT INTO public.misuki_test_probe VALUES (1,'A')")
             conn.commit()
         prepare_test_a()
         if not status()["a_ready"]:
@@ -1046,7 +1046,7 @@ def _autorun_controlled_failover_test():
         with connection(application_name="misuki-failover-test-write") as conn:
             _set_statement_timeout(conn, 10000)
             with conn.cursor() as cur:
-                cur.execute("UPDATE public.misuki_failover_test_probe SET marker='B' WHERE id=1")
+                cur.execute("UPDATE public.misuki_test_probe SET marker='B' WHERE id=1")
             conn.commit()
             print("🧪 AUTORUN R2.1: fallback write and automatic journal entry committed.", flush=True)
 
@@ -1057,7 +1057,7 @@ def _autorun_controlled_failover_test():
                 journal_rows=int(cur.fetchone()[0] or 0)
                 print(f"🧪 AUTORUN R2.2: journal count read as {journal_rows}.", flush=True)
                 print("🧪 AUTORUN R2.2: checking fallback marker.", flush=True)
-                cur.execute("SELECT marker FROM public.misuki_failover_test_probe WHERE id=1")
+                cur.execute("SELECT marker FROM public.misuki_test_probe WHERE id=1")
                 marker=cur.fetchone()[0]
                 print(f"🧪 AUTORUN R2.2: fallback marker read as {marker!r}.", flush=True)
 
@@ -1072,7 +1072,7 @@ def _autorun_controlled_failover_test():
             raise RuntimeError("Run 2 did not finish in generation C.")
         with _connect(PRIMARY_URL,"misuki-failover-test-verify") as conn:
             with conn.cursor(cursor_factory=BaseCursor) as cur:
-                cur.execute("SELECT marker FROM public.misuki_failover_test_probe WHERE id=1")
+                cur.execute("SELECT marker FROM public.misuki_test_probe WHERE id=1")
                 row=cur.fetchone()
         if not row or row[0]!="B":
             raise RuntimeError(f"Recovered Neon probe mismatch: {row!r}.")
@@ -1080,11 +1080,11 @@ def _autorun_controlled_failover_test():
 
         with _connect(PRIMARY_URL,"misuki-failover-test-cleanup") as conn:
             with conn.cursor(cursor_factory=BaseCursor) as cur:
-                cur.execute("DROP TABLE IF EXISTS public.misuki_failover_test_probe")
+                cur.execute("DROP TABLE IF EXISTS public.misuki_test_probe")
             conn.commit()
         with _connect_fallback("misuki-failover-test-cleanup-fallback") as conn:
             with conn.cursor(cursor_factory=BaseCursor) as cur:
-                cur.execute("DROP TABLE IF EXISTS public.misuki_failover_test_probe")
+                cur.execute("DROP TABLE IF EXISTS public.misuki_test_probe")
                 cur.execute("DROP SCHEMA IF EXISTS misuki_backup_a CASCADE")
                 cur.execute("DROP SCHEMA IF EXISTS misuki_backup_c CASCADE")
                 cur.execute("TRUNCATE misuki_failover_journal")
