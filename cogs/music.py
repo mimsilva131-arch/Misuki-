@@ -157,6 +157,10 @@ class Music(commands.Cog):
                     "url": current.webpage_url,
                     "duration": current.duration,
                     "requester_id": current.requester_id,
+                    # Kept server-side so the standalone app can stream the
+                    # resolved audio without exposing the upstream URL in its API.
+                    "stream_url": current.stream_url,
+                    "http_headers": current.http_headers,
                 } if current else None,
                 "queue": [
                     {"title": t.title, "url": t.webpage_url, "duration": t.duration, "requester_id": t.requester_id}
