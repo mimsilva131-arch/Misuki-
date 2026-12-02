@@ -9749,9 +9749,7 @@ def app_news_create():
     try:
         with managed_database_connection(application_name="misuki-news-publish") as connection:
             with connection.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cursor:
-                cursor.execute("ALTER TABLE app_news_items ADD COLUMN IF NOT EXISTS banner_image TEXT NOT NULL DEFAULT ''")
-                cursor.execute("ALTER TABLE app_news_items ADD COLUMN IF NOT EXISTS banner_color TEXT NOT NULL DEFAULT '#5865F2'")
-                cursor.execute("""
+                                cursor.execute("""
                     INSERT INTO app_news_items(title,body,tag,author_id,author_name,created_at,banner_image,banner_color)
                     VALUES(%s,%s,%s,%s,%s,%s,%s,%s)
                     RETURNING id
@@ -9803,9 +9801,7 @@ def app_news_modify(news_id):
                     return jsonify({"ok":False,"error":"Title and content are required."}),400
                 if len(title)>160 or len(body)>5000:
                     return jsonify({"ok":False,"error":"News content is too long."}),400
-                cursor.execute("ALTER TABLE app_news_items ADD COLUMN IF NOT EXISTS banner_image TEXT NOT NULL DEFAULT ''")
-                cursor.execute("ALTER TABLE app_news_items ADD COLUMN IF NOT EXISTS banner_color TEXT NOT NULL DEFAULT '#5865F2'")
-                cursor.execute("""
+                                cursor.execute("""
                     UPDATE app_news_items
                     SET title=%s,body=%s,tag=%s,author_name='Misuki Team',banner_image=%s,banner_color=%s
                     WHERE id=%s
