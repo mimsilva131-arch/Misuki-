@@ -8209,10 +8209,26 @@ def get_notifications():
                 # the notification panel never waits on an ALTER TABLE lock.
                 cursor.execute(
                     """
-                    SELECT id, type, title_key, body_key, payload, url, is_read, created_at
-                    FROM notifications
-                    WHERE user_id = %s
-                    ORDER BY created_at DESC, id DESC
+                    SELECT n.id, n.type,
+                           CASE
+                               WHEN n.type = 'app_news' THEN COALESCE(news.title, 'Misuki News')
+                               ELSE n.title_key
+                           END AS title_key,
+                           CASE
+                               WHEN n.type = 'app_news' THEN COALESCE(news.body, n.body_key)
+                               ELSE n.body_key
+                           END AS body_key,
+                           n.payload, n.url, n.is_read, n.created_at
+                    FROM notifications n
+                    LEFT JOIN app_news_items news
+                      ON n.type = 'app_news'
+                     AND news.id = CASE
+                         WHEN COALESCE(n.payload::text, '') ~ '"news_id"\\s*:\\s*[0-9]+'
+                         THEN ((regexp_match(n.payload::text, '"news_id"\\s*:\\s*([0-9]+)'))[1])::integer
+                         ELSE NULL
+                       END
+                    WHERE n.user_id = %s
+                    ORDER BY n.created_at DESC, n.id DESC
                     LIMIT 30
                     """,
                     (str(user.get("id")),)
