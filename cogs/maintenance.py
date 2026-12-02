@@ -326,6 +326,23 @@ class Maintenance(commands.Cog):
             app_commands.Choice(name="Site only", value="site"),
         ],
     )
+    @maintenance.error
+    async def maintenance_error(self, interaction: discord.Interaction, error):
+        print(f"❌ /maintenance failed: {type(error).__name__}: {error}")
+        try:
+            if interaction.response.is_done():
+                await interaction.followup.send(
+                    "❌ Maintenance could not be completed because the bot encountered an internal error. No maintenance action was applied.",
+                    ephemeral=True,
+                )
+            else:
+                await interaction.response.send_message(
+                    "❌ Maintenance could not be completed because the bot encountered an internal error. No maintenance action was applied.",
+                    ephemeral=True,
+                )
+        except Exception as response_error:
+            print(f"❌ Could not send /maintenance error response: {type(response_error).__name__}: {response_error}")
+
     async def maintenance(
         self,
         interaction: discord.Interaction,
