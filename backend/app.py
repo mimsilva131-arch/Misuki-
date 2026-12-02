@@ -273,6 +273,24 @@ COOKIE_SECURE = (
 
 app.config["PROPAGATE_EXCEPTIONS"] = True
 
+@app.route("/api/test/failover", methods=["GET"])
+def controlled_failover_test():
+    """Run the deterministic failover validation only on the Test service."""
+    expected=os.getenv("MISUKI_FAILOVER_TEST_KEY","").strip()
+    provided=request.headers.get("X-Misuki-Test-Key","").strip() or str(request.args.get("key") or "").strip()
+    if not expected or not hmac.compare_digest(provided, expected):
+        return jsonify({"ok":False,"error":"Not authorized."}),403
+    if (os.getenv("MISUKI_FAILOVER_TEST_MODE") or "").strip().lower()!="full":
+        return jsonify({"ok":False,"error":"Failover test mode is not enabled."}),409
+    try:
+        from database_manager import _autorun_controlled_failover_test
+        threading.Thread(target=_autorun_controlled_failover_test, name="misuki-failover-test-manual", daemon=True).start()
+        return jsonify({"ok":True,"started":True})
+    except Exception as exc:
+        print(f"❌ Could not start controlled failover test: {type(exc).__name__}: {exc}")
+        return jsonify({"ok":False,"error":"Could not start failover test."}),500
+
+
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 
 app.config["SESSION_COOKIE_SAMESITE"] = (
