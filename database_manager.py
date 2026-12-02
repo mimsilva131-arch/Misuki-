@@ -929,12 +929,15 @@ def _autorun_controlled_failover_test():
             print("⚠️ AUTORUN: controlled failover test already running; skipping duplicate start.")
             return
         _CONTROLLED_TEST_RUNNING = True
-    print("🧪 AUTORUN: full deterministic failover test queued; waiting for application startup to settle.")
+    print("🧪 AUTORUN: full deterministic failover test queued; waiting briefly for application startup to settle.")
     try:
-        # The failover coordinator is imported before the Flask/Discord startup
-        # sequence finishes. Wait for the application to become quiescent before
-        # touching the fallback store, so startup DDL cannot race the test.
-        time.sleep(90)
+        # Keep the startup grace period short and observable. The previous long
+        # daemon wait made the test appear stuck and could be lost during a
+        # Render instance transition. This test runs only on the dedicated Test
+        # service and is explicitly locked against duplicate health checks.
+        for remaining in (15, 10, 5):
+            time.sleep(5)
+            print(f"🧪 AUTORUN: startup grace heartbeat ({remaining}s remaining).")
         print("🧪 AUTORUN: application startup grace period complete; beginning validation.")
         def prepare_test_a():
             with _connect_fallback("misuki-failover-test-a-source") as source, _connect_fallback("misuki-failover-test-a-target") as target:
@@ -1050,4 +1053,4 @@ def _autorun_controlled_failover_test():
 
 
 if (os.getenv("MISUKI_FAILOVER_TEST_MODE") or "").strip().lower()=="full" and (os.getenv("MISUKI_FAILOVER_TEST_AUTORUN") or "").strip().lower() in {"1","true","yes"}:
-    threading.Thread(target=_autorun_controlled_failover_test, name="misuki-failover-test", daemon=True).start()
+    threading.Thread(target=_autorun_controlled_failover_test, name="misuki-failover-test", daemon=False).start()
