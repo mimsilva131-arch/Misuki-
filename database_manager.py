@@ -910,22 +910,28 @@ def _autorun_controlled_failover_test():
                            "last_primary_ok":time.time(),"last_primary_failure":0.0,
                            "emergency_started":0.0,"generation":"A","a_ready":False,
                            "b_ready":False,"recovery_in_progress":False})
-        with _connect(PRIMARY_URL,"misuki-failover-test-primary-probe") as primary:
+        print("🧪 AUTORUN R2: preparing Neon probe.", flush=True)
+        with _connect_managed(PRIMARY_URL, "misuki-failover-test-primary-probe") as primary:
             _set_statement_timeout(primary)
+            print("🧪 AUTORUN R2: Neon probe ready.", flush=True)
             with primary.cursor(cursor_factory=BaseCursor) as cur:
                 cur.execute("CREATE TABLE IF NOT EXISTS public.misuki_failover_test_probe (id INTEGER PRIMARY KEY, marker TEXT NOT NULL)")
                 cur.execute("TRUNCATE public.misuki_failover_test_probe")
                 cur.execute("INSERT INTO public.misuki_failover_test_probe VALUES (1,'A')")
             primary.commit()
+        print("🧪 AUTORUN R2: preparing fallback probe.", flush=True)
         with _connect_fallback("misuki-failover-test-fallback-probe") as fallback:
             _set_statement_timeout(fallback)
+            print("🧪 AUTORUN R2: fallback probe ready.", flush=True)
             with fallback.cursor(cursor_factory=BaseCursor) as cur:
                 cur.execute("CREATE TABLE IF NOT EXISTS public.misuki_failover_test_probe (id INTEGER PRIMARY KEY, marker TEXT NOT NULL)")
                 cur.execute("TRUNCATE public.misuki_failover_test_probe")
                 cur.execute("INSERT INTO public.misuki_failover_test_probe VALUES (1,'A')")
             fallback.commit()
 
+        print("🧪 AUTORUN R2: preparing Backup A.", flush=True)
         prepare_test_a()
+        print("🧪 AUTORUN R2: promoting Backup B.", flush=True)
         if not activate_emergency():
             raise RuntimeError("Run 2 could not promote Backup B.")
         if status()["active"]!="fallback" or not status()["b_ready"] or not status()["a_ready"]:
@@ -947,6 +953,7 @@ def _autorun_controlled_failover_test():
             raise RuntimeError(f"Emergency Journal validation failed: rows={journal_rows}, marker={marker!r}.")
         print(f"🧪 AUTORUN R2.2: Emergency Journal verified with {journal_rows} row(s).")
 
+        print("🧪 AUTORUN R2.3: recovering Neon from Backup C.", flush=True)
         if not try_recover_primary():
             raise RuntimeError("Run 2 could not recover Neon from Backup C.")
         if status()["active"]!="primary" or status()["generation"]!="C":
