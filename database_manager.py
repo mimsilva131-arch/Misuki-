@@ -216,7 +216,7 @@ def _connect_managed(url: str, application_name: str):
             )
             for item in addresses:
                 address = item[4][0]
-                if re.fullmatch(r"\\d{1,3}(?:\\.\\d{1,3}){3}", address):
+                if re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", address):
                     result_box.append(address)
                     return
         except Exception as exc:
@@ -998,26 +998,3 @@ def _autorun_controlled_failover_test():
         with _connect_fallback("misuki-failover-test-cleanup-fallback") as conn:
             with conn.cursor(cursor_factory=BaseCursor) as cur:
                 cur.execute("DROP TABLE IF EXISTS public.misuki_failover_test_probe")
-                cur.execute("DROP SCHEMA IF EXISTS misuki_backup_a CASCADE")
-                cur.execute("DROP SCHEMA IF EXISTS misuki_backup_c CASCADE")
-                cur.execute("TRUNCATE misuki_failover_journal")
-            conn.commit()
-        with _lock:
-            _state["a_ready"]=False
-            _state["b_ready"]=False
-        print("✅ AUTORUN: full deterministic failover test completed successfully.")
-    except Exception as exc:
-        print(f"❌ AUTORUN: full deterministic failover test failed: {type(exc).__name__}: {exc}")
-        print("🧪 AUTORUN traceback:\n"+"".join(traceback.format_exception(type(exc), exc, exc.__traceback__)[-1:])[-5000:])
-    finally:
-        with _lock:
-            _CONTROLLED_TEST_RUNNING = False
-            _state["active"] = "primary"
-            _state["consecutive_failures"] = 0
-            _state["recovery_in_progress"] = False
-        print("🧪 AUTORUN: controlled-test lock released; normal health monitoring restored.")
-
-
-# The Test service starts the controlled validator from Flask after its first
-# live request. Keeping the coordinator import side-effect free prevents it
-# from racing application startup and avoids duplicate autorun threads.
