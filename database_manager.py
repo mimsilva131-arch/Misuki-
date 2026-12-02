@@ -17,6 +17,7 @@ import hashlib
 import os
 import re
 import socket
+import subprocess
 import threading
 import traceback
 from urllib.parse import urlsplit, urlunsplit, quote, parse_qsl, urlencode, unquote
@@ -188,23 +189,51 @@ def _mogrify(cursor, query, vars):
 
 
 def _connect_managed(url: str, application_name: str):
-    """Connect to a managed PostgreSQL URL with a bounded native timeout.
-
-    Keep URL parsing out of the failover path: Supabase connection strings can
-    contain URL-encoded credentials and IPv6/host syntax that urllib.parse may
-    reject before psycopg2 gets a chance to handle them.
-    """
+    """Connect to managed PostgreSQL while forcing a reachable IPv4 route when possible."""
     if not url:
         raise RuntimeError("Database connection string is not configured.")
+
     started = time.monotonic()
+    parsed = urlsplit(url)
+    host = parsed.hostname or ""
+    hostaddr = None
+
+    # Render instances can prefer IPv6 even when IPv6 routing is unavailable.
+    # Resolve IPv4 separately with a hard process timeout, then pass hostaddr
+    # explicitly so libpq never gets stuck trying an unreachable IPv6 address.
+    if host:
+        try:
+            result = subprocess.run(
+                ["getent", "ahostsv4", host],
+                capture_output=True,
+                text=True,
+                timeout=min(2, max(1, _CONNECT_TIMEOUT)),
+                check=False,
+            )
+            for line in result.stdout.splitlines():
+                match = re.search(r"(?<!\\d)(\\d{1,3}(?:\\.\\d{1,3}){3})(?!\\d)", line)
+                if match:
+                    hostaddr = match.group(1)
+                    break
+        except Exception as exc:
+            print(f"⚠️ IPv4 pre-resolution skipped: {type(exc).__name__}")
+
+    if hostaddr:
+        print(f"🧪 Managed PostgreSQL IPv4 route: {hostaddr}.")
+    else:
+        print("🧪 Managed PostgreSQL IPv4 route unavailable; using normal DNS.")
+
     print("🧪 Managed PostgreSQL connect started.")
-    conn = psycopg2.connect(
-        url,
-        sslmode="require",
-        connect_timeout=_CONNECT_TIMEOUT,
-        application_name=application_name,
-        cursor_factory=FailoverCursor,
-    )
+    kwargs = {
+        "sslmode": "require",
+        "connect_timeout": _CONNECT_TIMEOUT,
+        "application_name": application_name,
+        "cursor_factory": FailoverCursor,
+    }
+    if hostaddr:
+        kwargs["hostaddr"] = hostaddr
+
+    conn = psycopg2.connect(url, **kwargs)
     print(f"🧪 Managed PostgreSQL connected in {time.monotonic() - started:.2f}s.")
     return conn
 
