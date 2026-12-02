@@ -397,8 +397,7 @@ def _replace_public_from_source(source_conn, target_conn, tables, *, source_sche
             src.copy_expert(
                 sql.SQL("COPY {}.{} TO STDOUT WITH CSV").format(
                     sql.Identifier(source_schema), sql.Identifier(table)
-                ),
-                buffer,
+                ),                buffer,
             )
         buffer.seek(0)
         with target_conn.cursor(cursor_factory=BaseCursor) as dst:
@@ -797,8 +796,7 @@ def try_recover_primary() -> bool:
             _state["generation"] = "C"
             _state["b_ready"] = True
         print("🟢 Neon restored from Backup C (Backup B + Emergency Journal).")
-        return True
-    finally:
+        return True    finally:
         with _lock:
             _state["recovery_in_progress"] = False
 
@@ -863,16 +861,12 @@ def _autorun_controlled_failover_test():
             print("⚠️ AUTORUN: controlled failover test already running; skipping duplicate start.")
             return
         _CONTROLLED_TEST_RUNNING = True
-    print("🧪 AUTORUN: full deterministic failover test queued; waiting briefly for application startup to settle.")
+    print("🧪 AUTORUN: starting deterministic validation immediately after app launch.", flush=True)
     try:
-        # Keep the startup grace period short and observable. The previous long
-        # daemon wait made the test appear stuck and could be lost during a
-        # Render instance transition. This test runs only on the dedicated Test
-        # service and is explicitly locked against duplicate health checks.
-        for remaining in (15, 10, 5):
-            time.sleep(5)
-            print(f"🧪 AUTORUN: startup grace heartbeat ({remaining}s remaining).")
-        print("🧪 AUTORUN: application startup grace period complete; beginning validation.")
+        # The validator is already isolated by _CONTROLLED_TEST_RUNNING. Do not
+        # sleep here: Render can replace a preview instance during a long grace
+        # period, which made the validator appear to stall before doing any work.
+        print("🧪 AUTORUN: startup grace skipped; beginning validation now.", flush=True)
         def prepare_test_a():
             with _connect_fallback("misuki-failover-test-a-source") as source, _connect_fallback("misuki-failover-test-a-target") as target:
                 _set_statement_timeout(source)
