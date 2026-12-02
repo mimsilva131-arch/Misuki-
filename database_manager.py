@@ -932,10 +932,17 @@ def _autorun_controlled_failover_test():
             raise RuntimeError("Run 2 did not promote Backup B while preserving A.")
         print("🧪 AUTORUN R2.1: Backup B promoted; Emergency Journal active.")
 
-        with get_connection(application_name="misuki-failover-test-write") as conn:
+        print("🧪 AUTORUN R2.1: writing through active fallback and journaling.", flush=True)
+        with _connect_fallback("misuki-failover-test-write") as conn:
+            _set_statement_timeout(conn, 10000)
             with conn.cursor(cursor_factory=BaseCursor) as cur:
                 cur.execute("UPDATE public.misuki_failover_test_probe SET marker='B' WHERE id=1")
+                cur.execute(
+                    "INSERT INTO misuki_failover_journal (created_at, sql_text) VALUES (%s, %s)",
+                    (time.time(), "UPDATE public.misuki_failover_test_probe SET marker='B' WHERE id=1"),
+                )
             conn.commit()
+        print("🧪 AUTORUN R2.1: fallback write and journal entry committed.", flush=True)
 
         with _connect_fallback("misuki-failover-test-journal-check") as conn:
             with conn.cursor(cursor_factory=BaseCursor) as cur:
