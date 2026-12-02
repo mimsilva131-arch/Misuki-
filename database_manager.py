@@ -695,8 +695,12 @@ def delete_backup_a():
     if not FALLBACK_URL:
         return
     try:
+        print("🧪 Backup A delete: connecting to fallback.", flush=True)
         with _connect_fallback("misuki-delete-backup-a") as conn:
+            _set_statement_timeout(conn, 10000)
+            print("🧪 Backup A delete: dropping schema.", flush=True)
             _clear_schema(conn, "misuki_backup_a")
+            print("🧪 Backup A delete: schema dropped.", flush=True)
         with _lock:
             _state["a_ready"] = False
         print("🧹 Backup A removed after primary recovery.")
@@ -893,7 +897,9 @@ def _autorun_controlled_failover_test():
         prepare_test_a()
         if status()["active"]!="primary" or not status()["a_ready"]:
             raise RuntimeError("Run 1 did not leave Neon primary with Backup A ready.")
+        print("🧪 AUTORUN R1: Backup A ready; deleting A now.", flush=True)
         delete_backup_a()
+        print(f"🧪 AUTORUN R1: post-delete state={status()}", flush=True)
         if status()["a_ready"] or status()["active"]!="primary":
             raise RuntimeError("Run 1 did not delete Backup A after primary recovery.")
         print("🧪 AUTORUN R1: weak-signal/A deletion path passed.")
