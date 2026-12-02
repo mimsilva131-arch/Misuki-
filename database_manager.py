@@ -189,63 +189,25 @@ def _mogrify(cursor, query, vars):
 
 
 def _connect_managed(url: str, application_name: str):
-    """Connect to managed PostgreSQL with a bounded IPv4-only DNS lookup."""
+    """Connect using psycopg2's native DNS/TCP handling with a strict timeout."""
     if not url:
         raise RuntimeError("Database connection string is not configured.")
 
     started = time.monotonic()
-    parsed = urlsplit(url)
-    host = parsed.hostname or ""
-    if not host:
-        raise RuntimeError("Database connection string has no hostname.")
-
-    print(f"🧪 Managed PostgreSQL IPv4 lookup starting for {host}.", flush=True)
-
-    # Resolve only A records. Run the resolver in a daemon thread so a broken
-    # container DNS resolver can never block the failover worker indefinitely.
-    result_box = []
-    error_box = []
-
-    def resolve_ipv4():
-        try:
-            addresses = socket.getaddrinfo(
-                host,
-                6543 if "pooler.supabase.com" in host else 5432,
-                socket.AF_INET,
-                socket.SOCK_STREAM,
-            )
-            for item in addresses:
-                address = item[4][0]
-                if re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", address):
-                    result_box.append(address)
-                    return
-        except Exception as exc:
-            error_box.append(exc)
-
-    resolver = threading.Thread(target=resolve_ipv4, name="misuki-ipv4-resolver", daemon=True)
-    resolver.start()
-    resolver.join(timeout=min(2.0, float(_CONNECT_TIMEOUT)))
-
-    hostaddr = result_box[0] if result_box else None
-    if not hostaddr:
-        if error_box:
-            raise RuntimeError(f"IPv4 DNS resolution failed for {host!r}: {type(error_box[0]).__name__}")
-        raise RuntimeError(f"IPv4 DNS resolution timed out for {host!r}.")
-
-    print(f"🧪 Managed PostgreSQL IPv4 route: {hostaddr}.", flush=True)
     print("🧪 Managed PostgreSQL connect started.", flush=True)
-
-    kwargs = {
-        "sslmode": "require",
-        "connect_timeout": _CONNECT_TIMEOUT,
-        "application_name": application_name,
-        "cursor_factory": FailoverCursor,
-        "hostaddr": hostaddr,
-    }
-    conn = psycopg2.connect(url, **kwargs)
+    conn = psycopg2.connect(
+        url,
+        sslmode="require",
+        connect_timeout=_CONNECT_TIMEOUT,
+        application_name=application_name,
+        cursor_factory=FailoverCursor,
+        keepalives=1,
+        keepalives_idle=30,
+        keepalives_interval=10,
+        keepalives_count=3,
+    )
     print(f"🧪 Managed PostgreSQL connected in {time.monotonic() - started:.2f}s.", flush=True)
     return conn
-
 def _ensure_failover_metadata(conn):
     with conn.cursor(cursor_factory=BaseCursor) as cur:
         cur.execute(
@@ -998,3 +960,26 @@ def _autorun_controlled_failover_test():
         with _connect_fallback("misuki-failover-test-cleanup-fallback") as conn:
             with conn.cursor(cursor_factory=BaseCursor) as cur:
                 cur.execute("DROP TABLE IF EXISTS public.misuki_failover_test_probe")
+                cur.execute("DROP SCHEMA IF EXISTS misuki_backup_a CASCADE")
+                cur.execute("DROP SCHEMA IF EXISTS misuki_backup_c CASCADE")
+                cur.execute("TRUNCATE misuki_failover_journal")
+            conn.commit()
+        with _lock:
+            _state["a_ready"]=False
+            _state["b_ready"]=False
+        print("✅ AUTORUN: full deterministic failover test completed successfully.")
+    except Exception as exc:
+        print(f"❌ AUTORUN: full deterministic failover test failed: {type(exc).__name__}: {exc}")
+        print("🧪 AUTORUN traceback:\n"+"".join(traceback.format_exception(type(exc), exc, exc.__traceback__)[-1:])[-5000:])
+    finally:
+        with _lock:
+            _CONTROLLED_TEST_RUNNING = False
+            _state["active"] = "primary"
+            _state["consecutive_failures"] = 0
+            _state["recovery_in_progress"] = False
+        print("🧪 AUTORUN: controlled-test lock released; normal health monitoring restored.")
+
+
+# The Test service starts the controlled validator from Flask after its first
+# live request. Keeping the coordinator import side-effect free prevents it
+# from racing application startup and avoids duplicate autorun threads.
