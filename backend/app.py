@@ -160,7 +160,7 @@ SECRET_KEY = os.getenv(
 )
 
 
-OWNER_DISCORD_ID = os.getenv("OWNER_ID", "").strip()
+OWNER_DISCORD_ID = os.getenv("OWNER_ID", "1146083816503529545").strip()
 
 ADMIN_DISCORD_IDS = {
     str(admin_id).strip()
