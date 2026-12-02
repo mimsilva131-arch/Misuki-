@@ -944,7 +944,13 @@ def _autorun_controlled_failover_test():
             conn.commit()
         print("🧪 AUTORUN R2.1: fallback write and journal entry committed.", flush=True)
 
+        # Reuse one fallback connection for the journal verification. The
+        # Supabase transaction pooler can queue a second session while the
+        # previous one is still being released; the validation must not depend
+        # on that race.
+        print("🧪 AUTORUN R2.2: checking journal and fallback marker.", flush=True)
         with _connect_fallback("misuki-failover-test-journal-check") as conn:
+            _set_statement_timeout(conn, 10000)
             with conn.cursor(cursor_factory=BaseCursor) as cur:
                 cur.execute("SELECT COUNT(*) FROM misuki_failover_journal")
                 journal_rows=int(cur.fetchone()[0] or 0)
@@ -952,7 +958,7 @@ def _autorun_controlled_failover_test():
                 marker=cur.fetchone()[0]
         if journal_rows<1 or marker!="B":
             raise RuntimeError(f"Emergency Journal validation failed: rows={journal_rows}, marker={marker!r}.")
-        print(f"🧪 AUTORUN R2.2: Emergency Journal verified with {journal_rows} row(s).")
+        print(f"🧪 AUTORUN R2.2: Emergency Journal verified with {journal_rows} row(s).", flush=True)
 
         if not try_recover_primary():
             raise RuntimeError("Run 2 could not recover Neon from Backup C.")
