@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import io
 import json
+import hashlib
 import os
 import re
 import socket
@@ -443,7 +444,7 @@ def _ensure_public_from_snapshot(conn, tables):
             )
     conn.commit()
 
-def _replace_public_from_source(source_conn, target_conn, tables):
+def _replace_public_from_source(source_conn, target_conn, tables, *, source_schema="public"):
     with target_conn.cursor(cursor_factory=BaseCursor) as cur:
         if tables:
             cur.execute(
@@ -458,7 +459,9 @@ def _replace_public_from_source(source_conn, target_conn, tables):
         buffer = io.StringIO()
         with source_conn.cursor(cursor_factory=BaseCursor) as src:
             src.copy_expert(
-                sql.SQL("COPY public.{} TO STDOUT WITH CSV").format(sql.Identifier(table)),
+                sql.SQL("COPY {}.{} TO STDOUT WITH CSV").format(
+                    sql.Identifier(source_schema), sql.Identifier(table)
+                ),
                 buffer,
             )
         buffer.seek(0)
@@ -470,6 +473,46 @@ def _replace_public_from_source(source_conn, target_conn, tables):
 
     _repair_sequences(target_conn, tables)
     target_conn.commit()
+
+
+def _table_digest(conn, schema_name, table):
+    """Return a deterministic row count + SHA-256 digest for one table."""
+    with conn.cursor(name=f"misuki_hash_{os.getpid()}_{threading.get_ident()}") as cur:
+        cur.itersize = 500
+        cur.execute(
+            sql.SQL("SELECT * FROM {}.{}").format(
+                sql.Identifier(schema_name), sql.Identifier(table)
+            )
+        )
+        digest = hashlib.sha256()
+        count = 0
+        for row in cur:
+            payload = json.dumps(
+                [str(value) if value is not None else None for value in row],
+                ensure_ascii=False,
+                separators=(",", ":"),
+            ).encode("utf-8")
+            digest.update(len(payload).to_bytes(8, "big"))
+            digest.update(payload)
+            count += 1
+    return count, digest.hexdigest()
+
+
+def _validate_same_data(left, right, tables, *, left_schema="public", right_schema="public"):
+    """Validate both row counts and deterministic table content."""
+    for table in tables:
+        left_count, left_hash = _table_digest(left, left_schema, table)
+        right_count, right_hash = _table_digest(right, right_schema, table)
+        if left_count != right_count:
+            raise RuntimeError(
+                f"Row-count mismatch after recovery in public.{table}: "
+                f"{left_count} != {right_count}"
+            )
+        if left_hash != right_hash:
+            raise RuntimeError(
+                f"Content mismatch after recovery in public.{table}: "
+                f"{left_hash} != {right_hash}"
+            )
 
 
 def _repair_sequences(conn, tables):
@@ -804,6 +847,12 @@ def _rebuild_primary_from_fallback():
         _ensure_failover_metadata(fallback_snapshot)
         tables = _verify_schema(primary, fallback_source)
 
+        # The emergency journal must exist and be readable before C is created.
+        with fallback_source.cursor(cursor_factory=BaseCursor) as cur:
+            cur.execute("SELECT COUNT(*) FROM misuki_failover_journal")
+            journal_count = int(cur.fetchone()[0] or 0)
+        print(f"🧪 Recovery: Emergency Journal contains {journal_count} row(s).")
+
         # Backup C is an isolated frozen snapshot of active Backup B plus
         # every write already committed while the Emergency Journal was active.
         _snapshot_into_schema(
@@ -814,14 +863,25 @@ def _rebuild_primary_from_fallback():
         )
 
         # Neon is rebuilt only from the validated C snapshot.
-        _replace_public_from_source(fallback_snapshot, primary, tables)
-        _validate_same_data(fallback_snapshot, primary, tables)
+        _replace_public_from_source(
+            fallback_snapshot,
+            primary,
+            tables,
+            source_schema="misuki_backup_c",
+        )
+        _validate_same_data(
+            fallback_snapshot,
+            primary,
+            tables,
+            left_schema="misuki_backup_c",
+            right_schema="public",
+        )
 
         # A is removed only after C -> Neon has been validated successfully.
-        with fallback_snapshot.cursor(cursor_factory=BaseCursor) as cur:
+        with fallback_source.cursor(cursor_factory=BaseCursor) as cur:
             cur.execute("DROP SCHEMA IF EXISTS misuki_backup_a CASCADE")
             cur.execute("TRUNCATE misuki_failover_journal")
-        fallback_snapshot.commit()
+        fallback_source.commit()
 
         with _lock:
             _state["a_ready"] = False
