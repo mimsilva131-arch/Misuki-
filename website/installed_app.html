@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#080a10">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="manifest" href="/manifest.json?v=21">
+<link rel="manifest" href="/manifest.json?v=22">
 <link rel="icon" href="/assets/images/icon.png?v=3">
 <title>Misuki</title>
 <style>
@@ -297,7 +297,7 @@ function setVolume(value){currentVolume=Number(value);const audio=document.getEl
 function refreshAll(){refreshData();loadMusicGuilds();loadMusicState();loadNews()}
 const appAudio=document.getElementById("appAudio");if(appAudio){appAudio.volume=1;appAudio.addEventListener("play",()=>{appAudioPlaying=true;setText("appAudioState","Playing");if(navigator.mediaSession)navigator.mediaSession.playbackState="playing"});appAudio.addEventListener("pause",()=>{appAudioPlaying=false;if(!appAudio.ended)setText("appAudioState","Paused");if(navigator.mediaSession)navigator.mediaSession.playbackState="paused"});appAudio.addEventListener("ended",()=>{appAudioPlaying=false;setText("appAudioState","Finished");musicControl("skip")});appAudio.addEventListener("error",()=>{appAudioPlaying=false;setText("appAudioState","Audio unavailable");setText("appAudioNotice","This track's stream expired or could not be decoded. Play it again to refresh the stream.");})}
 applyTheme();applyAppLanguage();refreshData();loadNews();loadAppNotifications();loadNewsAccess();loadAppLicenses();loadMusicGuilds();loadMusicState();loadProfile();loadLicenseSpending();musicTimer=setInterval(loadMusicState,1500);
-if("serviceWorker"in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js?v=21",{scope:"/"}).then(reg=>reg.update()).catch(()=>{}))}
+if("serviceWorker"in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js?v=22",{scope:"/"}).then(reg=>reg.update()).catch(()=>{}))}
 
 let appGameGuilds=[];
 async function loadGameGuilds(){try{const r=await fetch("/api/app/music/guilds",{cache:"no-store"});const d=await r.json().catch(()=>({}));appGameGuilds=d.guilds||[]}catch(e){appGameGuilds=[]}}
