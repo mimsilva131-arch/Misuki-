@@ -45,7 +45,7 @@ POOLER_URL = (os.getenv("SUPABASE_POOLER_URL") or "").strip()
 
 
 _HEALTH_TTL = float(os.getenv("DATABASE_FAILOVER_HEALTH_TTL", "5"))
-_FAILURE_THRESHOLD = max(2, int(os.getenv("DATABASE_FAILOVER_FAILURE_THRESHOLD", "2")))
+_FAILURE_THRESHOLD = max(1, int(os.getenv("DATABASE_FAILOVER_FAILURE_THRESHOLD", "1")))
 _CONNECT_TIMEOUT = max(2, int(os.getenv("DATABASE_CONNECT_TIMEOUT", "5")))
 _SNAPSHOT_TIMEOUT_MS = max(10000, int(os.getenv("DATABASE_FAILOVER_SNAPSHOT_TIMEOUT_MS", "30000")))
 
@@ -704,13 +704,13 @@ def check_primary() -> bool:
             f"({failures}/{_FAILURE_THRESHOLD}): {exc}"
         )
 
-        # First failure = weak signal: take A, but keep Neon primary.
-        if failures == 1:
+        # The first weak/failure signal starts the emergency cycle immediately:
+        # preserve A, promote B, and begin Emergency Journal without waiting
+        # for another probe. A is retained until C has been validated on Neon.
+        if failures >= 1:
             _prepare_backup_a()
+            activate_emergency()
             return False
-
-        activate_emergency()
-        return False
 
 
 def delete_backup_a():
@@ -862,14 +862,17 @@ def get_connection(*, application_name: str = "misuki"):
             _state["consecutive_failures"] += 1
             failures = _state["consecutive_failures"]
 
-        if failures == 1:
+        # A weak/failure signal starts the emergency cycle immediately.
+        # Backup A is preserved while B becomes active and the write journal
+        # starts recording changes. A is not removed until C is validated on
+        # recovered Neon.
+        if failures >= 1:
             _prepare_backup_a()
-
-        if failures >= _FAILURE_THRESHOLD and activate_emergency():
-            # Use the same fallback route selection as every other failover
-            # operation. This preserves the configured Supabase pooler route
-            # instead of bypassing it with the raw fallback URL.
-            return _connect_fallback(application_name)
+            if activate_emergency():
+                # Use the same fallback route selection as every other failover
+                # operation. This preserves the configured Supabase pooler route
+                # instead of bypassing it with the raw fallback URL.
+                return _connect_fallback(application_name)
 
         raise
 
