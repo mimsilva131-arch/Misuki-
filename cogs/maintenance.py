@@ -210,7 +210,30 @@ class Maintenance(commands.Cog):
         return command_name in ESSENTIAL_COMMANDS
 
     def _find_announcement_channel(self, guild):
-        """Find the server's Discord Announcement/News channel."""
+        """Find the configured announcements channel, then safe fallbacks."""
+        me = guild.me
+        if me is None:
+            return None
+
+        # Prefer the channel explicitly configured in /setup -> Announcements.
+        config = self.bot.get_cog("Config")
+        if config is not None:
+            try:
+                channel_id = config.get_channel_value(
+                    guild.id,
+                    "announcement_channel_id",
+                )
+            except Exception:
+                channel_id = None
+
+            if channel_id:
+                channel = guild.get_channel(int(channel_id))
+                if channel is not None:
+                    permissions = channel.permissions_for(me)
+                    if permissions.view_channel and permissions.send_messages:
+                        return channel
+
+        # If no configured channel is available, prefer a Discord News channel.
         candidates = [
             channel
             for channel in guild.channels
@@ -219,11 +242,8 @@ class Maintenance(commands.Cog):
         ]
 
         for channel in candidates:
-            if guild.me is None:
-                continue
-
-            permissions = channel.permissions_for(guild.me)
-            if permissions.send_messages:
+            permissions = channel.permissions_for(me)
+            if permissions.view_channel and permissions.send_messages:
                 return channel
 
         return None
