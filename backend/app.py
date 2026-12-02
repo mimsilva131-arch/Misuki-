@@ -9765,7 +9765,7 @@ def app_news_create():
     try:
         with managed_database_connection(application_name="misuki-news-publish") as connection:
             with connection.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cursor:
-                                cursor.execute("""
+                cursor.execute("""
                     INSERT INTO app_news_items(title,body,tag,author_id,author_name,created_at,banner_image,banner_color)
                     VALUES(%s,%s,%s,%s,%s,%s,%s,%s)
                     RETURNING id
