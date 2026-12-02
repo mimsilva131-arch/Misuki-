@@ -8204,9 +8204,17 @@ def get_notifications():
     try:
         with managed_database_connection(application_name="misuki-notifications") as connection:
             with connection.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cursor:
+                # Older fallback databases may have a notifications table created
+                # before the id column was introduced. Migrate that schema in-place
+                # before reading it so the notification bell cannot fail with
+                # "column id does not exist".
+                cursor.execute(
+                    "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS id BIGSERIAL"
+                )
                 cursor.execute(
                     """
                     SELECT id, type, title_key, body_key, payload, url, is_read, created_at
+                    FROM notifications
                     WHERE user_id = %s
                     ORDER BY created_at DESC, id DESC
                     LIMIT 30
@@ -8242,8 +8250,11 @@ def read_notifications():
     notification_id = payload.get("id")
 
     try:
-        with database_connection() as connection:
+        with managed_database_connection(application_name="misuki-notifications") as connection:
             with connection.cursor() as cursor:
+                cursor.execute(
+                    "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS id BIGSERIAL"
+                )
                 if notification_id:
                     cursor.execute(
                         """
