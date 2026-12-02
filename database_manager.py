@@ -924,6 +924,11 @@ def _autorun_controlled_failover_test():
     global _TEST_FAILURE_COUNT, _FORCE_BACKUP_A_DONE
     print("🧪 AUTORUN: full deterministic failover test starting.")
     try:
+        # Let Flask, the bot cogs and their schema initializers finish first.
+        # Running a full 17-table snapshot during startup can deadlock against
+        # CREATE/ALTER statements still being committed by the application.
+        print("🧪 AUTORUN: waiting 30s for application database initialization.")
+        time.sleep(30)
         # R1: weak-signal snapshot A, primary recovers before promotion, A is deleted.
         _TEST_FAILURE_COUNT=0
         _FORCE_BACKUP_A_DONE=False
