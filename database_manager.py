@@ -116,15 +116,26 @@ def _set_statement_timeout(conn, milliseconds=None):
 
 
 def _fallback_connection_urls():
-    """Return Supabase fallback routes, preferring transaction pooler on 6543."""
+    """Return fallback routes suitable for a persistent Render backend.
+
+    Render keeps the bot/backend process alive, so the failover coordinator
+    needs session semantics for multi-step recovery, metadata, snapshots and
+    journal verification. Supabase documents shared-pooler port 5432 as
+    session mode and 6543 as transaction mode; transaction mode can queue
+    short-lived clients and does not preserve session state between
+    transactions. Keep the configured session/direct route first and retain
+    6543 only as a last-resort application route.
+    """
     urls = []
     for raw in (POOLER_URL, FALLBACK_URL):
         if not raw:
             continue
-        if ".pooler.supabase.com" in raw and ":5432" in raw:
-            transaction = raw.replace(":5432", ":6543", 1)
-            urls.append(transaction)
+        # Prefer the exact configured route first. If it is a shared pooler
+        # session URL (5432), retain a transaction-mode variant only as a
+        # fallback. If it is a direct URL, leave it untouched.
         urls.append(raw)
+        if ".pooler.supabase.com" in raw and ":5432" in raw:
+            urls.append(raw.replace(":5432", ":6543", 1))
     return list(dict.fromkeys(urls))
 
 
