@@ -422,6 +422,39 @@ def _snapshot_into_schema(source_conn, target_conn, schema_name: str, tables):
     target_conn.commit()
 
 
+def _snapshot_public_schema_same_connection(conn, schema_name: str, tables):
+    """Freeze public data into a backup schema without opening another pooler session."""
+    started = time.monotonic()
+    with conn.cursor(cursor_factory=BaseCursor) as cur:
+        cur.execute(sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(sql.Identifier(schema_name)))
+        cur.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema_name)))
+
+    for index, table in enumerate(tables, 1):
+        print(f"🧪 Recovery C: copying table {index}/{len(tables)} public.{table}.", flush=True)
+        with conn.cursor(cursor_factory=BaseCursor) as cur:
+            cur.execute(
+                sql.SQL("CREATE TABLE {}.{} AS TABLE public.{} WITH NO DATA").format(
+                    sql.Identifier(schema_name),
+                    sql.Identifier(table),
+                    sql.Identifier(table),
+                )
+            )
+            cur.execute(
+                sql.SQL("INSERT INTO {}.{} SELECT * FROM public.{}").format(
+                    sql.Identifier(schema_name),
+                    sql.Identifier(table),
+                    sql.Identifier(table),
+                )
+            )
+        print(f"🧪 Recovery C: copied public.{table}.", flush=True)
+
+    conn.commit()
+    print(
+        f"🧪 Recovery C: snapshot committed in {time.monotonic() - started:.2f}s.",
+        flush=True,
+    )
+
+
 def _ensure_public_from_snapshot(conn, tables):
     """Create missing operational fallback tables from immutable Backup A."""
     with conn.cursor(cursor_factory=BaseCursor) as cur:
@@ -827,8 +860,7 @@ def _rebuild_primary_from_fallback():
         # recovery connection can queue indefinitely while normal app traffic
         # is active. Freeze C inside the same dedicated fallback session.
         print("🧪 Recovery R3.5: freezing Backup C inside the dedicated fallback session.", flush=True)
-        _snapshot_into_schema(
-            fallback_source,
+        _snapshot_public_schema_same_connection(
             fallback_source,
             "misuki_backup_c",
             tables,
