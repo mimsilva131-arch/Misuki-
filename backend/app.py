@@ -9564,7 +9564,7 @@ def app_music_control():
     payload = request.get_json(silent=True) or {}
     action = str(payload.get("action") or "").strip().lower()
     guild_id = str(payload.get("guild_id") or "").strip()
-    allowed_actions = {"play", "pause", "resume", "skip", "stop", "loop", "shuffle", "remove", "volume", "leave", "refresh"}
+    allowed_actions = {"play", "play_app", "pause", "resume", "skip", "stop", "loop", "shuffle", "remove", "volume", "leave", "refresh"}
 
     if action not in allowed_actions or not guild_id:
         return jsonify({"ok": False, "error": "Invalid music request."}), 400
@@ -9581,7 +9581,7 @@ def app_music_control():
         "created_at": time.time(),
     }
 
-    if action == "play":
+    if action in {"play", "play_app"}:
         query = str(payload.get("query") or "").strip()
         if not query or len(query) > 500:
             return jsonify({"ok": False, "error": "Enter a valid song name or supported URL."}), 400
@@ -9615,128 +9615,7 @@ def app_music_control():
 
     return jsonify({"ok": True, "queued": True, "action": action})
 
-if __name__ == "__main__":
 
-    print(
-        "=========================================="
-    )
-
-    print(
-        "🌐 Misuki OAuth2 Web Server"
-    )
-
-    print(
-        "=========================================="
-    )
-
-    print(
-        f"🌐 Port: {PORT}"
-    )
-
-    print(
-        f"🔐 Client ID configured: "
-        f"{bool(CLIENT_ID)}"
-    )
-
-    print(
-        f"🔑 Client Secret configured: "
-        f"{bool(CLIENT_SECRET)}"
-    )
-
-    print(
-        f"🤖 Bot Token configured: "
-        f"{bool(BOT_TOKEN)}"
-    )
-
-    print(
-        f"🗄️ PostgreSQL configured: "
-        f"{bool(DATABASE_URL)}"
-    )
-
-    print(
-        f"👑 Admin IDs configured: "
-        f"{len(ADMIN_DISCORD_IDS)}"
-    )
-
-    print(
-        f"🔐 Login Redirect configured: "
-        f"{bool(DISCORD_LOGIN_REDIRECT_URI)}"
-    )
-
-    print(
-        f"💳 PayPal Client ID configured: "
-        f"{bool(PAYPAL_CLIENT_ID)}"
-    )
-
-    print(
-        f"💳 PayPal Client Secret configured: "
-        f"{bool(PAYPAL_CLIENT_SECRET)}"
-    )
-
-    print(
-        f"💳 PayPal Mode: "
-        f"{PAYPAL_MODE}"
-    )
-
-    print(
-        f"💶 PayPal Currency: "
-        f"{PAYPAL_CURRENCY}"
-    )
-
-    print(
-        f"💰 Advertisement Prices: "
-        f"7d €{ADVERTISEMENT_PRICES[7]:.2f} | "
-        f"14d €{ADVERTISEMENT_PRICES[14]:.2f} | "
-        f"30d €{ADVERTISEMENT_PRICES[30]:.2f}"
-    )
-
-    print(
-        f"🗝️ Persistent Flask Secret: "
-        f"{bool(os.getenv('FLASK_SECRET_KEY'))}"
-    )
-
-    print(
-        f"🍪 Secure Cookies: "
-        f"{COOKIE_SECURE}"
-    )
-
-    print(
-        f"🔔 Web Push configured: "
-        f"{bool(VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY)}"
-    )
-
-    print(
-        "=========================================="
-    )
-
-    start_health_monitor()
-    start_discord_bot()
-    atexit.register(stop_discord_bot)
-
-    # Dedicated Test service only: launch the deterministic validator directly
-    # after the bot process has been started. The validator itself has a short
-    # startup grace period, so there is no fragile outer timer that can be lost
-    # during Render instance transitions.
-    test_key_configured = bool((os.getenv("MISUKI_FAILOVER_TEST_KEY") or "").strip())
-    test_mode = (os.getenv("MISUKI_FAILOVER_TEST_MODE") or "").strip().lower()
-    print(f"🧪 Test failover launcher: key_configured={test_key_configured}, mode={test_mode or 'unset'}")
-    if test_key_configured and test_mode == "full":
-        def _start_controlled_test():
-            try:
-                from database_manager import _autorun_controlled_failover_test
-                print("🧪 AUTORUN: launching controlled failover validation from Test startup.")
-                _autorun_controlled_failover_test()
-            except Exception as exc:
-                print(f"❌ Could not launch controlled failover validation: {type(exc).__name__}: {exc}")
-
-        thread = threading.Thread(target=_start_controlled_test, name="misuki-failover-test-startup", daemon=False)
-        thread.start()
-
-    app.run(
-        host="0.0.0.0",
-        port=PORT,
-        debug=False
-    )
 
 
 # =========================================================
@@ -9978,3 +9857,130 @@ def app_licenses():
         print(f"❌ App license list error: {error}")
         return jsonify({"ok":False,"licenses":[],"error":"Licenses are temporarily unavailable."}),503
 
+
+
+def _start_runtime():
+
+    print(
+        "=========================================="
+    )
+
+    print(
+        "🌐 Misuki OAuth2 Web Server"
+    )
+
+    print(
+        "=========================================="
+    )
+
+    print(
+        f"🌐 Port: {PORT}"
+    )
+
+    print(
+        f"🔐 Client ID configured: "
+        f"{bool(CLIENT_ID)}"
+    )
+
+    print(
+        f"🔑 Client Secret configured: "
+        f"{bool(CLIENT_SECRET)}"
+    )
+
+    print(
+        f"🤖 Bot Token configured: "
+        f"{bool(BOT_TOKEN)}"
+    )
+
+    print(
+        f"🗄️ PostgreSQL configured: "
+        f"{bool(DATABASE_URL)}"
+    )
+
+    print(
+        f"👑 Admin IDs configured: "
+        f"{len(ADMIN_DISCORD_IDS)}"
+    )
+
+    print(
+        f"🔐 Login Redirect configured: "
+        f"{bool(DISCORD_LOGIN_REDIRECT_URI)}"
+    )
+
+    print(
+        f"💳 PayPal Client ID configured: "
+        f"{bool(PAYPAL_CLIENT_ID)}"
+    )
+
+    print(
+        f"💳 PayPal Client Secret configured: "
+        f"{bool(PAYPAL_CLIENT_SECRET)}"
+    )
+
+    print(
+        f"💳 PayPal Mode: "
+        f"{PAYPAL_MODE}"
+    )
+
+    print(
+        f"💶 PayPal Currency: "
+        f"{PAYPAL_CURRENCY}"
+    )
+
+    print(
+        f"💰 Advertisement Prices: "
+        f"7d €{ADVERTISEMENT_PRICES[7]:.2f} | "
+        f"14d €{ADVERTISEMENT_PRICES[14]:.2f} | "
+        f"30d €{ADVERTISEMENT_PRICES[30]:.2f}"
+    )
+
+    print(
+        f"🗝️ Persistent Flask Secret: "
+        f"{bool(os.getenv('FLASK_SECRET_KEY'))}"
+    )
+
+    print(
+        f"🍪 Secure Cookies: "
+        f"{COOKIE_SECURE}"
+    )
+
+    print(
+        f"🔔 Web Push configured: "
+        f"{bool(VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY)}"
+    )
+
+    print(
+        "=========================================="
+    )
+
+    start_health_monitor()
+    start_discord_bot()
+    atexit.register(stop_discord_bot)
+
+    # Dedicated Test service only: launch the deterministic validator directly
+    # after the bot process has been started. The validator itself has a short
+    # startup grace period, so there is no fragile outer timer that can be lost
+    # during Render instance transitions.
+    test_key_configured = bool((os.getenv("MISUKI_FAILOVER_TEST_KEY") or "").strip())
+    test_mode = (os.getenv("MISUKI_FAILOVER_TEST_MODE") or "").strip().lower()
+    print(f"🧪 Test failover launcher: key_configured={test_key_configured}, mode={test_mode or 'unset'}")
+    if test_key_configured and test_mode == "full":
+        def _start_controlled_test():
+            try:
+                from database_manager import _autorun_controlled_failover_test
+                print("🧪 AUTORUN: launching controlled failover validation from Test startup.")
+                _autorun_controlled_failover_test()
+            except Exception as exc:
+                print(f"❌ Could not launch controlled failover validation: {type(exc).__name__}: {exc}")
+
+        thread = threading.Thread(target=_start_controlled_test, name="misuki-failover-test-startup", daemon=False)
+        thread.start()
+
+    app.run(
+        host="0.0.0.0",
+        port=PORT,
+        debug=False
+    )
+
+if __name__ == "__main__":
+    _start_runtime()
