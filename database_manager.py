@@ -985,20 +985,16 @@ def _autorun_controlled_failover_test():
         print("🧪 AUTORUN R2.1: Backup B promoted; Emergency Journal active.")
 
         print("🧪 AUTORUN R2.1: writing through active fallback and journaling.", flush=True)
+        # Keep the write and verification on the same fallback session. This
+        # avoids a second transaction-pooler session being queued while the
+        # first one is being released.
         with connection(application_name="misuki-failover-test-write") as conn:
             _set_statement_timeout(conn, 10000)
             with conn.cursor(cursor_factory=BaseCursor) as cur:
                 cur.execute("UPDATE public.misuki_failover_test_probe SET marker='B' WHERE id=1")
             conn.commit()
-        print("🧪 AUTORUN R2.1: fallback write and automatic journal entry committed.", flush=True)
-
-        # Reuse one fallback connection for the journal verification. The
-        # Supabase transaction pooler can queue a second session while the
-        # previous one is still being released; the validation must not depend
-        # on that race.
-        print("🧪 AUTORUN R2.2: checking journal and fallback marker.", flush=True)
-        with _connect_fallback("misuki-failover-test-journal-check") as conn:
-            _set_statement_timeout(conn, 10000)
+            print("🧪 AUTORUN R2.1: fallback write and automatic journal entry committed.", flush=True)
+            print("🧪 AUTORUN R2.2: checking journal and fallback marker.", flush=True)
             with conn.cursor(cursor_factory=BaseCursor) as cur:
                 cur.execute("SELECT COUNT(*) FROM misuki_failover_journal")
                 journal_rows=int(cur.fetchone()[0] or 0)
