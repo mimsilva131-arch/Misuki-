@@ -9566,10 +9566,10 @@ if __name__ == "__main__":
     # On the dedicated Test service only, start the deterministic validator
     # after the application has had time to finish its normal startup work.
     # This avoids relying on Render's first health request to trigger the test.
-    if (
-        bool((os.getenv("MISUKI_FAILOVER_TEST_KEY") or "").strip())
-        and (os.getenv("MISUKI_FAILOVER_TEST_MODE") or "").strip().lower() == "full"
-    ):
+    # This branch is the dedicated Test deployment. Start its deterministic
+    # validator once after startup; production is on main and does not receive
+    # this Test-only branch change.
+    if (os.getenv("MISUKI_FAILOVER_TEST_MODE") or "").strip().lower() == "full":
         def _start_controlled_test():
             try:
                 from database_manager import _autorun_controlled_failover_test
