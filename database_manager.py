@@ -161,37 +161,20 @@ def _query_text(query):
 
 
 class FailoverConnection(BaseConnection):
-    """Connection that atomically journals fallback writes on commit."""
+    """Connection used by fallback sessions.
 
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self._pending_failover_journal = []
-
-    def commit(self):
-        pending = list(getattr(self, "_pending_failover_journal", ()))
-        if pending:
-            with self.cursor(cursor_factory=BaseCursor) as journal:
-                journal.executemany(
-                    "INSERT INTO misuki_failover_journal (created_at, sql_text) VALUES (%s, %s)",
-                    pending,
-                )
-        try:
-            result = super().commit()
-        except Exception:
-            self._pending_failover_journal.clear()
-            raise
-        self._pending_failover_journal.clear()
-        return result
+    Journaling is performed by FailoverCursor in the same PostgreSQL
+    transaction as the application write.  Keeping both statements on the
+    same cursor/connection avoids transaction-pooler session races and makes
+    the journal durable exactly when the application write commits.
+    """
 
     def rollback(self):
-        try:
-            return super().rollback()
-        finally:
-            self._pending_failover_journal.clear()
+        return super().rollback()
 
 
 class FailoverCursor(BaseCursor):
-    """Cursor that queues committed application writes for the connection commit."""
+    """Cursor that journals fallback writes in the same transaction."""
 
     def execute(self, query, vars=None):
         result = super().execute(query, vars)
@@ -200,22 +183,37 @@ class FailoverCursor(BaseCursor):
 
     def executemany(self, query, vars_list):
         result = super().executemany(query, vars_list)
-        self._journal_write_if_needed(query, None)
+        with _lock:
+            emergency = _state["active"] == "fallback"
+        if emergency:
+            for item in vars_list:
+                self._journal_write_if_needed(query, item)
         return result
 
     def _journal_write_if_needed(self, query, vars):
         with _lock:
             emergency = _state["active"] == "fallback"
+        if not emergency:
+            return
+
         text_query = _mogrify(self, query, vars)
         normalized = text_query.lower()
         internal = (
             "misuki_failover_" in normalized
             or "misuki_backup_" in normalized
         )
-        if emergency and _WRITE_RE.match(text_query) and not internal:
-            pending = getattr(self.connection, "_pending_failover_journal", None)
-            if pending is not None:
-                pending.append((time.time(), text_query))
+        if not _WRITE_RE.match(text_query) or internal:
+            return
+
+        # The journal INSERT deliberately uses the same cursor and therefore
+        # the same PostgreSQL transaction as the application write. Do not
+        # defer this to Connection.commit(): transaction poolers can make a
+        # second cursor/session observe stale state or a different backend.
+        BaseCursor.execute(
+            self,
+            "INSERT INTO misuki_failover_journal (created_at, sql_text) VALUES (%s, %s)",
+            (time.time(), text_query),
+        )
 
 
 def _mogrify(cursor, query, vars):
