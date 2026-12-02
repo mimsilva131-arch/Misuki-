@@ -44,7 +44,27 @@ class Maintenance(commands.Cog):
         self.site_version = SITE_VERSION
         self.site_maintenance_count = 0
         self._sync_task = None
+        self._application_owner_ids = set()
         self._load_state()
+
+    async def cog_load(self):
+        try:
+            info = await self.bot.application_info()
+            owner = getattr(info, "owner", None)
+            owner_id = getattr(owner, "id", None)
+            if owner_id:
+                self._application_owner_ids.add(int(owner_id))
+        except Exception as error:
+            print(f"⚠️ Could not resolve Discord application owner: {error}")
+
+    def _is_owner(self, interaction):
+        if interaction.user.id in self._application_owner_ids:
+            return True
+        try:
+            configured = int(os.getenv("OWNER_ID", "0") or "0")
+        except (TypeError, ValueError):
+            configured = 0
+        return bool(configured and interaction.user.id == configured)
 
     def _load_version(self):
         try:
@@ -327,7 +347,7 @@ class Maintenance(commands.Cog):
         scope: app_commands.Choice[str] | None = None,
         changes: str | None = None,
     ):
-        if interaction.user.id != OWNER_ID:
+        if not self._is_owner(interaction):
             await interaction.response.send_message(
                 "❌ You do not have permission to use maintenance mode.",
                 ephemeral=True,
