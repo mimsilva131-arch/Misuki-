@@ -51,6 +51,7 @@ _SNAPSHOT_TIMEOUT_MS = max(10000, int(os.getenv("DATABASE_FAILOVER_SNAPSHOT_TIME
 _lock = threading.RLock()
 _TEST_FAILURE_COUNT = 0
 _FORCE_BACKUP_A_DONE = False
+_CONTROLLED_TEST_RUNNING = False
 
 _state = {
     "active": "primary",
@@ -481,18 +482,6 @@ def _repair_sequences(conn, tables):
                     cur.execute("SELECT setval(%s::regclass, %s, true)", (sequence, int(maximum)))
 
 
-def _validate_same_data(left, right, tables):
-    for table in tables:
-        with left.cursor(cursor_factory=BaseCursor) as lc, right.cursor(cursor_factory=BaseCursor) as rc:
-            lc.execute(
-                sql.SQL("SELECT count(*) FROM public.{}").format(sql.Identifier(table))
-            )
-            rc.execute(
-                sql.SQL("SELECT count(*) FROM public.{}").format(sql.Identifier(table))
-            )
-            if lc.fetchone()[0] != rc.fetchone()[0]:
-                raise RuntimeError(f"Row-count mismatch after recovery in public.{table}")
-
 
 def _clear_schema(conn, schema_name):
     with conn.cursor(cursor_factory=BaseCursor) as cur:
@@ -628,6 +617,12 @@ def activate_emergency() -> bool:
 
 def check_primary() -> bool:
     global _TEST_FAILURE_COUNT, _FORCE_BACKUP_A_DONE
+    # Deterministic validation owns the failover state while it is running.
+    # The background health monitor must not inject real probes or mutate A/B/C
+    # during the controlled test.
+    with _lock:
+        if _CONTROLLED_TEST_RUNNING:
+            return _state["active"] == "primary"
     now = time.time()
 
     # Controlled one-shot Backup A preparation for the isolated Test environment.
@@ -921,7 +916,12 @@ def _autorun_controlled_failover_test():
     if mode!="full" or autorun not in {"1","true","yes"}:
         return
 
-    global _TEST_FAILURE_COUNT, _FORCE_BACKUP_A_DONE
+    global _TEST_FAILURE_COUNT, _FORCE_BACKUP_A_DONE, _CONTROLLED_TEST_RUNNING
+    with _lock:
+        if _CONTROLLED_TEST_RUNNING:
+            print("⚠️ AUTORUN: controlled failover test already running; skipping duplicate start.")
+            return
+        _CONTROLLED_TEST_RUNNING = True
     print("🧪 AUTORUN: full deterministic failover test starting.")
     try:
         time.sleep(30)
@@ -1029,6 +1029,13 @@ def _autorun_controlled_failover_test():
     except Exception as exc:
         print(f"❌ AUTORUN: full deterministic failover test failed: {type(exc).__name__}: {exc}")
         print("🧪 AUTORUN traceback:\n"+"".join(traceback.format_exception(type(exc), exc, exc.__traceback__)[-1:])[-5000:])
+    finally:
+        with _lock:
+            _CONTROLLED_TEST_RUNNING = False
+            _state["active"] = "primary"
+            _state["consecutive_failures"] = 0
+            _state["recovery_in_progress"] = False
+        print("🧪 AUTORUN: controlled-test lock released; normal health monitoring restored.")
 
 
 if (os.getenv("MISUKI_FAILOVER_TEST_MODE") or "").strip().lower()=="full" and (os.getenv("MISUKI_FAILOVER_TEST_AUTORUN") or "").strip().lower() in {"1","true","yes"}:
