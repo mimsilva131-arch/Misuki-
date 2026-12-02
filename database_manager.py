@@ -189,44 +189,51 @@ def _mogrify(cursor, query, vars):
 
 
 def _connect_managed(url: str, application_name: str):
-    """Connect to managed PostgreSQL without allowing broken IPv6 routing to stall failover."""
+    """Connect to managed PostgreSQL with a bounded IPv4-only DNS lookup."""
     if not url:
         raise RuntimeError("Database connection string is not configured.")
 
     started = time.monotonic()
     parsed = urlsplit(url)
     host = parsed.hostname or ""
-    hostaddr = None
+    if not host:
+        raise RuntimeError("Database connection string has no hostname.")
 
-    # Resolve IPv4 with a strict OS-command timeout. Do not rely on Python's
-    # getaddrinfo here: a broken IPv6 route can otherwise make this path stall
-    # independently of PostgreSQL's connect_timeout.
-    if host:
+    print(f"🧪 Managed PostgreSQL IPv4 lookup starting for {host}.", flush=True)
+
+    # Resolve only A records. Run the resolver in a daemon thread so a broken
+    # container DNS resolver can never block the failover worker indefinitely.
+    result_box = []
+    error_box = []
+
+    def resolve_ipv4():
         try:
-            result = subprocess.run(
-                ["getent", "ahostsv4", host],
-                capture_output=True,
-                text=True,
-                timeout=min(2, max(1, _CONNECT_TIMEOUT)),
-                check=False,
+            addresses = socket.getaddrinfo(
+                host,
+                6543 if "pooler.supabase.com" in host else 5432,
+                socket.AF_INET,
+                socket.SOCK_STREAM,
             )
-            for line in result.stdout.splitlines():
-                for token in line.split():
-                    if re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", token):
-                        hostaddr = token
-                        break
-                if hostaddr:
-                    break
-        except subprocess.TimeoutExpired:
-            print("⚠️ IPv4 pre-resolution timed out; refusing to wait on DNS again.")
+            for item in addresses:
+                address = item[4][0]
+                if re.fullmatch(r"\\d{1,3}(?:\\.\\d{1,3}){3}", address):
+                    result_box.append(address)
+                    return
         except Exception as exc:
-            print(f"⚠️ IPv4 pre-resolution skipped: {type(exc).__name__}")
+            error_box.append(exc)
 
+    resolver = threading.Thread(target=resolve_ipv4, name="misuki-ipv4-resolver", daemon=True)
+    resolver.start()
+    resolver.join(timeout=min(2.0, float(_CONNECT_TIMEOUT)))
+
+    hostaddr = result_box[0] if result_box else None
     if not hostaddr:
-        raise RuntimeError(f"No IPv4 address resolved for fallback host {host!r}.")
+        if error_box:
+            raise RuntimeError(f"IPv4 DNS resolution failed for {host!r}: {type(error_box[0]).__name__}")
+        raise RuntimeError(f"IPv4 DNS resolution timed out for {host!r}.")
 
-    print(f"🧪 Managed PostgreSQL IPv4 route: {hostaddr}.")
-    print("🧪 Managed PostgreSQL connect started.")
+    print(f"🧪 Managed PostgreSQL IPv4 route: {hostaddr}.", flush=True)
+    print("🧪 Managed PostgreSQL connect started.", flush=True)
 
     kwargs = {
         "sslmode": "require",
@@ -236,7 +243,7 @@ def _connect_managed(url: str, application_name: str):
         "hostaddr": hostaddr,
     }
     conn = psycopg2.connect(url, **kwargs)
-    print(f"🧪 Managed PostgreSQL connected in {time.monotonic() - started:.2f}s.")
+    print(f"🧪 Managed PostgreSQL connected in {time.monotonic() - started:.2f}s.", flush=True)
     return conn
 
 def _ensure_failover_metadata(conn):
