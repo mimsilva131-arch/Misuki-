@@ -279,6 +279,35 @@ class Music(commands.Cog):
                 print(f"🎵 Refreshed app audio stream for {refreshed.title!r}")
                 return
             if action in {"pause", "resume", "skip", "stop", "loop", "shuffle", "leave"}:
+                if action == "pause" and player.app_playing:
+                    player.app_playing = False
+                    player.app_paused = True
+                    player.last_activity = asyncio.get_running_loop().time()
+                    return
+                if action == "resume" and player.app_paused:
+                    player.app_playing = True
+                    player.app_paused = False
+                    player.last_activity = asyncio.get_running_loop().time()
+                    return
+                if action == "skip" and (player.app_playing or player.app_paused):
+                    if player.queue:
+                        player.current = player.queue.pop(0)
+                        player.app_playing = True
+                        player.app_paused = False
+                    else:
+                        player.current = None
+                        player.app_playing = False
+                        player.app_paused = False
+                    player.last_activity = asyncio.get_running_loop().time()
+                    return
+                if action in {"stop", "leave"} and (player.app_playing or player.app_paused):
+                    player.queue.clear()
+                    player.current = None
+                    player.app_playing = False
+                    player.app_paused = False
+                    player.loop = False
+                    player.last_activity = asyncio.get_running_loop().time()
+                    return
                 if action == "pause":
                     if not player.voice or not player.voice.is_playing():
                         raise RuntimeError("Nothing is currently playing.")
