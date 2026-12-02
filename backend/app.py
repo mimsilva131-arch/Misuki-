@@ -8093,7 +8093,7 @@ def send_web_push_notification(user_id, title, body, url="/advertise/status"):
                                 "url": url,
                                 "icon": "/assets/images/favicon.png?v=5",
                                 "badge": "/assets/images/favicon.png?v=5",
-                                "tag": "misuki-advertisement"
+                                "tag": "misuki-news"
                             }),
                             vapid_private_key=VAPID_PRIVATE_KEY,
                             vapid_claims={"sub": VAPID_SUBJECT}
@@ -9767,7 +9767,7 @@ def app_news_create():
     author_name=str(user.get("global_name") or user.get("username") or "Misuki Staff").strip()[:100] or "Misuki Staff"
     now=utc_now().isoformat()
     try:
-        with database_connection() as connection:
+        with managed_database_connection(application_name="misuki-news-publish") as connection:
             with connection.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cursor:
                 cursor.execute("""
                     CREATE TABLE IF NOT EXISTS app_news_items (
@@ -9810,7 +9810,7 @@ def app_news_create():
             connection.commit()
         push_count=0
         for uid in subscribed_users:
-            push_count += send_web_push_notification(uid,"Misuki News",title,"/app")
+            push_count += send_web_push_notification(uid,"Misuki News",title,"/app#news")
         return jsonify({"ok":True,"id":news_id,"notifications":len(subscribed_users),"push_sent":push_count})
     except Exception as error:
         print(f"❌ App news publish error: {error}")
