@@ -998,7 +998,10 @@ def _autorun_controlled_failover_test():
         # first one is being released.
         with connection(application_name="misuki-failover-test-write") as conn:
             _set_statement_timeout(conn, 10000)
-            with conn.cursor(cursor_factory=BaseCursor) as cur:
+            with conn.cursor() as cur:
+                # Use the connection's FailoverCursor here deliberately: this
+                # is the same cursor factory used by normal application
+                # connections, so the real Emergency Journal hook is exercised.
                 cur.execute("UPDATE public.misuki_failover_test_probe SET marker='B' WHERE id=1")
             conn.commit()
             print("🧪 AUTORUN R2.1: fallback write and automatic journal entry committed.", flush=True)
