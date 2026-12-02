@@ -854,8 +854,7 @@ def recover_if_possible() -> bool:
 def _autorun_controlled_failover_test():
     """Run deterministic failover mechanics without racing application startup DDL."""
     mode=(os.getenv("MISUKI_FAILOVER_TEST_MODE") or "").strip().lower()
-    autorun=(os.getenv("MISUKI_FAILOVER_TEST_AUTORUN") or "").strip().lower()
-    if mode!="full" or autorun not in {"1","true","yes"}:
+    if mode!="full":
         return
 
     global _TEST_FAILURE_COUNT, _FORCE_BACKUP_A_DONE, _CONTROLLED_TEST_RUNNING
