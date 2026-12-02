@@ -231,6 +231,20 @@ class Music(commands.Cog):
         action = str(command.get("action") or "").lower().strip()
         player = self.player_for(guild_id)
         try:
+            if action == "play_app":
+                query = str(command.get("query") or "").strip()
+                if not query:
+                    raise RuntimeError("Enter a song name or supported audio URL.")
+                track = await self._extract(query)
+                track.requester_id = user_id
+                player.last_activity = asyncio.get_running_loop().time()
+                if player.current is None:
+                    player.current = track
+                    player.app_playing = True
+                    player.app_paused = False
+                else:
+                    player.queue.append(track)
+                return
             if action == "play":
                 player = await self._ensure_voice_for_member(guild, member)
                 query = str(command.get("query") or "").strip()
