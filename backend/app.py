@@ -273,31 +273,9 @@ COOKIE_SECURE = (
 
 app.config["PROPAGATE_EXCEPTIONS"] = True
 
-# Dedicated Test-only failover validation. It starts from the first live
-# request, so Flask/Discord/database startup has already completed far enough
-# for the validator to run without import-time races.
-_AUTO_FAILOVER_STARTED = False
-
-@app.before_request
-def autorun_test_failover_after_readiness():
-    global _AUTO_FAILOVER_STARTED
-    if _AUTO_FAILOVER_STARTED:
-        return
-    if (os.getenv("MISUKI_FAILOVER_TEST_MODE") or "").strip().lower() != "full":
-        return
-    if (os.getenv("MISUKI_FAILOVER_TEST_AUTORUN") or "").strip().lower() not in {"1", "true", "yes"}:
-        return
-    _AUTO_FAILOVER_STARTED = True
-    print("🧪 AUTORUN: first live request detected; scheduling controlled failover validation.")
-    try:
-        from database_manager import _autorun_controlled_failover_test
-        timer = threading.Timer(10.0, _autorun_controlled_failover_test)
-        timer.daemon = False
-        timer.name = "misuki-failover-test-ready"
-        timer.start()
-    except Exception as exc:
-        print(f"❌ Could not schedule controlled failover test: {type(exc).__name__}: {exc}")
-
+# Dedicated Test-only failover validation.
+# The validator is scheduled after the web process starts. It is isolated
+# from the normal health monitor, so startup probes cannot consume its state.
 
 @app.route("/api/test/failover", methods=["GET"])
 def controlled_failover_test():
@@ -9584,6 +9562,26 @@ if __name__ == "__main__":
     start_health_monitor()
     start_discord_bot()
     atexit.register(stop_discord_bot)
+
+    # On the dedicated Test service only, start the deterministic validator
+    # after the application has had time to finish its normal startup work.
+    # This avoids relying on Render's first health request to trigger the test.
+    if (
+        (os.getenv("MISUKI_FAILOVER_TEST_MODE") or "").strip().lower() == "full"
+        and (os.getenv("MISUKI_FAILOVER_TEST_AUTORUN") or "").strip().lower() in {"1", "true", "yes"}
+    ):
+        def _start_controlled_test():
+            try:
+                from database_manager import _autorun_controlled_failover_test
+                print("🧪 AUTORUN: Test service startup settled; launching controlled failover validation.")
+                _autorun_controlled_failover_test()
+            except Exception as exc:
+                print(f"❌ Could not launch controlled failover validation: {type(exc).__name__}: {exc}")
+
+        timer = threading.Timer(30.0, _start_controlled_test)
+        timer.daemon = False
+        timer.name = "misuki-failover-test-startup"
+        timer.start()
 
     app.run(
         host="0.0.0.0",
