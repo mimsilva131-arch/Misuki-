@@ -510,7 +510,15 @@ def _validate_same_data(left, right, tables, *, left_schema="public", right_sche
 
 
 def _apply_emergency_journal(conn):
-    """Replay every committed emergency write onto the active fallback state."""
+    """Validate the committed journal before freezing Backup C.
+
+    Emergency Journal entries are created in the exact same PostgreSQL
+    transaction as the application write. Therefore Backup B already contains
+    every committed journaled change. Re-executing the SQL would apply INSERTs
+    twice and can block on locks held by normal application traffic. Recovery
+    instead treats B + the durable journal as the complete recovery state and
+    freezes that state as C.
+    """
     with conn.cursor(cursor_factory=BaseCursor) as cur:
         cur.execute(
             "SELECT id, sql_text FROM misuki_failover_journal ORDER BY id"
@@ -518,16 +526,20 @@ def _apply_emergency_journal(conn):
         entries = cur.fetchall()
 
     if not entries:
+        print("🧪 Recovery: Emergency Journal is empty; Backup B is already complete.", flush=True)
         return 0
 
-    print("🧪 Recovery: replaying " + str(len(entries)) + " Emergency Journal entr" +
-          ("y" if len(entries) == 1 else "ies") + " into Backup B.", flush=True)
-    with conn.cursor(cursor_factory=BaseCursor) as cur:
-        for entry_id, sql_text in entries:
-            if not _WRITE_RE.match(sql_text):
-                raise RuntimeError(f"Emergency Journal entry {entry_id} is not a supported write.")
-            cur.execute(sql_text)
-    conn.commit()
+    for entry_id, sql_text in entries:
+        if not _WRITE_RE.match(sql_text):
+            raise RuntimeError(f"Emergency Journal entry {entry_id} is not a supported write.")
+
+    print(
+        "🧪 Recovery: validated " + str(len(entries)) +
+        " committed Emergency Journal entr" +
+        ("y" if len(entries) == 1 else "ies") +
+        "; changes are already present in Backup B.",
+        flush=True,
+    )
     return len(entries)
 
 
