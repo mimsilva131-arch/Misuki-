@@ -214,7 +214,33 @@ async function enablePushNotifications(){
  }
 }
 function urlBase64ToUint8Array(base64String){const padding="=".repeat((4-base64String.length%4)%4);const base64=(base64String+padding).replace(/-/g,"+").replace(/_/g,"/");const raw=atob(base64);return Uint8Array.from([...raw].map(c=>c.charCodeAt(0)))}
-async function loadAppNotifications(){const p=document.getElementById("notificationPanel");try{const r=await fetch("/api/notifications?ts="+Date.now(),{cache:"no-store",credentials:"same-origin"});if(r.status===401){const badge=document.getElementById("notificationBadge");if(badge){badge.textContent="0";badge.hidden=true}if(p)p.innerHTML='<div class="empty">'+tr("Sign in to view notifications.")+'</div>';return}if(!r.ok)throw new Error("Notifications are temporarily unavailable.");const d=await r.json();const badge=document.getElementById("notificationBadge");if(badge){badge.textContent=d.unread||0;badge.hidden=!(d.unread>0)}if(!p)return;p.innerHTML='<div class="notification-head"><div><b>'+tr("Notifications")+'</b><small>'+String(d.unread||0)+' unread</small></div><button class="control notification-clear" onclick="markAllNotifications()" aria-label="Mark all as read" title="Mark all as read">✓</button></div>'+((d.notifications||[]).length?(d.notifications||[]).map(n=>{const payload=typeof n.payload==="string"?(()=>{try{return JSON.parse(n.payload)}catch(e){return{}}})():(n.payload||{});const url=n.url||payload.url||"";return '<button type="button" class="notification-item '+(n.is_read?'':'unread')+'" onclick="markNotificationAndOpen('+Number(n.id)+','+JSON.stringify(String(url))+')"><span class="notification-icon">✦</span><span class="notification-copy"><b>'+escapeHtml(n.title_key||"Notification")+'</b><small>'+escapeHtml(n.created_at||"")+'</small><p>'+escapeHtml(n.body_key||"")+'</p></span><span class="notification-arrow">›</span></button>'}).join(""):'<div class="empty">'+tr("No notifications yet.")+'</div>')}</div>'}catch(e){if(p)p.innerHTML='<div class="empty">'+escapeHtml(e.message||"Notifications are temporarily unavailable.")+'</div>'}}
+async function loadAppNotifications(){
+ const p=document.getElementById("notificationPanel");
+ try{
+  const r=await fetch("/api/notifications?ts="+Date.now(),{cache:"no-store",credentials:"same-origin"});
+  if(r.status===401){
+   const badge=document.getElementById("notificationBadge");
+   if(badge){badge.textContent="0";badge.hidden=true}
+   if(p)p.innerHTML='<div class="empty">'+tr("Sign in to view notifications.")+'</div>';
+   return
+  }
+  if(!r.ok)throw new Error("Notifications are temporarily unavailable.");
+  const d=await r.json().catch(()=>({}));
+  const badge=document.getElementById("notificationBadge");
+  if(badge){badge.textContent=d.unread||0;badge.hidden=!(d.unread>0)}
+  if(!p)return;
+  const items=Array.isArray(d.notifications)?d.notifications:[];
+  const content=items.length?items.map(n=>{
+   const payload=typeof n.payload==="string"?(()=>{try{return JSON.parse(n.payload)}catch(e){return{}}})():(n.payload||{});
+   const url=n.url||payload.url||"";
+   const id=Number(n.id||n.notification_id||0);
+   return '<button type="button" class="notification-item '+(n.is_read?'':'unread')+'" onclick="markNotificationAndOpen('+id+','+JSON.stringify(String(url))+')"><span class="notification-icon">✦</span><span class="notification-copy"><b>'+escapeHtml(n.title_key||"Notification")+'</b><small>'+escapeHtml(n.created_at||"")+'</small><p>'+escapeHtml(n.body_key||"")+'</p></span><span class="notification-arrow">›</span></button>'
+  }).join(""):'<div class="empty">'+tr("No notifications yet.")+'</div>';
+  p.innerHTML='<div class="notification-head"><div><b>'+tr("Notifications")+'</b><small>'+String(d.unread||0)+' unread</small></div><button class="control notification-clear" onclick="markAllNotifications()" aria-label="Mark all as read" title="Mark all as read">✓</button></div>'+content;
+ }catch(e){
+  if(p)p.innerHTML='<div class="empty">'+escapeHtml(e.message||"Notifications are temporarily unavailable.")+'</div>'
+ }
+}
 async function markNotification(id){await fetch("/api/notifications/read",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id})});loadAppNotifications()}
 async function markNotificationAndOpen(id,url){try{await fetch("/api/notifications/read",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id})})}catch(e){}closeNotifications();const target=String(url||"");const match=target.match(/#news-(\\d+)/);if(target.includes("#news")){showView("news");setTimeout(()=>{loadNews().then(()=>{if(match){const card=document.querySelector('.news-card[data-news-id="'+match[1]+'"]');if(card&&!card.classList.contains("expanded"))toggleNewsCard(card);card?.scrollIntoView({behavior:"smooth",block:"center"})}})},80);return}if(target){window.location.href=target;return}loadAppNotifications()}
 async function markAllNotifications(){await fetch("/api/notifications/read",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});loadAppNotifications()}
