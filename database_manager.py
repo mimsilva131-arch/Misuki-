@@ -835,11 +835,6 @@ def _rebuild_primary_from_fallback():
         )
         print("🧪 Recovery R3.6: Backup C snapshot committed.", flush=True)
 
-        with fallback_source.cursor(cursor_factory=BaseCursor) as cur:
-            cur.execute("SELECT COUNT(*) FROM misuki_backup_c.pg_class")
-        # The catalog check above is only a bounded connection sanity check;
-        # table completeness is checked explicitly below.
-        c_tables = set(_public_tables(fallback_source))
         # _public_tables() reads public only, so inspect the C schema directly.
         with fallback_source.cursor(cursor_factory=BaseCursor) as cur:
             cur.execute(
