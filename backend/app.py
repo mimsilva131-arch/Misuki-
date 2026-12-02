@@ -542,7 +542,7 @@ def maintenance_api():
 # SERVICE AVAILABILITY / ERROR PAGES
 # =========================================================
 
-DATABASE_AVAILABILITY_CACHE_TTL = 10
+DATABASE_AVAILABILITY_CACHE_TTL = 30
 _database_availability_cache = {
     "checked_at": 0.0,
     "available": True,
@@ -8946,22 +8946,23 @@ def _run_health_monitor():
         try:
             current_day = _health_today_key()
 
-            # Run a lightweight failover-aware health probe continuously.
-            # This is a health check, not a backup job: it does not create
-            # snapshots unless the failover coordinator detects a primary
-            # failure. Keeping the probe at 30s gives Neon outage detection
-            # without making /call depend on PostgreSQL.
+            # Do not poll Neon on a timer. A periodic SELECT keeps the
+            # compute awake and defeats Neon scale-to-zero. Normal application
+            # requests already perform failover-aware database access, while
+            # /health performs a live check when someone actually opens it.
+            #
+            # We only materialise the daily health snapshot when the date
+            # changes (or history is missing). This is one database operation
+            # per day instead of one every minute, allowing long idle periods.
             if current_day != last_day or not os.path.exists(HEALTH_HISTORY_FILE):
                 _health_payload()
                 last_day = current_day
-            else:
-                _check_health_database()
         except Exception as error:
             print(f"⚠️ Health monitor could not update history: {error}")
 
-        # The monitor only needs to notice the next UTC date boundary; keeping
-        # this at one minute avoids unnecessary PostgreSQL activity.
-        time.sleep(60)
+        # Sleep until the next daily maintenance check. The database is never
+        # touched during this idle period.
+        time.sleep(3600)
 
 
 def start_health_monitor():
