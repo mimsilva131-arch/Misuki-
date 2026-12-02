@@ -47,8 +47,6 @@ class Maintenance(commands.Cog):
         self._load_state()
 
     def _is_owner(self, interaction):
-        if interaction.user.id in self._application_owner_ids:
-            return True
         try:
             configured = int(os.getenv("OWNER_ID", "1146083816503529545") or "1146083816503529545")
         except (TypeError, ValueError):
