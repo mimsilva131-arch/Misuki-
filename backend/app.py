@@ -8202,12 +8202,11 @@ def get_notifications():
         return jsonify({"error": "Login required."}), 401
 
     try:
-        with database_connection() as connection:
+        with managed_database_connection(application_name="misuki-notifications") as connection:
             with connection.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cursor:
                 cursor.execute(
                     """
                     SELECT id, type, title_key, body_key, payload, url, is_read, created_at
-                    FROM notifications
                     WHERE user_id = %s
                     ORDER BY created_at DESC, id DESC
                     LIMIT 30
