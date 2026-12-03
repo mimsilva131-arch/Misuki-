@@ -527,10 +527,11 @@ def test_push_notification():
         "/app#notifications",
     )
     return jsonify({
-        "ok": True,
+        "ok": sent > 0,
         "subscriptions": subscriptions,
         "sent": sent,
-    })
+        "error": None if sent > 0 else "Web Push delivery failed. Re-enable notifications to refresh the subscription.",
+    }), (200 if sent > 0 else 502)
 
 
 @app.route("/api/maintenance", methods=["POST"])
