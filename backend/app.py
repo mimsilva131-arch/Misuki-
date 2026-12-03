@@ -8125,8 +8125,7 @@ def send_web_push_notification(user_id, title, body, url="/advertise/status"):
                             }),
                             vapid_private_key=VAPID_PRIVATE_KEY,
                             vapid_claims={"sub": VAPID_SUBJECT},
-                            ttl=86400,
-                            urgency="high"
+                            ttl=86400
                         )
                         sent += 1
                         endpoint = str(subscription.get("endpoint") or "")
