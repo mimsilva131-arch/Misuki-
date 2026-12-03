@@ -8113,7 +8113,7 @@ def send_web_push_notification(user_id, title, body, url="/advertise/status"):
                     }
 
                     try:
-                        webpush(
+                        push_response = webpush(
                             subscription_info=subscription_info,
                             data=json.dumps({
                                 "title": title,
@@ -8124,9 +8124,19 @@ def send_web_push_notification(user_id, title, body, url="/advertise/status"):
                                 "tag": "misuki-news"
                             }),
                             vapid_private_key=VAPID_PRIVATE_KEY,
-                            vapid_claims={"sub": VAPID_SUBJECT}
+                            vapid_claims={"sub": VAPID_SUBJECT},
+                            ttl=86400,
+                            urgency="high"
                         )
                         sent += 1
+                        endpoint = str(subscription.get("endpoint") or "")
+                        endpoint_host = urlparse(endpoint).netloc or "unknown"
+                        response_status = getattr(push_response, "status_code", None)
+                        print(
+                            f"🔔 Web push accepted: user={str(user_id)}, "
+                            f"subscription={subscription['id']}, provider={endpoint_host}, "
+                            f"status={response_status or 'accepted'}"
+                        )
                     except WebPushException as error:
                         response = getattr(error, "response", None)
                         status_code = getattr(response, "status_code", None)
