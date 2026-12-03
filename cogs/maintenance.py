@@ -256,29 +256,56 @@ class Maintenance(commands.Cog):
     def is_command_allowed(self, command_name):
         return command_name in ESSENTIAL_COMMANDS
 
-    def _find_announcement_channel(self, guild):
-        """Find the configured announcements channel, then safe fallbacks."""
+    async def _find_announcement_channel(self, guild):
+        """Find the configured announcements channel, including uncached channels."""
         me = guild.me
         if me is None:
             return None
 
         # Prefer the channel explicitly configured in /setup -> Announcements.
         config = self.bot.get_cog("Config")
+        channel_id = None
         if config is not None:
             try:
                 channel_id = config.get_channel_value(
                     guild.id,
                     "announcement_channel_id",
                 )
-            except Exception:
-                channel_id = None
+            except Exception as error:
+                print(
+                    f"⚠️ Could not read configured announcement channel for "
+                    f"guild {guild.id}: {type(error).__name__}: {error}"
+                )
 
-            if channel_id:
+        if channel_id:
+            try:
                 channel = guild.get_channel(int(channel_id))
-                if channel is not None:
+                if channel is None:
+                    # The configured channel may not be present in discord.py's
+                    # cache after a restart. Fetch it directly before declaring
+                    # the announcement channel unavailable.
+                    channel = await self.bot.fetch_channel(int(channel_id))
+
+                if isinstance(channel, discord.TextChannel):
                     permissions = channel.permissions_for(me)
                     if permissions.view_channel and permissions.send_messages:
                         return channel
+
+                    print(
+                        f"⚠️ Configured announcement channel {channel_id} is not "
+                        f"sendable: view={permissions.view_channel}, "
+                        f"send={permissions.send_messages}"
+                    )
+                else:
+                    print(
+                        f"⚠️ Configured announcement channel {channel_id} is "
+                        f"not a text/news channel: {type(channel).__name__}"
+                    )
+            except (discord.NotFound, discord.Forbidden, discord.HTTPException, ValueError) as error:
+                print(
+                    f"⚠️ Could not use configured announcement channel {channel_id}: "
+                    f"{type(error).__name__}: {error}"
+                )
 
         # If no configured channel is available, prefer a Discord News channel.
         candidates = [
@@ -292,6 +319,15 @@ class Maintenance(commands.Cog):
             permissions = channel.permissions_for(me)
             if permissions.view_channel and permissions.send_messages:
                 return channel
+
+        # Final safe fallback: the server's configured system channel.
+        # This prevents a valid maintenance completion from being silently
+        # marked unavailable when the announcement setting is missing/stale.
+        system_channel = guild.system_channel
+        if system_channel is not None:
+            permissions = system_channel.permissions_for(me)
+            if permissions.view_channel and permissions.send_messages:
+                return system_channel
 
         return None
 
@@ -332,7 +368,7 @@ class Maintenance(commands.Cog):
         failed = 0
 
         for guild in list(self.bot.guilds):
-            channel = self._find_announcement_channel(guild)
+            channel = await self._find_announcement_channel(guild)
             if channel is None:
                 failed += 1
                 continue
