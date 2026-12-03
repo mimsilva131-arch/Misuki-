@@ -354,6 +354,36 @@ class Maintenance(commands.Cog):
         finally:
             self._finishing = False
 
+    async def _announce_start(self):
+        message = (
+            "🛠️ **Misuki maintenance started**\n\n"
+            f"**Estimated time:** {self.estimated}\n"
+            f"**Scope:** {self.scope}\n"
+            f"**What is changing:** {self.changes}\n"
+            f"**Bot version:** {self.bot_version}\n"
+            f"**Site version:** {self.site_version}\n\n"
+            "Maintenance mode is now active. Normal activity will resume automatically "
+            "when the estimated interval ends.\n\n"
+            "— **Misuki Team**"
+        )
+
+        sent = 0
+        failed = 0
+        for guild in list(self.bot.guilds):
+            channel = await self._find_announcement_channel(guild)
+            if channel is None:
+                failed += 1
+                continue
+            try:
+                await channel.send(message)
+                sent += 1
+            except (discord.Forbidden, discord.HTTPException):
+                failed += 1
+
+        self._last_announcement_started = sent
+        self._last_announcement_start_unavailable = failed
+        return sent, failed
+
     async def _announce_completion(self, changes):
         message = (
             "🛠️ **Misuki maintenance completed**\n\n"
@@ -361,7 +391,8 @@ class Maintenance(commands.Cog):
             f"**Bot version:** {self.bot_version}\n"
             f"**Site version:** {self.site_version}\n\n"
             "The maintenance has finished and normal activity has been restored. "
-            "Thank you for your patience."
+            "Thank you for your patience.\n\n"
+            "— **Misuki Team**"
         )
 
         sent = 0
@@ -474,6 +505,11 @@ class Maintenance(commands.Cog):
             self._save_state()
 
             site_synced = await self._sync_site()
+            announcement_sent, announcement_unavailable = await self._announce_start()
+            print(
+                "🛠️ Maintenance started. "
+                f"Announcements sent: {announcement_sent}, unavailable: {announcement_unavailable}."
+            )
 
             await interaction.response.send_message(
                 "🛠️ **Maintenance mode enabled.**\n\n"
