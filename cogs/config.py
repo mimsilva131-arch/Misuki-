@@ -1047,6 +1047,10 @@ class Config(commands.Cog):
 
             return
 
+        # Acknowledge immediately. Building the setup panel may touch local
+        # configuration state and must never consume Discord's 3-second window.
+        await interaction.response.defer(ephemeral=True)
+
         language, _ = get_user_preferences(interaction.user.id)
         text = TRANSLATIONS.get(
             language, TRANSLATIONS[DEFAULT_LANGUAGE]
@@ -1062,7 +1066,7 @@ class Config(commands.Cog):
             color=discord.Color.blurple()
         )
 
-        await interaction.response.send_message(
+        await interaction.edit_original_response(
             embed=embed,
             view=MainSetupView(self, interaction.user.id)
         )
