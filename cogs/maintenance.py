@@ -47,11 +47,30 @@ class Maintenance(commands.Cog):
         self._load_state()
 
     def _is_owner(self, interaction):
+        """Maintenance is restricted to the bot owner or configured staff roles."""
         try:
             configured = int(os.getenv("OWNER_ID", "1146083816503529545") or "1146083816503529545")
         except (TypeError, ValueError):
             configured = 0
-        return bool(configured and interaction.user.id == configured)
+
+        if configured and interaction.user.id == configured:
+            return True
+
+        guild = interaction.guild
+        if guild is None:
+            return False
+
+        config = self.bot.get_cog("Config")
+        if config is not None:
+            try:
+                staff_role_ids = config.get_roles(guild.id, "staff") or []
+                user_role_ids = {role.id for role in getattr(interaction.user, "roles", [])}
+                if any(int(role_id) in user_role_ids for role_id in staff_role_ids):
+                    return True
+            except Exception:
+                pass
+
+        return False
 
     def _load_version(self):
         try:
