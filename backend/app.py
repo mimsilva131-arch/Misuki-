@@ -497,6 +497,42 @@ def maintenance_page():
     return _maintenance_response(state)
 
 
+@app.route("/api/notifications/test-push", methods=["POST"])
+def test_push_notification():
+    token = request.headers.get("X-Misuki-Bot-Token", "")
+    if not MAINTENANCE_API_TOKEN or not hmac.compare_digest(token, MAINTENANCE_API_TOKEN):
+        return jsonify({"error": "Unauthorized"}), 401
+
+    payload = request.get_json(silent=True) or {}
+    user_id = str(payload.get("user_id") or "").strip()
+    if not user_id:
+        return jsonify({"error": "user_id is required"}), 400
+
+    try:
+        with managed_database_connection(application_name="misuki-push-test") as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT COUNT(*) FROM notification_subscriptions WHERE user_id = %s",
+                    (user_id,),
+                )
+                subscriptions = int(cursor.fetchone()[0] or 0)
+    except Exception as error:
+        print(f"❌ Could not count push subscriptions for test: {error}")
+        return jsonify({"error": "Could not access notification subscriptions"}), 500
+
+    sent = send_web_push_notification(
+        user_id,
+        "Misuki Push Test",
+        "This is a temporary test notification from Misuki.",
+        "/app#notifications",
+    )
+    return jsonify({
+        "ok": True,
+        "subscriptions": subscriptions,
+        "sent": sent,
+    })
+
+
 @app.route("/api/maintenance", methods=["POST"])
 def maintenance_api():
     token = request.headers.get("X-Misuki-Bot-Token", "")
