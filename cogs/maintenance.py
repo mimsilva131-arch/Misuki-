@@ -389,7 +389,7 @@ class Maintenance(commands.Cog):
     )
     @app_commands.describe(
         action="Start or finish maintenance.",
-        estimated="Estimated maintenance interval. Required when starting maintenance.",
+        estimated="Estimated time, e.g. 30 minutes, 2 hours, 1 day, or 1 day 6 hours.",
         scope="What is being maintained.",
         changes="What the update/maintenance will change.",
         bot_version="How to update the bot version.",
@@ -411,19 +411,6 @@ class Maintenance(commands.Cog):
             app_commands.Choice(name="Minor", value="minor"),
             app_commands.Choice(name="Major", value="major"),
         ],
-        estimated=[
-            app_commands.Choice(name="30 minutes", value="30 minutes"),
-            app_commands.Choice(name="1 hour", value="1 hour"),
-            app_commands.Choice(name="2 hours", value="2 hours"),
-            app_commands.Choice(name="4 hours", value="4 hours"),
-            app_commands.Choice(name="6 hours", value="6 hours"),
-            app_commands.Choice(name="8 hours", value="8 hours"),
-            app_commands.Choice(name="12 hours", value="12 hours"),
-            app_commands.Choice(name="1 day", value="1 day"),
-            app_commands.Choice(name="2 days", value="2 days"),
-            app_commands.Choice(name="3 days", value="3 days"),
-            app_commands.Choice(name="7 days", value="7 days"),
-        ],
         site_version=[
             app_commands.Choice(name="Keep current", value="none"),
             app_commands.Choice(name="Patch", value="patch"),
@@ -435,7 +422,7 @@ class Maintenance(commands.Cog):
         self,
         interaction: discord.Interaction,
         action: app_commands.Choice[str],
-        estimated: app_commands.Choice[str] | None = None,
+        estimated: str | None = None,
         scope: app_commands.Choice[str] | None = None,
         changes: str | None = None,
         bot_version: app_commands.Choice[str] | None = None,
@@ -456,11 +443,11 @@ class Maintenance(commands.Cog):
                 )
                 return
 
-            self.estimated = estimated.value.strip() if estimated else ""
+            self.estimated = (estimated or "").strip()
             self.duration_seconds = self._parse_duration(self.estimated)
             if self.duration_seconds <= 0:
                 await interaction.response.send_message(
-                    "❌ A valid estimated interval is required when starting maintenance. Select a duration from the available hours/days options (maximum 7 days).",
+                    "❌ A valid estimated interval is required when starting maintenance. Use values such as `30 minutes`, `2 hours`, `1 day`, or `1 day 6 hours` (maximum 7 days).",
                     ephemeral=True,
                 )
                 return
