@@ -1,6 +1,6 @@
-const CACHE_NAME = "misuki-pwa-v22";
+const CACHE_NAME = "misuki-pwa-v23";
 const APP_SHELL = [
-    "/manifest.json?v=22",
+    "/manifest.json?v=23",
     "/assets/images/icon.png?v=3",
     "/assets/images/favicon.png?v=7"
 ];
@@ -73,12 +73,19 @@ self.addEventListener("push", function (event) {
         badge: data.badge || "/assets/images/icon.png?v=3",
         tag: data.tag || "misuki-notification",
         renotify: true,
+        requireInteraction: true,
+        silent: false,
+        vibrate: [200, 100, 200],
+        timestamp: Date.now(),
         data: {
             url: data.url || "/app"
         }
     };
 
-    event.waitUntil(self.registration.showNotification(title, options));
+    event.waitUntil(
+        self.registration.showNotification(title, options)
+            .catch((error) => console.error("Misuki push notification display failed:", error))
+    );
 });
 
 self.addEventListener("notificationclick", function (event) {
