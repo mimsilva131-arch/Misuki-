@@ -552,6 +552,53 @@ class Maintenance(commands.Cog):
         )
 
 
+    @app_commands.command(name="pushtest", description="[TEMP] Send a real push notification to your Misuki app.")
+    async def pushtest(self, interaction: discord.Interaction):
+        if not self._is_owner(interaction):
+            await interaction.response.send_message(
+                "❌ You do not have permission to use the temporary push test.",
+                ephemeral=True,
+            )
+            return
+
+        await interaction.response.defer(ephemeral=True)
+
+        def send():
+            try:
+                return requests.post(
+                    f"{SITE_URL}/api/notifications/test-push",
+                    json={"user_id": str(interaction.user.id)},
+                    headers={"X-Misuki-Bot-Token": os.getenv("DISCORD_BOT_TOKEN", "")},
+                    timeout=8,
+                )
+            except Exception as error:
+                print(f"⚠️ Push test request failed: {error}")
+                return None
+
+        response = await asyncio.to_thread(send)
+        if response is None:
+            await interaction.followup.send("❌ The push test request could not reach the site.", ephemeral=True)
+            return
+
+        try:
+            payload = response.json()
+        except Exception:
+            payload = {}
+
+        if response.status_code >= 400:
+            await interaction.followup.send(f"❌ Push test failed: HTTP {response.status_code}.", ephemeral=True)
+            return
+
+        sent = int(payload.get("sent") or 0)
+        subscriptions = int(payload.get("subscriptions") or 0)
+        if sent > 0:
+            message = f"📲 **Push test sent successfully.**\n\nSubscriptions found: **{subscriptions}**\nPush deliveries accepted: **{sent}**\n\nCheck your device for the notification."
+        elif subscriptions == 0:
+            message = "⚠️ **No push subscription was found for your account.**\n\nOpen the Misuki app, enable notifications, and run `/pushtest` again."
+        else:
+            message = f"❌ **Push delivery failed.**\n\nSubscriptions found: **{subscriptions}**\nCheck the Render logs for the Web Push error."
+        await interaction.followup.send(message, ephemeral=True)
+
     @maintenance.error
     async def maintenance_error(self, interaction: discord.Interaction, error):
         print(f"❌ /maintenance failed: {type(error).__name__}: {error}")
