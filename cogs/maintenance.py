@@ -415,11 +415,8 @@ class Maintenance(commands.Cog):
         self.bot_version = self._load_version()
         site_synced = await self._finish_maintenance(final_changes)
 
-        # Report the real announcement result instead of claiming every
-        # server received an announcement when a channel is unavailable.
-        sent, unavailable = await self._announce_completion(final_changes) if False else (0, 0)
-        # _finish_maintenance already sends the announcement; the counts are
-        # kept in the cog so the command can report them without duplicating it.
+        # _finish_maintenance already sends the announcement; reuse the
+        # recorded result without sending it a second time.
         sent = getattr(self, "_last_announcement_sent", 0)
         unavailable = getattr(self, "_last_announcement_unavailable", 0)
 
