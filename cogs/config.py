@@ -1066,10 +1066,33 @@ class Config(commands.Cog):
             color=discord.Color.blurple()
         )
 
-        await interaction.edit_original_response(
-            embed=embed,
-            view=MainSetupView(self, interaction.user.id)
-        )
+        try:
+            await interaction.edit_original_response(
+                embed=embed,
+                view=MainSetupView(self, interaction.user.id)
+            )
+        except Exception as error:
+            print(f"❌ /setup failed while rendering the setup panel: {type(error).__name__}: {error}")
+            try:
+                await interaction.followup.send(
+                    "❌ The setup panel could not be opened. Please try /setup again.",
+                    ephemeral=True,
+                )
+            except Exception:
+                pass
+
+
+    @setup_command.error
+    async def setup_command_error(self, interaction: discord.Interaction, error):
+        print(f"❌ /setup command error: {type(error).__name__}: {error}")
+        try:
+            message = "❌ Setup could not be opened. Please try /setup again."
+            if interaction.response.is_done():
+                await interaction.followup.send(message, ephemeral=True)
+            else:
+                await interaction.response.send_message(message, ephemeral=True)
+        except Exception as response_error:
+            print(f"⚠️ Could not send /setup error response: {type(response_error).__name__}: {response_error}")
 
 
     # =========================================================
