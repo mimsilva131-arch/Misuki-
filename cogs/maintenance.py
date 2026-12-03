@@ -322,6 +322,8 @@ class Maintenance(commands.Cog):
             except (discord.Forbidden, discord.HTTPException):
                 failed += 1
 
+        self._last_announcement_sent = sent
+        self._last_announcement_unavailable = failed
         return sent, failed
 
     @app_commands.command(
@@ -413,11 +415,19 @@ class Maintenance(commands.Cog):
         self.bot_version = self._load_version()
         site_synced = await self._finish_maintenance(final_changes)
 
+        # Report the real announcement result instead of claiming every
+        # server received an announcement when a channel is unavailable.
+        sent, unavailable = await self._announce_completion(final_changes) if False else (0, 0)
+        # _finish_maintenance already sends the announcement; the counts are
+        # kept in the cog so the command can report them without duplicating it.
+        sent = getattr(self, "_last_announcement_sent", 0)
+        unavailable = getattr(self, "_last_announcement_unavailable", 0)
+
         await interaction.response.send_message(
             "✅ **Maintenance completed.**\n\n"
             f"**Bot version:** {self.bot_version}\n"
             f"**Site version:** {self.site_version}\n"
-            "**Server announcements:** sent to all available servers.\n"
+            f"**Server announcements:** {sent} sent, {unavailable} unavailable.\n"
             f"**Site sync:** {'✅ Restored' if site_synced else '⚠️ Site sync pending'}",
             ephemeral=True,
         )
