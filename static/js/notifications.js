@@ -138,12 +138,34 @@
             const publicKeyResponse = await fetch("/api/notifications/public-key", {credentials:"same-origin", cache:"no-store"});
             if (!publicKeyResponse.ok) throw new Error("Notification service is not configured.");
             const publicKeyData = await publicKeyResponse.json();
+            const applicationServerKey = urlBase64ToUint8Array(publicKeyData.public_key);
             let subscription = await registration.pushManager.getSubscription();
+
+            // A PushSubscription is bound to the VAPID public key that created it.
+            // If the server's VAPID key changed, re-create the browser subscription
+            // instead of repeatedly sending a 403-invalid subscription.
+            if (subscription && subscription.options && subscription.options.applicationServerKey) {
+                const currentKey = new Uint8Array(subscription.options.applicationServerKey);
+                const expectedKey = new Uint8Array(applicationServerKey);
+                const keyMatches = currentKey.length === expectedKey.length &&
+                    currentKey.every(function (value, index) {
+                        return value === expectedKey[index];
+                    });
+
+                if (!keyMatches) {
+                    try {
+                        await subscription.unsubscribe();
+                    } catch (unsubscribeError) {
+                        console.warn("Misuki notifications: could not replace old push subscription.", unsubscribeError);
+                    }
+                    subscription = null;
+                }
+            }
 
             if (!subscription) {
                 subscription = await registration.pushManager.subscribe({
                     userVisibleOnly: true,
-                    applicationServerKey: urlBase64ToUint8Array(publicKeyData.public_key)
+                    applicationServerKey: applicationServerKey
                 });
             }
 
