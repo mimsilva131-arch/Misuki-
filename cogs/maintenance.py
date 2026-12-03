@@ -40,8 +40,9 @@ class Maintenance(commands.Cog):
         self.started_at = 0.0
         self.duration_seconds = 0
         self._finishing = False
-        self.bot_version = self._load_version()
-        self.site_version = SITE_VERSION
+        versions = self._load_versions()
+        self.bot_version = versions["bot_version"]
+        self.site_version = versions["site_version"]
         self.site_maintenance_count = 0
         self._sync_task = None
         self._load_state()
@@ -72,23 +73,37 @@ class Maintenance(commands.Cog):
 
         return False
 
-    def _load_version(self):
+    def _load_versions(self):
         try:
             with open(VERSION_FILE, "r", encoding="utf-8") as file:
                 state = json.load(file)
-            version = str(state.get("bot_version") or "").strip()
-            if version:
-                return version
+            bot_version = str(state.get("bot_version") or "").strip() or BOT_VERSION
+            site_version = str(state.get("site_version") or "").strip() or SITE_VERSION
+            return {"bot_version": bot_version, "site_version": site_version}
         except Exception:
-            pass
-        return BOT_VERSION
+            return {"bot_version": BOT_VERSION, "site_version": SITE_VERSION}
 
-    def _save_version(self, version):
+    def _load_version(self):
+        return self._load_versions()["bot_version"]
+
+    def _save_versions(self, bot_version=None, site_version=None):
+        current = self._load_versions()
+        bot_version = str(bot_version or current["bot_version"]).strip() or BOT_VERSION
+        site_version = str(site_version or current["site_version"]).strip() or SITE_VERSION
+
         os.makedirs(os.path.dirname(VERSION_FILE), exist_ok=True)
         temporary = VERSION_FILE + ".tmp"
         with open(temporary, "w", encoding="utf-8") as file:
-            json.dump({"bot_version": version}, file, ensure_ascii=False, indent=2)
+            json.dump(
+                {"bot_version": bot_version, "site_version": site_version},
+                file,
+                ensure_ascii=False,
+                indent=2,
+            )
         os.replace(temporary, VERSION_FILE)
+
+    def _save_version(self, version):
+        self._save_versions(bot_version=version)
 
     def _load_state(self):
         try:
@@ -171,11 +186,17 @@ class Maintenance(commands.Cog):
         return True
 
     @staticmethod
-    def _increment_site_version(version):
-        match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", str(version).strip())
-        if not match:
-            return "1.0.1"
+    def _bump_version(version, level):
+        current = str(version or "").strip()
+        match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", current)
+        if not match or level == "none":
+            return current or "1.0.0"
+
         major, minor, patch = map(int, match.groups())
+        if level == "major":
+            return f"{major + 1}.0.0"
+        if level == "minor":
+            return f"{major}.{minor + 1}.0"
         return f"{major}.{minor}.{patch + 1}"
 
     @staticmethod
@@ -335,6 +356,8 @@ class Maintenance(commands.Cog):
         estimated="Estimated maintenance interval. Required when starting maintenance.",
         scope="What is being maintained.",
         changes="What the update/maintenance will change.",
+        bot_version="How to update the bot version.",
+        site_version="How to update the site version.",
     )
     @app_commands.choices(
         action=[
@@ -346,6 +369,18 @@ class Maintenance(commands.Cog):
             app_commands.Choice(name="Bot only", value="bot"),
             app_commands.Choice(name="Site only", value="site"),
         ],
+        bot_version=[
+            app_commands.Choice(name="Keep current", value="none"),
+            app_commands.Choice(name="Patch", value="patch"),
+            app_commands.Choice(name="Minor", value="minor"),
+            app_commands.Choice(name="Major", value="major"),
+        ],
+        site_version=[
+            app_commands.Choice(name="Keep current", value="none"),
+            app_commands.Choice(name="Patch", value="patch"),
+            app_commands.Choice(name="Minor", value="minor"),
+            app_commands.Choice(name="Major", value="major"),
+        ],
     )
     async def maintenance(
         self,
@@ -354,6 +389,8 @@ class Maintenance(commands.Cog):
         estimated: str | None = None,
         scope: app_commands.Choice[str] | None = None,
         changes: str | None = None,
+        bot_version: app_commands.Choice[str] | None = None,
+        site_version: app_commands.Choice[str] | None = None,
     ):
         if not self._is_owner(interaction):
             await interaction.response.send_message(
@@ -383,9 +420,20 @@ class Maintenance(commands.Cog):
             self.changes = (changes or "Maintenance work in progress.").strip()
             self.scope = scope.value if scope else "both"
             self.started_at = time.time()
-            self.bot_version = self._increment_site_version(self._load_version())
-            self._save_version(self.bot_version)
-            self.site_version = self._increment_site_version(self.site_version or SITE_VERSION)
+
+            # Maintenance itself never changes versions. A version bump must
+            # be explicitly selected for each side and is based on the
+            # currently persisted version.
+            current_versions = self._load_versions()
+            self.bot_version = self._bump_version(
+                current_versions["bot_version"],
+                bot_version.value if bot_version else "none",
+            )
+            self.site_version = self._bump_version(
+                current_versions["site_version"],
+                site_version.value if site_version else "none",
+            )
+            self._save_versions(self.bot_version, self.site_version)
             self.site_maintenance_count += 1
             self._save_state()
 
@@ -412,7 +460,9 @@ class Maintenance(commands.Cog):
             return
 
         final_changes = (changes or self.changes).strip()
-        self.bot_version = self._load_version()
+        versions = self._load_versions()
+        self.bot_version = versions["bot_version"]
+        self.site_version = versions["site_version"]
         site_synced = await self._finish_maintenance(final_changes)
 
         # _finish_maintenance already sends the announcement; reuse the
