@@ -1,6 +1,6 @@
-const CACHE_NAME = "misuki-pwa-v25";
+const CACHE_NAME = "misuki-pwa-v26";
 const APP_SHELL = [
-    "/manifest.json?v=25",
+    "/manifest.json?v=26",
     "/assets/images/icon.png?v=3",
     "/assets/images/favicon.png?v=7"
 ];
@@ -38,9 +38,7 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
         fetch(event.request)
             .then((response) => {
-                if (response.ok && (
-                    url.pathname === "/manifest.json"
-                )) {
+                if (response.ok && url.pathname === "/manifest.json") {
                     const copy = response.clone();
                     caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
                 }
