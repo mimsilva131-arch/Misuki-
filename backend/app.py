@@ -520,6 +520,19 @@ def test_push_notification():
         print(f"❌ Could not count push subscriptions for test: {error}")
         return jsonify({"error": "Could not access notification subscriptions"}), 500
 
+    if subscriptions <= 0:
+        print(
+            f"ℹ️ Push test readiness: user={user_id}, "
+            "no stored browser subscription."
+        )
+        return jsonify({
+            "ok": True,
+            "ready": False,
+            "subscriptions": 0,
+            "sent": 0,
+            "error": "No browser push subscription is registered for this account yet.",
+        }), 200
+
     sent = send_web_push_notification(
         user_id,
         "Misuki Push Test",
@@ -528,10 +541,11 @@ def test_push_notification():
     )
     return jsonify({
         "ok": sent > 0,
+        "ready": True,
         "subscriptions": subscriptions,
         "sent": sent,
-        "error": None if sent > 0 else "Web Push delivery failed. Re-enable notifications to refresh the subscription.",
-    }), (200 if sent > 0 else 502)
+        "error": None if sent > 0 else "Web Push delivery failed. Check the push subscription and VAPID configuration.",
+    }), 200
 
 
 @app.route("/api/maintenance", methods=["POST"])
