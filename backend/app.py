@@ -8134,8 +8134,6 @@ def send_web_push_notification(user_id, title, body, url="/advertise/status"):
                                 "title": title,
                                 "body": body,
                                 "url": url,
-                                "icon": "/assets/images/favicon.png?v=5",
-                                "badge": "/assets/images/favicon.png?v=5",
                                 "tag": "misuki-news"
                             }),
                             vapid_private_key=VAPID_PRIVATE_KEY,
