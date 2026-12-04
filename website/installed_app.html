@@ -180,12 +180,14 @@ async function enablePushNotifications(){
    alert(tr("Misuki notifications are currently blocked by Android/browser settings. Open the notification settings for Misuki and choose Allow, then try again."));
    return false
   }
-  permission=await Notification.requestPermission();
+  if(permission!=="granted"){
+   permission=await Notification.requestPermission();
+  }
   if(permission!=="granted"){
    alert(permission==="denied"?"Misuki notifications were blocked. You can allow them later in Android/browser settings and try again.":"Notification permission was not granted.");
    return false
   }
-  const keyResponse=await fetch("/api/notifications/public-key",{cache:"no-store"});
+  const keyResponse=await fetch("/api/notifications/public-key",{credentials:"same-origin",cache:"no-store"});
   if(!keyResponse.ok){
    alert(tr("Notification service is temporarily unavailable."));
    return false
@@ -195,18 +197,27 @@ async function enablePushNotifications(){
    alert("Notification service is temporarily unavailable.");
    return false
   }
-  const reg=await navigator.serviceWorker.ready;
+  const reg=await navigator.serviceWorker.register("/service-worker.js",{scope:"/"});
+  await navigator.serviceWorker.ready;
   let sub=await reg.pushManager.getSubscription();
-  if(!sub)sub=await reg.pushManager.subscribe({
+  if(sub){
+   try{await sub.unsubscribe()}catch(unsubscribeError){console.warn("Misuki notification resubscribe failed",unsubscribeError)}
+   sub=null;
+  }
+  sub=await reg.pushManager.subscribe({
    userVisibleOnly:true,
    applicationServerKey:urlBase64ToUint8Array(key.public_key)
   });
   const response=await fetch("/api/notifications/subscribe",{
    method:"POST",
+   credentials:"same-origin",
    headers:{"Content-Type":"application/json"},
    body:JSON.stringify(sub.toJSON())
   });
-  if(!response.ok)throw new Error("subscription");
+  if(!response.ok){
+   const details=await response.text().catch(()=> "");
+   throw new Error("subscription:"+response.status+":"+details.slice(0,200))
+  }
   return true
  }catch(e){
   console.warn("Notification setup failed",e);
