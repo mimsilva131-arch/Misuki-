@@ -156,10 +156,9 @@
             }
 
             subscription = await registration.pushManager.subscribe({
-                    userVisibleOnly: true,
-                    applicationServerKey: applicationServerKey
-                });
-            }
+                userVisibleOnly: true,
+                applicationServerKey: applicationServerKey
+            });
 
             const response = await fetch("/api/notifications/subscribe", {
                 method: "POST",
