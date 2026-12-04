@@ -8282,7 +8282,23 @@ def get_notifications():
                     (str(user.get("id")),)
                 )
                 unread = int(cursor.fetchone()["count"] or 0)
-        return jsonify({"notifications": rows, "unread": unread})
+
+                cursor.execute(
+                    """
+                    SELECT COUNT(*) AS count
+                    FROM notification_subscriptions
+                    WHERE user_id = %s
+                    """,
+                    (str(user.get("id")),)
+                )
+                subscription_count = int(cursor.fetchone()["count"] or 0)
+
+        return jsonify({
+            "notifications": rows,
+            "unread": unread,
+            "push_subscribed": subscription_count > 0,
+            "push_subscription_count": subscription_count,
+        })
     except Exception as error:
         print(f"❌ Notification list error: {error}")
         return jsonify({"error": "Could not load notifications."}), 500
