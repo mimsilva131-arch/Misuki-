@@ -8140,8 +8140,13 @@ def send_web_push_notification(user_id, title, body, url="/advertise/status"):
                     except WebPushException as error:
                         response = getattr(error, "response", None)
                         status_code = getattr(response, "status_code", None)
-                        if status_code in (404, 410):
+                        if status_code in (404, 410, 403):
                             stale_ids.append(subscription["id"])
+                            if status_code == 403:
+                                print(
+                                    "⚠️ Removing push subscription rejected with 403. "
+                                    "It is likely bound to an old VAPID key and must be re-created."
+                                )
                         print(f"⚠️ Web push notification failed: {error}")
                     except Exception as error:
                         print(f"⚠️ Web push notification error: {error}")
