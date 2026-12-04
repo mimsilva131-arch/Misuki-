@@ -8384,12 +8384,15 @@ def unsubscribe_notifications():
 )
 def subscribe_notifications():
 
-    user = get_user()
+    session_user_id = str(session.get("user_id") or "").strip()
+    user = {"id": session_user_id} if session_user_id else get_user()
 
     if not user:
+        print("⚠️ Notification subscription rejected: no authenticated session user.")
         return jsonify({"error": "Login required."}), 401
 
     if not VAPID_PUBLIC_KEY or not VAPID_PRIVATE_KEY:
+        print("❌ Notification subscription rejected: VAPID is not configured.")
         return jsonify({"error": "Notifications are not configured."}), 503
 
     payload = request.get_json(silent=True) or {}
@@ -8399,8 +8402,13 @@ def subscribe_notifications():
     auth = str(keys.get("auth") or "").strip()
 
     if not endpoint or not p256dh or not auth:
+        print(
+            "⚠️ Notification subscription rejected: missing endpoint or push keys "
+            f"(endpoint={bool(endpoint)}, p256dh={bool(p256dh)}, auth={bool(auth)})."
+        )
         return jsonify({"error": "Invalid notification subscription."}), 400
 
+    user_id = str(user.get("id") or "").strip()
     now = utc_now().isoformat()
 
     try:
@@ -8412,7 +8420,7 @@ def subscribe_notifications():
                     SET user_id=%s, p256dh=%s, auth=%s, updated_at=%s
                     WHERE endpoint=%s
                     """,
-                    (str(user.get("id")), p256dh, auth, now, endpoint)
+                    (user_id, p256dh, auth, now, endpoint)
                 )
                 if cursor.rowcount == 0:
                     cursor.execute(
@@ -8421,14 +8429,30 @@ def subscribe_notifications():
                             (user_id, endpoint, p256dh, auth, created_at, updated_at)
                         VALUES (%s, %s, %s, %s, %s, %s)
                         """,
-                        (str(user.get("id")), endpoint, p256dh, auth, now, now)
+                        (user_id, endpoint, p256dh, auth, now, now)
                     )
             connection.commit()
-    except Exception as error:
-        print(f"❌ Notification subscription error: {error}")
-        return jsonify({"error": "Could not save notification subscription."}), 500
 
-    return jsonify({"success": True})
+        with managed_database_connection(application_name="misuki-notifications-verify") as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT COUNT(*) FROM notification_subscriptions WHERE user_id=%s",
+                    (user_id,)
+                )
+                subscription_count = int(cursor.fetchone()[0] or 0)
+
+        print(
+            f"🔔 Notification subscription saved: user={user_id}, "
+            f"total_subscriptions={subscription_count}"
+        )
+        return jsonify({
+            "success": True,
+            "saved": True,
+            "subscription_count": subscription_count,
+        })
+    except Exception as error:
+        print(f"❌ Notification subscription error: {type(error).__name__}: {error}")
+        return jsonify({"error": "Could not save notification subscription."}), 500
 
 
 # =========================================================
