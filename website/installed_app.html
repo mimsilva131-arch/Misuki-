@@ -176,15 +176,22 @@ async function enablePushNotifications(){
    return false
   }
   let permission=Notification.permission;
+  try{
+   if("permissions" in navigator){
+    const permissionState=await navigator.permissions.query({name:"notifications"});
+    if(permissionState.state==="granted")permission="granted";
+    else if(permissionState.state==="denied")permission="denied";
+   }
+  }catch(e){}
   if(permission==="denied"){
    alert(tr("Misuki notifications are currently blocked by Android/browser settings. Open the notification settings for Misuki and choose Allow, then try again."));
    return false
   }
-  if(permission!=="granted"){
+  if(permission==="default"){
    permission=await Notification.requestPermission();
   }
   if(permission!=="granted"){
-   alert(permission==="denied"?"Misuki notifications were blocked. You can allow them later in Android/browser settings and try again.":"Notification permission was not granted.");
+   alert(tr("Misuki notifications were not granted by the browser. Please choose Allow and try again."));
    return false
   }
   const keyResponse=await fetch("/api/notifications/public-key",{credentials:"same-origin",cache:"no-store"});
@@ -229,7 +236,6 @@ function urlBase64ToUint8Array(base64String){const padding="=".repeat((4-base64S
 async function repairPushSubscriptionIfNeeded(){
  if(sessionStorage.getItem("misuki_push_repair_checked")==="1")return;
  if(!("Notification"in window)||Notification.permission!=="granted"||!("serviceWorker"in navigator)||!("PushManager"in window))return;
- sessionStorage.setItem("misuki_push_repair_checked","1");
  try{
   const stateResponse=await fetch("/api/notifications",{credentials:"same-origin",cache:"no-store"});
   if(!stateResponse.ok)return;
@@ -259,7 +265,7 @@ async function repairPushSubscriptionIfNeeded(){
    body:JSON.stringify(sub.toJSON())
   });
   if(!response.ok)throw new Error("subscription:"+response.status);
-  sessionStorage.setItem("misuki_push_repaired","1");
+  sessionStorage.setItem("misuki_push_repair_checked","1");
  }catch(e){
   console.warn("Misuki push repair failed",e);
  }
