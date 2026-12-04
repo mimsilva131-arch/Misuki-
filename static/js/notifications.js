@@ -141,29 +141,21 @@
             const applicationServerKey = urlBase64ToUint8Array(publicKeyData.public_key);
             let subscription = await registration.pushManager.getSubscription();
 
-            // A PushSubscription is bound to the VAPID public key that created it.
-            // If the server's VAPID key changed, re-create the browser subscription
-            // instead of repeatedly sending a 403-invalid subscription.
-            if (subscription && subscription.options && subscription.options.applicationServerKey) {
-                const currentKey = new Uint8Array(subscription.options.applicationServerKey);
-                const expectedKey = new Uint8Array(applicationServerKey);
-                const keyMatches = currentKey.length === expectedKey.length &&
-                    currentKey.every(function (value, index) {
-                        return value === expectedKey[index];
-                    });
-
-                if (!keyMatches) {
-                    try {
-                        await subscription.unsubscribe();
-                    } catch (unsubscribeError) {
-                        console.warn("Misuki notifications: could not replace old push subscription.", unsubscribeError);
-                    }
-                    subscription = null;
+            // Push subscriptions are cryptographically bound to the VAPID key used
+            // when they were created. Browser support for reading that key is not
+            // consistent, so when the user explicitly enables notifications we
+            // replace the existing subscription with one created from the current
+            // server key. This also repairs subscriptions created with an older key.
+            if (subscription) {
+                try {
+                    await subscription.unsubscribe();
+                } catch (unsubscribeError) {
+                    console.warn("Misuki notifications: could not replace old push subscription.", unsubscribeError);
                 }
+                subscription = null;
             }
 
-            if (!subscription) {
-                subscription = await registration.pushManager.subscribe({
+            subscription = await registration.pushManager.subscribe({
                     userVisibleOnly: true,
                     applicationServerKey: applicationServerKey
                 });
