@@ -1,9 +1,8 @@
-const CACHE_NAME = "misuki-pwa-v27";
+const CACHE_NAME = "misuki-pwa-v28";
 const APP_SHELL = [
     "/manifest.json?v=27",
     "/assets/images/icon.png?v=3",
     "/assets/images/favicon.png?v=7",
-    "/static/assets/notification-transparent.svg?v=1"
 ];
 
 self.addEventListener("install", (event) => {
@@ -74,8 +73,7 @@ self.addEventListener("push", function (event) {
         silent: false,
         vibrate: [200, 100, 200],
         timestamp: Date.now(),
-        icon: "/static/assets/notification-transparent.svg?v=1",
-        badge: "/static/assets/notification-transparent.svg?v=1",
+        icon: "/assets/images/icon.png?v=3",
         data: {
             url: data.url || "/app"
         }
