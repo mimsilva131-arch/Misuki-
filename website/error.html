@@ -6,7 +6,6 @@
     <meta name="robots" content="noindex,nofollow">
     <link rel="icon" type="image/png" href="/assets/images/favicon.png?v=5">
     <link rel="icon" href="/favicon.ico?v=5">
-    <link rel="shortcut icon" type="image/png" href="/assets/images/favicon.png?v=4">
     <title>{{ title or "Misuki" }}</title>
     <style>
         :root{color-scheme:dark}
@@ -20,6 +19,7 @@
         .code{margin-top:22px;font-size:12px;color:rgba(245,247,251,.38)}
         button{margin-top:28px;border:0;border-radius:12px;padding:11px 18px;background:#fff;color:#111;cursor:pointer;font:inherit;font-weight:650}
         button:hover{opacity:.9}
+        #recoveryStatus{margin-top:14px;min-height:20px;font-size:13px;color:rgba(245,247,251,.58)}
     </style>
 </head>
 <body>
@@ -28,8 +28,60 @@
     <h1>{{ title or "Misuki Temporarily Unavailable" }}</h1>
     <p>{{ message or "The service is temporarily unavailable. Please try again in a few moments." }}</p>
     {% if status_code %}<div class="code">Error {{ status_code }}</div>{% endif %}
-    <button type="button" onclick="location.reload()">Try Again</button>
-    <a href="/app" style="display:inline-block;margin-top:12px;color:#fff;text-decoration:none;font-size:14px;opacity:.82">Open the Misuki app installation</a>
+    <button id="retryButton" type="button" onclick="location.reload()">Try Again</button>
+    <div id="recoveryStatus" aria-live="polite">Checking for recovery automatically…</div>
 </main>
+<script>
+(() => {
+    const status = document.getElementById("recoveryStatus");
+    const button = document.getElementById("retryButton");
+    let redirecting = false;
+
+    async function checkRecovery() {
+        if (redirecting) return;
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 5000);
+
+        try {
+            const response = await fetch("/api/health?recovery_check=" + Date.now(), {
+                method: "GET",
+                cache: "no-store",
+                credentials: "same-origin",
+                headers: {"Cache-Control": "no-cache"},
+                signal: controller.signal
+            });
+
+            if (!response.ok) return;
+
+            let healthy = true;
+            try {
+                const payload = await response.json();
+                if (payload && typeof payload === "object" && payload.status) {
+                    healthy = String(payload.status).toLowerCase() === "healthy";
+                }
+            } catch (_) {
+                // A successful HTTP response is enough if the endpoint did not return JSON.
+            }
+
+            if (!healthy) return;
+
+            redirecting = true;
+            clearInterval(timer);
+            if (button) button.disabled = true;
+            if (status) status.textContent = "Misuki is back online — returning…";
+            setTimeout(() => {
+                window.location.replace("/");
+            }, 500);
+        } catch (_) {
+            // The service is still unavailable. Keep checking.
+        } finally {
+            clearTimeout(timeout);
+        }
+    }
+
+    const timer = setInterval(checkRecovery, 5000);
+    checkRecovery();
+})();
+</script>
 </body>
 </html>
