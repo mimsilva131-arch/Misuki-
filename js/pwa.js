@@ -1,19 +1,13 @@
 (() => {
     let deferredPrompt = null;
     let installButton = null;
-    let statusElement = null;
-        let installInProgress = false;
+    let installInProgress = false;
 
     const INSTALL_STATE_KEY = "misuki_pwa_installed_v3";
-    const PWA_BUILD = "v15";
 
     const isStandalone = () =>
         window.matchMedia("(display-mode: standalone)").matches ||
         window.navigator.standalone === true;
-
-    const supportsWebInstall = () =>
-        typeof navigator !== "undefined" &&
-        typeof navigator.install === "function";
 
     const wasInstalled = () => {
         try {
@@ -24,201 +18,58 @@
     };
 
     const markInstalled = () => {
-        try {
-            localStorage.setItem(INSTALL_STATE_KEY, "true");
-        } catch {
-            // Installation state can still be detected through standalone mode.
-        }
+        try { localStorage.setItem(INSTALL_STATE_KEY, "true"); } catch {}
     };
 
-    function setStatus(message) {
-        if (statusElement) {
-            statusElement.textContent = message;
-            statusElement.style.display = "block";
-        }
-    }
-
     function showAlreadyInstalled() {
-        if (installButton) {
-            installButton.disabled = true;
-            installButton.textContent = "Already installed";
-            installButton.setAttribute("aria-label", "Misuki is already installed");
-        }
-        setStatus("Misuki is already installed. Open the installed app instead.");
+        if (!installButton) return;
+        installButton.disabled = true;
+        installButton.innerHTML = "<span>Already installed</span>";
+        installButton.setAttribute("aria-label", "Misuki is already installed");
     }
 
-    function ensureInstallUi() {
-        if (isStandalone()) return;
-
+    function bindInstallButton() {
         installButton = document.getElementById("misukiInstallButton");
-        statusElement = document.getElementById("misukiPwaInstallStatus");
-
-        if (wasInstalled()) {
-            showAlreadyInstalled();
-        }
-    }
-
-    function bindInstallUi() {
-        ensureInstallUi();
         if (!installButton || installButton.dataset.bound === "true") return;
-
         installButton.dataset.bound = "true";
 
         installButton.addEventListener("click", async () => {
-            if (isStandalone() || wasInstalled() || installInProgress) {
+            if (isStandalone() || wasInstalled()) {
                 showAlreadyInstalled();
                 return;
             }
+            if (!deferredPrompt || installInProgress) return;
 
             installInProgress = true;
             installButton.disabled = true;
 
             try {
-                if (supportsWebInstall()) {
-                    try {
-                        await navigator.install();
-                        markInstalled();
-                        showAlreadyInstalled();
-                        return;
-                    } catch (error) {
-                        if (error?.name === "AbortError") {
-                            setStatus("Installation was cancelled.");
-                            return;
-                        }
-                        console.warn("Web Install API failed, trying fallback:", error);
-                    }
+                const promptEvent = deferredPrompt;
+                deferredPrompt = null;
+                await promptEvent.prompt();
+                const choice = await promptEvent.userChoice;
+                if (choice && choice.outcome === "accepted") {
+                    markInstalled();
+                    showAlreadyInstalled();
                 }
-
-                if (deferredPrompt) {
-                    const promptEvent = deferredPrompt;
-                    deferredPrompt = null;
-
-                    await promptEvent.prompt();
-                    const choice = await promptEvent.userChoice;
-
-                    if (choice?.outcome === "accepted") {
-                        markInstalled();
-                        showAlreadyInstalled();
-                    } else {
-                        setStatus("Installation was cancelled.");
-                    }
-                    return;
-                }
-
-                setStatus("Use Chrome's menu to choose “Install app” or “Add to home screen”.");
             } catch (error) {
-                console.warn("Misuki app installation failed:", error);
-                setStatus("Use Chrome's menu to choose “Install app” or “Add to home screen”.");
+                console.warn("Misuki PWA installation failed:", error);
             } finally {
                 installInProgress = false;
-
                 if (!wasInstalled() && !isStandalone() && installButton) {
                     installButton.disabled = false;
                 }
             }
         });
-    }
 
-    async function runDiagnostics() {
-        const result = {
-            https: location.protocol === "https:",
-            standalone: isStandalone(),
-            rememberedInstalled: wasInstalled(),
-            serviceWorkerSupported: "serviceWorker" in navigator,
-            serviceWorkerRegistered: false,
-            serviceWorkerActive: false,
-            manifest: false,
-            manifestContentType: "",
-            manifestFields: false,
-            icons: [],
-            beforeInstallPrompt: !!deferredPrompt,
-            webInstallApi: supportsWebInstall()
-        };
-
-        try {
-            const response = await fetch("/manifest.json", {
-                cache: "no-store",
-                credentials: "same-origin"
-            });
-
-            result.manifest = response.ok;
-            result.manifestContentType = response.headers.get("content-type") || "";
-
-            if (response.ok) {
-                const manifest = await response.json();
-
-                result.manifestFields =
-                    manifest.id === "/installed-app" &&
-                    typeof manifest.name === "string" &&
-                    typeof manifest.short_name === "string" &&
-                    manifest.start_url === "/installed-app" &&
-                    manifest.scope === "/" &&
-                    manifest.display === "standalone" &&
-                    manifest.prefer_related_applications === false;
-
-                for (const requiredSize of ["192x192", "512x512"]) {
-                    const icon = (manifest.icons || []).find(item => item.sizes === requiredSize);
-
-                    if (!icon) {
-                        result.icons.push(requiredSize + ":missing");
-                        continue;
-                    }
-
-                    const iconResponse = await fetch(new URL(icon.src, location.origin), {
-                        cache: "no-store",
-                        credentials: "same-origin"
-                    });
-
-                    result.icons.push(
-                        requiredSize + ":" +
-                        (iconResponse.ok ? "ok" : "http-" + iconResponse.status) + ":" +
-                        (iconResponse.headers.get("content-type") || "unknown")
-                    );
-                }
-            }
-        } catch (error) {
-            result.manifestError = String(error);
-        }
-
-        if (result.serviceWorkerSupported) {
-            try {
-                const registration = await navigator.serviceWorker.getRegistration("/");
-                result.serviceWorkerRegistered = !!registration;
-                result.serviceWorkerActive = !!registration?.active;
-            } catch (error) {
-                result.serviceWorkerError = String(error);
-            }
-        }
-
-        result.installabilityCore =
-            result.https &&
-            result.manifest &&
-            result.manifestContentType.includes("manifest+json") &&
-            result.manifestFields &&
-            result.icons.length === 2 &&
-            result.icons.every(item => item.includes(":ok:image/png"));
-
-        window.__misukiPwaDiagnostics = result;
-        console.info("Misuki PWA diagnostics:", result);
-
-        if (isStandalone() || wasInstalled()) {
-            showAlreadyInstalled();
-        } else if (result.installabilityCore && (result.beforeInstallPrompt || result.webInstallApi)) {
-            setStatus("Install Misuki from Chrome’s menu.");
-        }
-
-        return result;
+        if (isStandalone() || wasInstalled()) showAlreadyInstalled();
     }
 
     window.addEventListener("beforeinstallprompt", event => {
-        if (isStandalone() || wasInstalled()) {
-            return;
-        }
-
+        if (isStandalone() || wasInstalled()) return;
         event.preventDefault();
         deferredPrompt = event;
-        bindInstallUi();
-        setStatus("Ready to install.");
+        bindInstallButton();
     });
 
     window.addEventListener("appinstalled", () => {
@@ -226,26 +77,22 @@
         markInstalled();
         showAlreadyInstalled();
     });
+
     window.addEventListener("load", async () => {
-        bindInstallUi();
+        bindInstallButton();
 
         if ("serviceWorker" in navigator) {
             try {
                 const registration = await navigator.serviceWorker.register(
-                    "/service-worker.js?v=21",
+                    "/service-worker.js?v=28",
                     { scope: "/" }
                 );
-                await Promise.race([registration.update(), new Promise(resolve => setTimeout(resolve, 3000))]);
-                await Promise.race([navigator.serviceWorker.ready, new Promise(resolve => setTimeout(resolve, 3000))]);
-                setTimeout(() => registration.update().catch(() => {}), 1000);
-                setInterval(() => registration.update().catch(() => {}), 15 * 60 * 1000);
+                await registration.update();
             } catch (error) {
                 console.warn("Misuki service worker registration failed:", error);
             }
         }
 
-        bindInstallUi();
-        setStatus(`Misuki PWA build ${PWA_BUILD} is active.`);
-        runDiagnostics().catch(error => console.warn("Misuki PWA diagnostics failed:", error));
+        bindInstallButton();
     });
 })();
