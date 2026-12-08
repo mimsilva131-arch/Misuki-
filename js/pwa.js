@@ -3,6 +3,7 @@
     let installButton = null;
     let reasonElement = null;
     let installInProgress = false;
+    let installabilityChecked = false;
 
     const INSTALL_STATE_KEY = "misuki_pwa_installed_v3";
 
@@ -36,6 +37,56 @@
         showReason("");
     }
 
+    async function checkInstallability() {
+        if (installabilityChecked || isStandalone() || wasInstalled()) return;
+        installabilityChecked = true;
+
+        if (location.protocol !== "https:" && location.hostname !== "localhost") {
+            showReason("Misuki cannot be installed because this page is not using a secure HTTPS connection.");
+            return;
+        }
+
+        if (!("serviceWorker" in navigator)) {
+            showReason("Misuki cannot be installed because this browser does not support service workers.");
+            return;
+        }
+
+        try {
+            const manifestResponse = await fetch("/manifest.json", {
+                cache: "no-store",
+                credentials: "same-origin"
+            });
+            if (!manifestResponse.ok) {
+                showReason("Misuki cannot be installed because the app manifest could not be loaded.");
+                return;
+            }
+
+            const manifest = await manifestResponse.json();
+            if (!manifest || manifest.id !== "/app" || manifest.start_url !== "/app" || manifest.display !== "standalone") {
+                showReason("Misuki cannot be installed because its app manifest is not configured correctly.");
+                return;
+            }
+
+            const registration = await navigator.serviceWorker.getRegistration("/");
+            if (!registration) {
+                showReason("Misuki cannot be installed because its app service has not become active yet. Please wait a moment and try again.");
+                return;
+            }
+
+            if (!navigator.serviceWorker.controller && !registration.active) {
+                showReason("Misuki cannot be installed because its app service has not become active yet. Please reload the page and try again.");
+                return;
+            }
+
+            if (!deferredPrompt) {
+                showReason("Chrome has not offered the native Misuki installation prompt yet. This can happen when Chrome has not marked the site as installable on this device.");
+            }
+        } catch (error) {
+            console.warn("Misuki installability check failed:", error);
+            showReason("Misuki could not verify whether this browser currently supports installation.");
+        }
+    }
+
     function bindInstallButton() {
         installButton = document.getElementById("misukiInstallButton");
         reasonElement = document.getElementById("misukiInstallReason");
@@ -49,11 +100,7 @@
             }
 
             if (!deferredPrompt) {
-                showReason(
-                    location.protocol !== "https:" && location.hostname !== "localhost"
-                        ? "Misuki can only be installed over a secure HTTPS connection."
-                        : "Your browser has not made the Misuki install option available yet."
-                );
+                await checkInstallability();
                 return;
             }
 
@@ -111,10 +158,6 @@
             return;
         }
 
-        if (location.protocol !== "https:" && location.hostname !== "localhost") {
-            showReason("Misuki can only be installed over a secure HTTPS connection.");
-        }
-
         if ("serviceWorker" in navigator) {
             try {
                 const registration = await navigator.serviceWorker.register(
@@ -122,9 +165,11 @@
                     { scope: "/" }
                 );
                 await registration.update();
+                await navigator.serviceWorker.ready;
+                setTimeout(checkInstallability, 1500);
             } catch (error) {
                 console.warn("Misuki service worker registration failed:", error);
-                showReason("Misuki cannot be installed because its background app service could not be started.");
+                showReason("Misuki cannot be installed because its app service could not be started.");
             }
         } else {
             showReason("This browser does not support the service required to install Misuki.");
