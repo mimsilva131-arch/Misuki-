@@ -742,6 +742,22 @@ def bot_status():
     return jsonify(get_bot_runtime_status())
 
 
+@app.route("/download")
+def download_page():
+    """Standalone Misuki PWA download/install page."""
+    response = make_response(render_template("pwa.html"))
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Expires"] = "0"
+    return response
+
+
+@app.route("/pwa.html")
+def pwa_page_compat():
+    """Compatibility URL for the standalone PWA install page."""
+    return redirect("/download")
+
+
 @app.route("/app")
 def pwa_app_shell():
     """Stable standalone entry point for both new and existing Misuki PWA installs."""
