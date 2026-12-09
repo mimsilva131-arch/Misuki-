@@ -132,7 +132,7 @@ class Games(commands.Cog):
             ).fetchone()
             if row:
                 return dict(zip([
-                    "guild_id","user_id","xp","balance","level","streak","best_streak","last_streak_date","animal","work_at","blackjack_wins","blackjack_losses","blackjack_draws","daily_at","inventory","quest_date","quest_claimed","daily_work_count","daily_message_count","daily_work_count","daily_message_count","daily_at","inventory","quest_date","quest_claimed"
+                    "guild_id","user_id","xp","balance","level","streak","best_streak","last_streak_date","animal","work_at","blackjack_wins","blackjack_losses","blackjack_draws","daily_at","inventory","quest_date","quest_claimed","daily_work_count","daily_message_count"
                 ], row))
             db.execute("INSERT INTO profiles (guild_id,user_id) VALUES (?,?)", (guild_id,user_id))
             db.commit()
@@ -143,7 +143,7 @@ class Games(commands.Cog):
             return
         allowed = {
             "xp","balance","level","streak","best_streak","last_streak_date","animal",
-            "work_at","blackjack_wins","blackjack_losses","blackjack_draws"
+            "work_at","blackjack_wins","blackjack_losses","blackjack_draws","daily_at","inventory","quest_date","quest_claimed","daily_work_count","daily_message_count"
         }
         values = {k:v for k,v in values.items() if k in allowed}
         if not values:
@@ -236,7 +236,17 @@ class Games(commands.Cog):
             return
         job = self._job_for_level(p["level"])
         amount = random.randint(max(50, job[2]-40), job[2]+80)
-        self._update(interaction.guild.id, interaction.user.id, balance=p["balance"] + amount, work_at=now + cooldown)
+        today = self._today()
+        if p["quest_date"] != today:
+            self._update(interaction.guild.id, interaction.user.id, quest_date=today, quest_claimed=0, daily_work_count=0, daily_message_count=0)
+            p = self._profile(interaction.guild.id, interaction.user.id)
+        self._update(
+            interaction.guild.id,
+            interaction.user.id,
+            balance=p["balance"] + amount,
+            work_at=now + cooldown,
+            daily_work_count=p["daily_work_count"] + 1
+        )
         old_level, new_level = self._add_xp(interaction.guild.id, interaction.user.id, random.randint(12, 24))
         message = f"💼 You worked as **{job[1]}** and earned **{CURRENCY_SHORT} {amount:,}**."
         if new_level > old_level:
