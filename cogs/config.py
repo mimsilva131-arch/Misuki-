@@ -1213,15 +1213,43 @@ class Config(commands.Cog):
                 category = category_lookup.get(root, "📦 Other")
                 command_id = getattr(command, "id", None)
                 mention = f"</{full_name}:{command_id}>" if command_id else f"/{full_name}"
-                grouped_commands[category].append(mention)
 
-            # Keep the tutorial readable and within Discord's embed limits.
-            # Commands are split into fields by category instead of one large list.
-            command_fields = [
-                (title, "\n".join(commands))
-                for title, commands in grouped_commands.items()
-                if commands
-            ]
+                # Use each command's own Discord description so the tutorial
+                # gives a quick explanation instead of only listing names.
+                description = (getattr(command, "description", None) or "").strip()
+                if description:
+                    line = f"{mention} — {description}"
+                else:
+                    line = mention
+
+                grouped_commands[category].append(line)
+
+            # Keep every category readable and within Discord's 1024-character
+            # field limit. Large categories are split into multiple fields.
+            command_fields = []
+            for title, commands in grouped_commands.items():
+                if not commands:
+                    continue
+
+                chunk = ""
+                part = 1
+
+                for line in commands:
+                    candidate = line if not chunk else f"{chunk}\n{line}"
+
+                    if len(candidate) > 1024:
+                        command_fields.append(
+                            (title if part == 1 else f"{title} · {part}", chunk)
+                        )
+                        chunk = line
+                        part += 1
+                    else:
+                        chunk = candidate
+
+                if chunk:
+                    command_fields.append(
+                        (title if part == 1 else f"{title} · {part}", chunk)
+                    )
 
             # Live checklist: show which bot permissions are actually present
             # in this server, so administrators can immediately see what is ready.
