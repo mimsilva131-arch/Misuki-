@@ -108,6 +108,8 @@
 
             installInProgress = true;
             installButton.disabled = true;
+            installButton.innerHTML = "<span>Installing…</span>";
+            installButton.setAttribute("aria-label", "Installing Misuki");
             showReason("");
 
             try {
@@ -117,14 +119,17 @@
                 const choice = await promptEvent.userChoice;
 
                 if (choice && choice.outcome === "accepted") {
-                    markInstalled();
-                    showAlreadyInstalled();
+                    showReason("Misuki is being installed. Please wait a moment…");
                 } else {
                     showReason("Installation was cancelled. Tap Install Misuki to try again.");
+                    installButton.innerHTML = "<span>Install Misuki</span>";
+                    installButton.setAttribute("aria-label", "Install Misuki");
                 }
             } catch (error) {
                 console.warn("Misuki PWA installation failed:", error);
                 showReason("Misuki could not be installed because the browser rejected the installation request.");
+                installButton.innerHTML = "<span>Install Misuki</span>";
+                installButton.setAttribute("aria-label", "Install Misuki");
             } finally {
                 installInProgress = false;
                 if (!wasInstalled() && !isStandalone() && installButton) {
