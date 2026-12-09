@@ -150,6 +150,20 @@
         showAlreadyInstalled();
     });
 
+    const serviceWorkerReady = ("serviceWorker" in navigator)
+        ? navigator.serviceWorker.register(
+            "/service-worker.js?v=30",
+            { scope: "/" }
+        ).then(async registration => {
+            await registration.update();
+            await navigator.serviceWorker.ready;
+            return registration;
+        }).catch(error => {
+            console.warn("Misuki service worker registration failed:", error);
+            return null;
+        })
+        : Promise.resolve(null);
+
     window.addEventListener("load", async () => {
         bindInstallButton();
 
@@ -158,20 +172,14 @@
             return;
         }
 
-        if ("serviceWorker" in navigator) {
-            try {
-                const registration = await navigator.serviceWorker.register(
-                    "/service-worker.js?v=29",
-                    { scope: "/" }
-                );
-                await registration.update();
-                await navigator.serviceWorker.ready;
-            } catch (error) {
-                console.warn("Misuki service worker registration failed:", error);
-                showReason("Misuki cannot be installed because its app service could not be started.");
-            }
-        } else {
+        if (!("serviceWorker" in navigator)) {
             showReason("This browser does not support the service required to install Misuki.");
+            return;
+        }
+
+        const registration = await serviceWorkerReady;
+        if (!registration) {
+            showReason("Misuki cannot be installed because its app service could not be started.");
         }
     });
 })();
