@@ -161,7 +161,7 @@
         if ("serviceWorker" in navigator) {
             try {
                 const registration = await navigator.serviceWorker.register(
-                    "/service-worker.js?v=28",
+                    "/service-worker.js?v=29",
                     { scope: "/" }
                 );
                 await registration.update();
