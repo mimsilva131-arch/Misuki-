@@ -1148,6 +1148,17 @@ class Config(commands.Cog):
 
             setup_mention = command_mention("setup")
             tutorial_mention = command_mention("tutorial")
+            command_mentions = {
+                "setup": setup_mention,
+                "tutorial": tutorial_mention,
+                "balance": command_mention("balance"),
+                "work": command_mention("work"),
+                "streak": command_mention("streak"),
+                "checkin": command_mention("checkin"),
+                "animals": command_mention("animals"),
+                "leaderboard": command_mention("leaderboard"),
+                "play": command_mention("play"),
+            }
 
             # Live checklist: show which bot permissions are actually present
             # in this server, so administrators can immediately see what is ready.
@@ -1205,6 +1216,18 @@ class Config(commands.Cog):
                     setup=setup_mention,
                     tutorial=tutorial_mention
                 ),
+                inline=False
+            )
+
+            embed.add_field(
+                name=text.get(
+                    "tutorial_commands_title",
+                    "Useful commands"
+                ),
+                value=text.get(
+                    "tutorial_commands",
+                    "{setup} — Configure Misuki\\n{tutorial} — Open this guide\\n{balance} — View your Misuki Coins and level\\n{work} — Work and earn Misuki Coins\\n{streak} — View your animal streak\\n{checkin} — Claim your daily check-in\\n{animals} — Open the Animal Temple\\n{leaderboard} — View rankings\\n{play} — Play music in a voice channel"
+                ).format(**command_mentions),
                 inline=False
             )
 
