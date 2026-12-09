@@ -79,7 +79,7 @@
             }
 
             if (!deferredPrompt) {
-                showReason("Chrome has not offered the native Misuki installation prompt yet. This can happen when Chrome has not marked the site as installable on this device.");
+                showReason("Chrome can install Misuki from its menu on this device, but it has not provided the in-page install prompt. Use Chrome's menu → Install app.");
             }
         } catch (error) {
             console.warn("Misuki installability check failed:", error);
@@ -152,7 +152,7 @@
 
     const serviceWorkerReady = ("serviceWorker" in navigator)
         ? navigator.serviceWorker.register(
-            "/service-worker.js?v=30",
+            "/service-worker.js?v=31",
             { scope: "/" }
         ).then(async registration => {
             await registration.update();
