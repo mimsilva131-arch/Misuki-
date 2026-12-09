@@ -42,6 +42,20 @@ ANIMALS = [
     (100, "🐉 Dragon"),
 ]
 
+SHOP = {
+    "lucky_charm": {"name": "🍀 Lucky Charm", "price": 750, "description": "A collectible economy item."},
+    "moon_token": {"name": "🌙 Moon Token", "price": 2500, "description": "A rare Misuki collectible."},
+    "golden_paw": {"name": "🐾 Golden Paw", "price": 5000, "description": "A prestige collectible for the Animal Temple."},
+}
+
+DAILY_REWARD = (180, 320)
+QUESTS = [
+    ("work", "💼 Complete 3 work shifts", 3, 300),
+    ("messages", "💬 Earn XP from 10 messages", 10, 250),
+    ("checkin", "🐾 Complete today's animal check-in", 1, 200),
+]
+
+
 def fmt_coins(value):
     return f"{int(value):,} {CURRENCY}"
 
@@ -87,20 +101,34 @@ class Games(commands.Cog):
                     blackjack_wins INTEGER NOT NULL DEFAULT 0,
                     blackjack_losses INTEGER NOT NULL DEFAULT 0,
                     blackjack_draws INTEGER NOT NULL DEFAULT 0,
+                    daily_at REAL,
+                    inventory TEXT,
+                    quest_date TEXT,
+                    quest_claimed INTEGER NOT NULL DEFAULT 0,
                     PRIMARY KEY (guild_id, user_id)
                 )
             """)
+            columns = {row[1] for row in db.execute("PRAGMA table_info(profiles)").fetchall()}
+            migrations = {
+                "daily_at": "ALTER TABLE profiles ADD COLUMN daily_at REAL",
+                "inventory": "ALTER TABLE profiles ADD COLUMN inventory TEXT",
+                "quest_date": "ALTER TABLE profiles ADD COLUMN quest_date TEXT",
+                "quest_claimed": "ALTER TABLE profiles ADD COLUMN quest_claimed INTEGER NOT NULL DEFAULT 0",
+            }
+            for name, sql in migrations.items():
+                if name not in columns:
+                    db.execute(sql)
             db.commit()
 
     def _profile(self, guild_id, user_id):
         with self._connect() as db:
             row = db.execute(
-                "SELECT guild_id,user_id,xp,balance,level,streak,best_streak,last_streak_date,animal,work_at,blackjack_wins,blackjack_losses,blackjack_draws FROM profiles WHERE guild_id=? AND user_id=?",
+                "SELECT guild_id,user_id,xp,balance,level,streak,best_streak,last_streak_date,animal,work_at,blackjack_wins,blackjack_losses,blackjack_draws,daily_at,inventory,quest_date,quest_claimed FROM profiles WHERE guild_id=? AND user_id=?",
                 (guild_id, user_id)
             ).fetchone()
             if row:
                 return dict(zip([
-                    "guild_id","user_id","xp","balance","level","streak","best_streak","last_streak_date","animal","work_at","blackjack_wins","blackjack_losses","blackjack_draws"
+                    "guild_id","user_id","xp","balance","level","streak","best_streak","last_streak_date","animal","work_at","blackjack_wins","blackjack_losses","blackjack_draws","daily_at","inventory","quest_date","quest_claimed","daily_at","inventory","quest_date","quest_claimed"
                 ], row))
             db.execute("INSERT INTO profiles (guild_id,user_id) VALUES (?,?)", (guild_id,user_id))
             db.commit()
@@ -166,6 +194,17 @@ class Games(commands.Cog):
         available = [job for job in JOBS if level >= job[0]]
         return available[-1] if available else JOBS[0]
 
+
+    def _inventory(self, profile):
+        try:
+            data = json.loads(profile.get("inventory") or "{}")
+            return data if isinstance(data, dict) else {}
+        except Exception:
+            return {}
+
+    def _today(self):
+        return datetime.now(timezone.utc).date().isoformat()
+
     @app_commands.command(name="balance", description="View your Misuki Coins balance and economy level.")
     async def balance(self, interaction):
         if not await self._require_channel(interaction, "economy"):
@@ -202,6 +241,137 @@ class Games(commands.Cog):
             if unlocked:
                 message += f"\n🔓 New job unlocked: **{unlocked[0]}**"
         await interaction.response.send_message(message)
+
+
+    @app_commands.command(name="daily", description="Claim your daily Misuki Coins reward.")
+    async def daily(self, interaction):
+        if not await self._require_channel(interaction, "economy"):
+            return
+        p = self._profile(interaction.guild.id, interaction.user.id)
+        now = time.time()
+        if p["daily_at"] and now < p["daily_at"]:
+            remaining = int(p["daily_at"] - now)
+            hours, rem = divmod(remaining, 3600)
+            minutes = rem // 60
+            await interaction.response.send_message(
+                f"⏳ Your daily reward is ready again in **{hours}h {minutes}m**.",
+                ephemeral=True
+            )
+            return
+        amount = random.randint(*DAILY_REWARD)
+        self._update(interaction.guild.id, interaction.user.id, balance=p["balance"] + amount, daily_at=now + 86400)
+        self._add_xp(interaction.guild.id, interaction.user.id, 20)
+        await interaction.response.send_message(f"🎁 **Daily reward claimed!** You received **{CURRENCY_SHORT} {amount:,} Misuki Coins**.")
+
+    @app_commands.command(name="profile", description="View your full Misuki Economy profile.")
+    async def profile(self, interaction):
+        if not await self._require_channel(interaction, "economy"):
+            return
+        p = self._profile(interaction.guild.id, interaction.user.id)
+        job = self._job_for_level(p["level"])
+        inv = self._inventory(p)
+        items = [f"{SHOP[k]['name']} ×{v}" for k, v in inv.items() if k in SHOP and v > 0]
+        embed = discord.Embed(title=f"👤 {interaction.user.display_name} — Misuki Profile", color=discord.Color.gold())
+        embed.add_field(name="🪙 Balance", value=f"{p['balance']:,}", inline=True)
+        embed.add_field(name="⭐ Level", value=str(p["level"]), inline=True)
+        embed.add_field(name="✨ XP", value=f"{p['xp']:,}", inline=True)
+        embed.add_field(name="💼 Job", value=job[1], inline=False)
+        embed.add_field(name="🎒 Inventory", value="\\n".join(items) if items else "Empty", inline=False)
+        embed.add_field(name="🔥 Animal Streak", value=f"{p['streak']} days (best {p['best_streak']})", inline=False)
+        await interaction.response.send_message(embed=embed)
+
+    @app_commands.command(name="shop", description="Browse the Misuki Coin shop.")
+    async def shop(self, interaction):
+        if not await self._require_channel(interaction, "economy"):
+            return
+        description = "\\n".join(
+            f"**{key}** — {item['name']} — {CURRENCY_SHORT} {item['price']:,}\\n{item['description']}"
+            for key, item in SHOP.items()
+        )
+        embed = discord.Embed(title="🛍️ Misuki Shop", description=description, color=discord.Color.gold())
+        embed.set_footer(text="Buy collectibles with Misuki Coins.")
+        await interaction.response.send_message(embed=embed)
+
+    @app_commands.command(name="buy", description="Buy an item with Misuki Coins.")
+    @app_commands.describe(item="Shop item ID", quantity="How many to buy")
+    async def buy(self, interaction, item: str, quantity: app_commands.Range[int, 1, 10] = 1):
+        if not await self._require_channel(interaction, "economy"):
+            return
+        key = item.lower().strip()
+        if key not in SHOP:
+            await interaction.response.send_message("❌ Unknown item. Use /shop to see the item IDs.", ephemeral=True)
+            return
+        p = self._profile(interaction.guild.id, interaction.user.id)
+        product = SHOP[key]
+        cost = product["price"] * quantity
+        if p["balance"] < cost:
+            await interaction.response.send_message(f"❌ You need {CURRENCY_SHORT} {cost:,} but only have {CURRENCY_SHORT} {p['balance']:,}.", ephemeral=True)
+            return
+        inv = self._inventory(p)
+        inv[key] = int(inv.get(key, 0)) + quantity
+        self._update(interaction.guild.id, interaction.user.id, balance=p["balance"] - cost, inventory=json.dumps(inv, separators=(",", ":")))
+        await interaction.response.send_message(f"🛍️ Bought {quantity}× {product['name']} for {CURRENCY_SHORT} {cost:,} Misuki Coins.")
+
+    @app_commands.command(name="inventory", description="View your Misuki Economy inventory.")
+    async def inventory(self, interaction):
+        if not await self._require_channel(interaction, "economy"):
+            return
+        p = self._profile(interaction.guild.id, interaction.user.id)
+        inv = self._inventory(p)
+        lines = [f"{SHOP[k]['name']} × **{v}**" for k, v in inv.items() if k in SHOP and v > 0]
+        embed = discord.Embed(title=f"🎒 {interaction.user.display_name}'s Inventory", description="\\n".join(lines) if lines else "Your inventory is empty.", color=discord.Color.blurple())
+        await interaction.response.send_message(embed=embed)
+
+    @app_commands.command(name="pay", description="Give Misuki Coins to another server member.")
+    @app_commands.describe(member="Member to pay", amount="Amount of Misuki Coins")
+    async def pay(self, interaction, member: discord.Member, amount: app_commands.Range[int, 1, 1000000]):
+        if not await self._require_channel(interaction, "economy"):
+            return
+        if member.bot or member.id == interaction.user.id:
+            await interaction.response.send_message("❌ Choose another server member.", ephemeral=True)
+            return
+        p = self._profile(interaction.guild.id, interaction.user.id)
+        if p["balance"] < amount:
+            await interaction.response.send_message("❌ You do not have enough Misuki Coins.", ephemeral=True)
+            return
+        target = self._profile(interaction.guild.id, member.id)
+        self._update(interaction.guild.id, interaction.user.id, balance=p["balance"] - amount)
+        self._update(interaction.guild.id, member.id, balance=target["balance"] + amount)
+        await interaction.response.send_message(f"💸 {interaction.user.mention} sent {CURRENCY_SHORT} {amount:,} to {member.mention}.")
+
+    @app_commands.command(name="quests", description="View your daily Misuki Economy quest.")
+    async def quests(self, interaction):
+        if not await self._require_channel(interaction, "economy"):
+            return
+        p = self._profile(interaction.guild.id, interaction.user.id)
+        today = self._today()
+        seed = f"{interaction.guild.id}:{interaction.user.id}:{today}"
+        key, description, target, reward = QUESTS[sum(ord(c) for c in seed) % len(QUESTS)]
+        if p["quest_date"] != today:
+            self._update(interaction.guild.id, interaction.user.id, quest_date=today, quest_claimed=0)
+        progress = 1 if key == "checkin" and p["last_streak_date"] == today else 0
+        await interaction.response.send_message(f"📜 **Daily Quest**\\n{description}\\nProgress: **{progress}/{target}**\\nReward: {CURRENCY_SHORT} {reward:,}\\nUse /claimquest when complete.")
+
+    @app_commands.command(name="claimquest", description="Claim a completed daily Misuki quest.")
+    async def claimquest(self, interaction):
+        if not await self._require_channel(interaction, "economy"):
+            return
+        p = self._profile(interaction.guild.id, interaction.user.id)
+        today = self._today()
+        if p["quest_date"] != today:
+            await interaction.response.send_message("📜 Use /quests first to start today's quest.", ephemeral=True)
+            return
+        if p["quest_claimed"]:
+            await interaction.response.send_message("✅ Today's quest reward has already been claimed.", ephemeral=True)
+            return
+        seed = f"{interaction.guild.id}:{interaction.user.id}:{today}"
+        key, description, target, reward = QUESTS[sum(ord(c) for c in seed) % len(QUESTS)]
+        complete = key == "checkin" and p["last_streak_date"] == today
+        if not complete:
+            await interaction.response.send_message(f"📜 {description} is not complete yet.", ephemeral=True)
+            return
+        self._update(interaction.guild.id, interaction.user.id, balance=p["balance"] + reward, quest_claimed=1)
+        await interaction.response.send_message(f"🎉 Quest complete! You earned {CURRENCY_SHORT} {reward:,}.")
 
     @app_commands.command(name="streak", description="Check your Animal Streak.")
     async def streak(self, interaction):
