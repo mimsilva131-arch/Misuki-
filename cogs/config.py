@@ -1148,17 +1148,80 @@ class Config(commands.Cog):
 
             setup_mention = command_mention("setup")
             tutorial_mention = command_mention("tutorial")
-            command_mentions = {
-                "setup": setup_mention,
-                "tutorial": tutorial_mention,
-                "balance": command_mention("balance"),
-                "work": command_mention("work"),
-                "streak": command_mention("streak"),
-                "checkin": command_mention("checkin"),
-                "animals": command_mention("animals"),
-                "leaderboard": command_mention("leaderboard"),
-                "play": command_mention("play"),
-            }
+
+            # Build the command directory from the live Discord command tree.
+            # This keeps /tutorial complete whenever new commands are added,
+            # while still presenting them in useful categories.
+            command_categories = [
+                ("🚀 Getting Started", {"help", "ping", "setup", "tutorial"}),
+                ("⚙️ Server Configuration", {"announce", "trigger"}),
+                ("🎫 Tickets", {"ticket"}),
+                ("🛡️ Moderation", {
+                    "warn", "warnings", "unwarn", "clearwarnings", "clear",
+                    "timeout", "untimeout", "kick", "ban", "unban", "softban"
+                }),
+                ("🔐 Verification & Jail", {"verify", "jail", "unjail", "jailinfo"}),
+                ("📜 Licenses", {"license", "createlicense", "revokelicense", "extendlicense"}),
+                ("🎭 Impersonation", {"impersonate"}),
+                ("🪙 Games & Economy", {
+                    "balance", "work", "economy", "daily", "profile", "shop",
+                    "buy", "inventory", "pay", "quests", "claimquest",
+                    "streak", "checkin", "animals", "leaderboard", "money"
+                }),
+                ("🏦 Banking", {
+                    "bank", "deposit", "withdraw", "loan", "repay", "bankstatement"
+                }),
+                ("📈 Investments", {
+                    "stocks", "buyshares", "sellshares", "portfolio"
+                }),
+                ("🎵 Music", {
+                    "play", "voicetest", "pause", "resume", "skip", "stop",
+                    "queue", "nowplaying", "loop", "leave"
+                }),
+                ("🛠️ Maintenance & Diagnostics", {"maintenance", "pushtest", "diagnose"}),
+            ]
+
+            category_lookup = {}
+            for title, roots in command_categories:
+                for root in roots:
+                    category_lookup[root] = title
+
+            def collect_leaf_commands(command, prefix=""):
+                name = getattr(command, "name", None)
+                if not name:
+                    return []
+
+                full_name = f"{prefix} {name}".strip()
+                children = getattr(command, "commands", None)
+                if children:
+                    result = []
+                    for child in children:
+                        result.extend(collect_leaf_commands(child, full_name))
+                    return result
+
+                return [(full_name, command)]
+
+            live_commands = []
+            for root_command in self.bot.tree.get_commands():
+                live_commands.extend(collect_leaf_commands(root_command))
+
+            grouped_commands = {title: [] for title, _ in command_categories}
+            grouped_commands["📦 Other"] = []
+
+            for full_name, command in sorted(live_commands, key=lambda item: item[0].lower()):
+                root = full_name.split(" ", 1)[0].lower()
+                category = category_lookup.get(root, "📦 Other")
+                command_id = getattr(command, "id", None)
+                mention = f"</{full_name}:{command_id}>" if command_id else f"/{full_name}"
+                grouped_commands[category].append(mention)
+
+            # Keep the tutorial readable and within Discord's embed limits.
+            # Commands are split into fields by category instead of one large list.
+            command_fields = [
+                (title, "\n".join(commands))
+                for title, commands in grouped_commands.items()
+                if commands
+            ]
 
             # Live checklist: show which bot permissions are actually present
             # in this server, so administrators can immediately see what is ready.
@@ -1219,17 +1282,13 @@ class Config(commands.Cog):
                 inline=False
             )
 
-            embed.add_field(
-                name=text.get(
-                    "tutorial_commands_title",
-                    "Useful commands"
-                ),
-                value=text.get(
-                    "tutorial_commands",
-                    "{setup} — Configure Misuki\\n{tutorial} — Open this guide\\n{balance} — View your Misuki Coins and level\\n{work} — Work and earn Misuki Coins\\n{streak} — View your animal streak\\n{checkin} — Claim your daily check-in\\n{animals} — Open the Animal Temple\\n{leaderboard} — View rankings\\n{play} — Play music in a voice channel"
-                ).format(**command_mentions),
-                inline=False
-            )
+            # Show every currently registered leaf command, grouped by category.
+            for category_title, category_commands in command_fields:
+                embed.add_field(
+                    name=category_title,
+                    value=category_commands[:1024],
+                    inline=False
+                )
 
             embed.add_field(
                 name=text.get(
