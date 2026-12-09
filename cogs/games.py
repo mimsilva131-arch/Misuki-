@@ -105,6 +105,8 @@ class Games(commands.Cog):
                     inventory TEXT,
                     quest_date TEXT,
                     quest_claimed INTEGER NOT NULL DEFAULT 0,
+                    daily_work_count INTEGER NOT NULL DEFAULT 0,
+                    daily_message_count INTEGER NOT NULL DEFAULT 0,
                     PRIMARY KEY (guild_id, user_id)
                 )
             """)
@@ -114,6 +116,8 @@ class Games(commands.Cog):
                 "inventory": "ALTER TABLE profiles ADD COLUMN inventory TEXT",
                 "quest_date": "ALTER TABLE profiles ADD COLUMN quest_date TEXT",
                 "quest_claimed": "ALTER TABLE profiles ADD COLUMN quest_claimed INTEGER NOT NULL DEFAULT 0",
+                "daily_work_count": "ALTER TABLE profiles ADD COLUMN daily_work_count INTEGER NOT NULL DEFAULT 0",
+                "daily_message_count": "ALTER TABLE profiles ADD COLUMN daily_message_count INTEGER NOT NULL DEFAULT 0",
             }
             for name, sql in migrations.items():
                 if name not in columns:
@@ -123,12 +127,12 @@ class Games(commands.Cog):
     def _profile(self, guild_id, user_id):
         with self._connect() as db:
             row = db.execute(
-                "SELECT guild_id,user_id,xp,balance,level,streak,best_streak,last_streak_date,animal,work_at,blackjack_wins,blackjack_losses,blackjack_draws,daily_at,inventory,quest_date,quest_claimed FROM profiles WHERE guild_id=? AND user_id=?",
+                "SELECT guild_id,user_id,xp,balance,level,streak,best_streak,last_streak_date,animal,work_at,blackjack_wins,blackjack_losses,blackjack_draws,daily_at,inventory,quest_date,quest_claimed,daily_work_count,daily_message_count FROM profiles WHERE guild_id=? AND user_id=?",
                 (guild_id, user_id)
             ).fetchone()
             if row:
                 return dict(zip([
-                    "guild_id","user_id","xp","balance","level","streak","best_streak","last_streak_date","animal","work_at","blackjack_wins","blackjack_losses","blackjack_draws","daily_at","inventory","quest_date","quest_claimed","daily_at","inventory","quest_date","quest_claimed"
+                    "guild_id","user_id","xp","balance","level","streak","best_streak","last_streak_date","animal","work_at","blackjack_wins","blackjack_losses","blackjack_draws","daily_at","inventory","quest_date","quest_claimed","daily_work_count","daily_message_count","daily_work_count","daily_message_count","daily_at","inventory","quest_date","quest_claimed"
                 ], row))
             db.execute("INSERT INTO profiles (guild_id,user_id) VALUES (?,?)", (guild_id,user_id))
             db.commit()
@@ -243,6 +247,38 @@ class Games(commands.Cog):
         await interaction.response.send_message(message)
 
 
+
+    @app_commands.command(name="economy", description="Show all Misuki Economy commands.")
+    async def economy(self, interaction):
+        if not await self._require_channel(interaction, "economy"):
+            return
+        embed = discord.Embed(
+            title="🪙 Misuki Economy",
+            description="A virtual economy using Misuki Coins. No real money is involved.",
+            color=discord.Color.gold()
+        )
+        embed.add_field(
+            name="💰 Earn",
+            value="/daily — daily reward\n/work — work for Coins\n/quests — daily quest\n/claimquest — claim a completed quest",
+            inline=False
+        )
+        embed.add_field(
+            name="🎒 Manage",
+            value="/balance — balance and level\n/profile — full profile\n/inventory — collectibles\n/pay — send Coins to another member",
+            inline=False
+        )
+        embed.add_field(
+            name="🛍️ Spend",
+            value="/shop — browse items\n/buy — purchase collectibles",
+            inline=False
+        )
+        embed.add_field(
+            name="🐾 Animals",
+            value="/checkin — daily animal streak\n/streak — streak status\n/animals — Animal Temple",
+            inline=False
+        )
+        await interaction.response.send_message(embed=embed)
+
     @app_commands.command(name="daily", description="Claim your daily Misuki Coins reward.")
     async def daily(self, interaction):
         if not await self._require_channel(interaction, "economy"):
@@ -348,8 +384,9 @@ class Games(commands.Cog):
         seed = f"{interaction.guild.id}:{interaction.user.id}:{today}"
         key, description, target, reward = QUESTS[sum(ord(c) for c in seed) % len(QUESTS)]
         if p["quest_date"] != today:
-            self._update(interaction.guild.id, interaction.user.id, quest_date=today, quest_claimed=0)
-        progress = 1 if key == "checkin" and p["last_streak_date"] == today else 0
+            self._update(interaction.guild.id, interaction.user.id, quest_date=today, quest_claimed=0, daily_work_count=0, daily_message_count=0)
+            p = self._profile(interaction.guild.id, interaction.user.id)
+        progress = p["daily_work_count"] if key == "work" else (p["daily_message_count"] if key == "messages" else (1 if p["last_streak_date"] == today else 0))
         await interaction.response.send_message(f"📜 **Daily Quest**\\n{description}\\nProgress: **{progress}/{target}**\\nReward: {CURRENCY_SHORT} {reward:,}\\nUse /claimquest when complete.")
 
     @app_commands.command(name="claimquest", description="Claim a completed daily Misuki quest.")
@@ -366,7 +403,8 @@ class Games(commands.Cog):
             return
         seed = f"{interaction.guild.id}:{interaction.user.id}:{today}"
         key, description, target, reward = QUESTS[sum(ord(c) for c in seed) % len(QUESTS)]
-        complete = key == "checkin" and p["last_streak_date"] == today
+        progress = p["daily_work_count"] if key == "work" else (p["daily_message_count"] if key == "messages" else (1 if p["last_streak_date"] == today else 0))
+        complete = progress >= target
         if not complete:
             await interaction.response.send_message(f"📜 {description} is not complete yet.", ephemeral=True)
             return
@@ -512,6 +550,12 @@ class Games(commands.Cog):
         if now - last < 30:
             return
         self._message_xp[key] = now
+        p = self._profile(message.guild.id, message.author.id)
+        today = self._today()
+        if p["quest_date"] != today:
+            self._update(message.guild.id, message.author.id, quest_date=today, quest_claimed=0, daily_work_count=0, daily_message_count=0)
+            p = self._profile(message.guild.id, message.author.id)
+        self._update(message.guild.id, message.author.id, daily_message_count=p["daily_message_count"] + 1)
         old_level, new_level = self._add_xp(message.guild.id, message.author.id, random.randint(4, 8))
         if new_level > old_level and new_level in {job[0] for job in JOBS}:
             job = next(job[1] for job in JOBS if job[0] == new_level)
