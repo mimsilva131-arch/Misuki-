@@ -293,6 +293,31 @@ def controlled_failover_test():
         return jsonify({"ok":False,"error":"Could not start failover test."}),500
 
 
+@app.route("/assets/images/pwa-icon-<int:size>.png")
+def pwa_icon(size):
+    """Serve exact-size PNG icons required by Chromium PWA installability."""
+    if size not in (192, 512):
+        return jsonify({"error": "Unsupported PWA icon size."}), 404
+    try:
+        source_path = os.path.join(BASE_DIR, "static", "assets", "images", "icon.png")
+        with Image.open(source_path) as source:
+            image = source.convert("RGBA")
+            image.thumbnail((size, size), Image.Resampling.LANCZOS)
+            canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+            left = (size - image.width) // 2
+            top = (size - image.height) // 2
+            canvas.alpha_composite(image, (left, top))
+            output = __import__("io").BytesIO()
+            canvas.save(output, format="PNG", optimize=True)
+        response = make_response(output.getvalue())
+        response.headers["Content-Type"] = "image/png"
+        response.headers["Cache-Control"] = "public, max-age=86400"
+        return response
+    except Exception as error:
+        print(f"❌ Could not generate PWA icon {size}x{size}: {type(error).__name__}: {error}")
+        return jsonify({"error": "PWA icon unavailable."}), 500
+
+
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 
 app.config["SESSION_COOKIE_SAMESITE"] = (
