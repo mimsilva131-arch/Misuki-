@@ -166,7 +166,6 @@
                 );
                 await registration.update();
                 await navigator.serviceWorker.ready;
-                setTimeout(checkInstallability, 1500);
             } catch (error) {
                 console.warn("Misuki service worker registration failed:", error);
                 showReason("Misuki cannot be installed because its app service could not be started.");
