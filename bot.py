@@ -983,6 +983,7 @@ EXTENSIONS = [
     "cogs.maintenance",
     "cogs.music",
     "cogs.games",
+    "cogs.bank",
 ]
 
 
