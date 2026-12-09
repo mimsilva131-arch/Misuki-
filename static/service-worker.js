@@ -1,8 +1,8 @@
-const CACHE_NAME = "misuki-pwa-v30";
+const CACHE_NAME = "misuki-pwa-v31";
 const APP_SHELL = [
-    "/manifest.json?v=30",
-    "/assets/images/pwa-icon-192.png?v=2",
-    "/assets/images/pwa-icon-512.png?v=2",
+    "/manifest.json?v=31",
+    "/assets/images/pwa-icon-192.png?v=3",
+    "/assets/images/pwa-icon-512.png?v=3",
     "/assets/images/favicon.png?v=7",
 ];
 
