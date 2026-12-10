@@ -2433,6 +2433,29 @@ def login_callback():
         oauth_callback_lock.release()
 
 
+def _release_oauth_callback_claim(code_hash):
+
+    try:
+
+        with database_connection() as connection:
+
+            with connection.cursor() as cursor:
+
+                cursor.execute(
+                    """
+                    DELETE FROM oauth_callback_claims
+                    WHERE code_hash = %s
+                    """,
+                    (code_hash,)
+                )
+
+            connection.commit()
+
+    except Exception as error:
+
+        print(f"⚠️ Could not release OAuth callback claim: {error}")
+
+
 def _login_callback_locked():
 
     error = request.args.get(
@@ -2596,6 +2619,8 @@ def _login_callback_locked():
 
     if response.status_code != 200:
 
+        _release_oauth_callback_claim(code_hash)
+
         print(
             "❌ LOGIN token exchange failed:"
         )
@@ -2625,6 +2650,8 @@ def _login_callback_locked():
 
     except ValueError:
 
+        _release_oauth_callback_claim(code_hash)
+
         return error_page(
             "❌ OAuth2 Error",
             "Discord returned an invalid token response.",
@@ -2636,6 +2663,8 @@ def _login_callback_locked():
     )
 
     if not access_token:
+
+        _release_oauth_callback_claim(code_hash)
 
         return error_page(
             "❌ OAuth2 Error",
@@ -2664,6 +2693,8 @@ def _login_callback_locked():
             f"❌ User request error: {error}"
         )
 
+        _release_oauth_callback_claim(code_hash)
+
         return error_page(
             "❌ OAuth2 Error",
             "Failed to retrieve your Discord account.",
@@ -2671,6 +2702,8 @@ def _login_callback_locked():
         )
 
     if user_response.status_code != 200:
+
+        _release_oauth_callback_claim(code_hash)
 
         return error_page(
             "❌ OAuth2 Error",
@@ -2683,6 +2716,8 @@ def _login_callback_locked():
         user = user_response.json()
 
     except ValueError:
+
+        _release_oauth_callback_claim(code_hash)
 
         return error_page(
             "❌ OAuth2 Error",
