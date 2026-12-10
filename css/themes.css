@@ -7,7 +7,7 @@
     inset:0;
     pointer-events:none;
     overflow:hidden;
-    z-index:2;
+    z-index:50;
     opacity:0;
     visibility:hidden;
     transition:opacity .45s ease;
@@ -133,11 +133,17 @@ body.theme-christmas .hero-icon::before{
 .misuki-christmas-snow{
     position:absolute;
     inset:0;
+    z-index:2;
+}
+
+.misuki-christmas-lights{
+    z-index:3;
+    pointer-events:none;
 }
 
 .misuki-snowflake{
     position:absolute;
-    top:-8vh;
+    top:0;
     color:rgba(235,248,255,.88);
     text-shadow:0 0 7px rgba(190,225,255,.65);
     animation:misuki-snow-fall var(--snow-duration) linear var(--snow-delay) infinite;
@@ -145,7 +151,7 @@ body.theme-christmas .hero-icon::before{
 }
 
 @keyframes misuki-snow-fall{
-    0%{transform:translate3d(0,-8vh,0) rotate(0deg);opacity:0}
+    0%{transform:translate3d(0,-12vh,0) rotate(0deg);opacity:0}
     8%{opacity:var(--snow-opacity)}
     50%{transform:translate3d(var(--snow-drift),52vh,0) rotate(160deg)}
     92%{opacity:var(--snow-opacity)}
