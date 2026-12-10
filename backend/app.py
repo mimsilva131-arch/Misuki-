@@ -9227,7 +9227,7 @@ def health():
         _health_payload()
     except Exception as error:
         print(f"⚠️ Could not record initial health snapshot: {error}")
-    return render_template("health.html")
+    return render_template("health.html", misuki_version=MISUKI_VERSION)
 
 
 @app.route("/api/health")
