@@ -2596,6 +2596,8 @@ def _login_callback_locked():
 
     }
 
+    print(f"🔎 OAuth stage=token_exchange_start code_hash={code_hash[:12]}", flush=True)
+
     try:
 
         response = discord_http.post(
@@ -2616,7 +2618,8 @@ def _login_callback_locked():
     except requests.RequestException as error:
 
         print(
-            f"❌ Discord token request error: {error}"
+            f"❌ OAuth stage=token_exchange_request_error error={error!r}",
+            flush=True
         )
 
         return error_page(
@@ -2625,20 +2628,39 @@ def _login_callback_locked():
             500
         )
 
+    print(
+        f"🔎 OAuth stage=token_exchange_response status={response.status_code} "
+        f"redirect_uri={DISCORD_LOGIN_REDIRECT_URI!r}",
+        flush=True
+    )
+
     if response.status_code != 200:
 
-        _release_oauth_callback_claim(code_hash)
+        # Keep the claim briefly so a duplicate browser request cannot
+        # immediately re-exchange the same single-use code.
+        try:
+            safe_error = response.json().get("error")
+            safe_description = response.json().get("error_description")
+        except ValueError:
+            safe_error = None
+            safe_description = None
 
         print(
-            "❌ LOGIN token exchange failed:"
+            f"❌ OAuth stage=token_exchange_failed status={response.status_code} "
+            f"error={safe_error!r} description={safe_description!r}",
+            flush=True
         )
 
-        print(
-            response.text
-        )
-        print(
-            f"🔐 OAuth token exchange status={response.status_code} "
-            f"redirect_uri={DISCORD_LOGIN_REDIRECT_URI!r}"
+        session.pop("oauth_state", None)
+        session.pop("oauth_state_expires_at", None)
+
+        if response.status_code == 400:
+            return redirect("/login")
+
+        return error_page(
+            "❌ OAuth2 Error",
+            "Discord rejected the authorization request. Please try logging in again.",
+            400
         )
 
         # A Discord authorization code is single-use and can expire quickly.
