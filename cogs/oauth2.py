@@ -2,6 +2,7 @@ import os
 import random
 import secrets
 import time
+import threading
 
 from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor
@@ -250,6 +251,11 @@ app.config[
 # =========================================================
 
 discord_http = requests.Session()
+
+# Discord authorization codes are single-use. Prevent two near-simultaneous
+# callback requests (for example a browser retry) from exchanging the same
+# code twice on the single Render instance.
+oauth_callback_lock = threading.Lock()
 
 
 # =========================================================
@@ -2395,6 +2401,20 @@ def login():
 @app.route("/login/callback")
 def login_callback():
 
+    # The authorization code returned by Discord is single-use. Serialize
+    # callback handling so duplicate browser/network requests cannot race
+    # each other and make the second request fail with invalid_grant.
+    if not oauth_callback_lock.acquire(blocking=False):
+        return redirect("/login")
+
+    try:
+        return _login_callback_locked()
+    finally:
+        oauth_callback_lock.release()
+
+
+def _login_callback_locked():
+
     error = request.args.get(
         "error"
     )
@@ -2517,9 +2537,18 @@ def login_callback():
             response.text
         )
 
+        # A Discord authorization code is single-use and can expire quickly.
+        # Do not leave a stale OAuth state behind after a rejected exchange;
+        # send the user through a fresh authorization flow instead.
+        session.pop("oauth_state", None)
+        session.pop("oauth_state_expires_at", None)
+
+        if response.status_code == 400:
+            return redirect("/login")
+
         return error_page(
             "❌ OAuth2 Error",
-            "Discord rejected the authorization code.",
+            "Discord rejected the authorization request. Please try logging in again.",
             400
         )
 
