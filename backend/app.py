@@ -22,6 +22,7 @@ import psycopg2
 import psycopg2.extras
 from psycopg2.pool import ThreadedConnectionPool
 from database_manager import check_primary, get_connection as managed_database_connection, status as database_failover_status, prepare_backup_a_if_requested
+from theme_manager import get_theme
 
 # Controlled one-shot failover snapshot for Test/maintenance validation.
 # It only runs when MISUKI_FORCE_BACKUP_A is explicitly enabled.
@@ -9999,6 +10000,22 @@ def app_licenses():
         print(f"❌ App license list error: {error}")
         return jsonify({"ok":False,"licenses":[],"error":"Licenses are temporarily unavailable."}),503
 
+
+
+
+@app.route("/api/site-theme", methods=["GET"])
+def site_theme():
+    """Return the current temporary public website theme."""
+    try:
+        state = get_theme()
+        return jsonify({
+            "ok": True,
+            "theme": state.get("theme", "default"),
+            "expires_at": state.get("expires_at"),
+        })
+    except Exception as error:
+        print(f"⚠️ Site theme state error: {error}")
+        return jsonify({"ok": True, "theme": "default", "expires_at": None})
 
 
 def _start_runtime():
