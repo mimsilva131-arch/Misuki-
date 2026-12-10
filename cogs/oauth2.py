@@ -3,6 +3,7 @@ import random
 import secrets
 import time
 import threading
+import hashlib
 
 from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor
@@ -456,6 +457,25 @@ def create_database():
                 # Keeping IF NOT EXISTS here makes the web side
                 # safe even if Flask starts before the bot.
                 #
+
+                cursor.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS oauth_callback_claims (
+
+                        code_hash TEXT PRIMARY KEY,
+
+                        created_at DOUBLE PRECISION NOT NULL
+                    )
+                    """
+                )
+
+                cursor.execute(
+                    """
+                    DELETE FROM oauth_callback_claims
+                    WHERE created_at < %s
+                    """,
+                    (time.time() - 600,)
+                )
 
                 cursor.execute(
                     """
@@ -2462,6 +2482,34 @@ def _login_callback_locked():
             "No authorization code was received.",
             400
         )
+
+    # Discord authorization codes are single-use. The Flask process lock
+    # above is not enough on Render because more than one instance can
+    # receive the same callback. Claim the code atomically in PostgreSQL
+    # before exchanging it, so a duplicate callback cannot consume it twice.
+    code_hash = hashlib.sha256(code.encode("utf-8")).hexdigest()
+    try:
+        with database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    INSERT INTO oauth_callback_claims
+                    (code_hash, created_at)
+                    VALUES (%s, %s)
+                    ON CONFLICT (code_hash) DO NOTHING
+                    RETURNING code_hash
+                    """,
+                    (code_hash, time.time())
+                )
+                claimed = cursor.fetchone()
+            connection.commit()
+
+        if not claimed:
+            print("ℹ️ Duplicate OAuth callback ignored; code was already claimed.")
+            return redirect("/login")
+
+    except Exception as claim_error:
+        print(f"⚠️ OAuth callback claim unavailable: {claim_error}")
 
     if not CLIENT_ID or not CLIENT_SECRET:
 
