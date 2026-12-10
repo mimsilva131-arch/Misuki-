@@ -2423,6 +2423,16 @@ def login():
 @app.route("/login/callback")
 def login_callback():
 
+    # Never cache OAuth callback responses. Browser/privacy-layer prefetches
+    # must not turn a duplicate callback into a visible 400 page.
+    response = _login_callback_entry()
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    return response
+
+
+def _login_callback_entry():
+
     # The authorization code returned by Discord is single-use. Serialize
     # callback handling so duplicate browser/network requests cannot race
     # each other and make the second request fail with invalid_grant.
@@ -2520,11 +2530,9 @@ def _login_callback_locked():
                     return redirect("/dashboard")
 
                 if not verify_oauth_state(state):
-                    return error_page(
-                        "❌ OAuth2 Error",
-                        "Invalid or expired OAuth2 state.",
-                        400
-                    )
+                    session.pop("oauth_state", None)
+                    session.pop("oauth_state_expires_at", None)
+                    return redirect("/login")
 
                 cursor.execute(
                     """
@@ -2549,11 +2557,9 @@ def _login_callback_locked():
         # If the shared claim store is unavailable, preserve the normal
         # session-state protection instead of bypassing OAuth validation.
         if not verify_oauth_state(state):
-            return error_page(
-                "❌ OAuth2 Error",
-                "Invalid or expired OAuth2 state.",
-                400
-            )
+            session.pop("oauth_state", None)
+            session.pop("oauth_state_expires_at", None)
+            return redirect("/login")
 
     if not CLIENT_ID or not CLIENT_SECRET:
 
