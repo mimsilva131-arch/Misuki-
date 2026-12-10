@@ -2461,16 +2461,6 @@ def _login_callback_locked():
         "state"
     )
 
-    if not verify_oauth_state(
-        state
-    ):
-
-        return error_page(
-            "❌ OAuth2 Error",
-            "Invalid or expired OAuth2 state.",
-            400
-        )
-
     code = request.args.get(
         "code"
     )
@@ -2483,14 +2473,34 @@ def _login_callback_locked():
             400
         )
 
-    # Discord authorization codes are single-use. The Flask process lock
-    # above is not enough on Render because more than one instance can
-    # receive the same callback. Claim the code atomically in PostgreSQL
-    # before exchanging it, so a duplicate callback cannot consume it twice.
+    # Authorization codes are single-use. Check the shared claim store
+    # before validating the session state so a duplicate callback that
+    # arrives after the successful callback can be handled idempotently.
     code_hash = hashlib.sha256(code.encode("utf-8")).hexdigest()
     try:
         with database_connection() as connection:
             with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT code_hash
+                    FROM oauth_callback_claims
+                    WHERE code_hash = %s
+                    """,
+                    (code_hash,)
+                )
+                already_claimed = cursor.fetchone()
+
+                if already_claimed:
+                    print("ℹ️ Duplicate OAuth callback ignored; login was already completed.")
+                    return redirect("/dashboard")
+
+                if not verify_oauth_state(state):
+                    return error_page(
+                        "❌ OAuth2 Error",
+                        "Invalid or expired OAuth2 state.",
+                        400
+                    )
+
                 cursor.execute(
                     """
                     INSERT INTO oauth_callback_claims
@@ -2505,11 +2515,20 @@ def _login_callback_locked():
             connection.commit()
 
         if not claimed:
-            print("ℹ️ Duplicate OAuth callback ignored; code was already claimed.")
-            return redirect("/login")
+            print("ℹ️ Duplicate OAuth callback ignored; another instance completed the login.")
+            return redirect("/dashboard")
 
     except Exception as claim_error:
         print(f"⚠️ OAuth callback claim unavailable: {claim_error}")
+
+        # If the shared claim store is unavailable, preserve the normal
+        # session-state protection instead of bypassing OAuth validation.
+        if not verify_oauth_state(state):
+            return error_page(
+                "❌ OAuth2 Error",
+                "Invalid or expired OAuth2 state.",
+                400
+            )
 
     if not CLIENT_ID or not CLIENT_SECRET:
 
