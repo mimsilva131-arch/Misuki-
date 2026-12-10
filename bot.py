@@ -984,6 +984,7 @@ EXTENSIONS = [
     "cogs.music",
     "cogs.games",
     "cogs.bank",
+    "cogs.theme",
 ]
 
 
