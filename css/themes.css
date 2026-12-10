@@ -180,9 +180,9 @@ body.theme-christmas .hero-icon::before{
 
 .misuki-christmas-house{
     position:absolute;
-    left:10%;
+    left:9%;
     bottom:39px;
-    width:120px;
+    width:124px;
     height:82px;
     background:#253746;
     border:2px solid rgba(255,255,255,.16);
@@ -193,13 +193,26 @@ body.theme-christmas .hero-icon::before{
 .misuki-christmas-house::before{
     content:"";
     position:absolute;
-    left:-14px;
-    top:-43px;
-    width:145px;
-    height:58px;
+    left:-13px;
+    top:-48px;
+    width:150px;
+    height:62px;
     background:#334c5e;
     clip-path:polygon(50% 0,100% 100%,0 100%);
-    border-bottom:5px solid #e8f4fa;
+    border-bottom:6px solid #e8f4fa;
+    filter:drop-shadow(0 3px 3px rgba(0,0,0,.22));
+}
+
+.misuki-christmas-house::after{
+    content:"";
+    position:absolute;
+    right:18px;
+    top:-36px;
+    width:13px;
+    height:28px;
+    background:#1b2b37;
+    border:2px solid rgba(255,255,255,.10);
+    box-shadow:0 -4px 0 #e8f4fa;
 }
 
 .misuki-christmas-window{
