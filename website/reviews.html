@@ -59,7 +59,7 @@ Misuki — Reviews
                         </div>
 
                         <button class="button manage review-submit" type="submit" data-i18n="reviews.submit">
-                            Enviar avaliação
+                            Send avaliação
                         </button>
                     </form>
                 </div>
@@ -127,7 +127,7 @@ Misuki — Reviews
                                 </button>
                                 <button type="button" class="review-vote review-vote-dislike{% if review.user_vote == -1 %} is-active{% endif %}" data-vote="-1" aria-pressed="{{ 'true' if review.user_vote == -1 else 'false' }}" data-i18n-attr="aria-label:reviews.dislike,title:reviews.dislike" title="Dislike">
                                     <svg class="review-vote-icon review-vote-icon-dislike" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 14V4H4.8A1.8 1.8 0 0 0 3 5.8v6.4A1.8 1.8 0 0 0 4.8 14H7Zm0 0 4.2 7.1a1.9 1.9 0 0 0 3.5-1.1l-.8-4.1h4.6a2.5 2.5 0 0 0 2.4-3.1l-1.7-7.2a2.1 2.1 0 0 0-2-1.6H7v10Z"/></svg>
-                                    <span class="review-vote-label" data-i18n="reviews.dislike">Não gosto</span>
+                                    <span class="review-vote-label" data-i18n="reviews.dislike">Dislike</span>
                                     <span class="review-vote-count">{{ review.dislikes }}</span>
                                 </button>
                                 {% else %}
@@ -160,7 +160,7 @@ Misuki — Reviews
                                                         </button>
                                                         <button type="button" class="review-vote review-vote-dislike{% if reply.user_vote == -1 %} is-active{% endif %}" data-vote="-1" aria-pressed="{{ 'true' if reply.user_vote == -1 else 'false' }}" data-i18n-attr="aria-label:reviews.dislike" title="Dislike">
                                                             <svg class="review-vote-icon review-vote-icon-dislike" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 14V4H4.8A1.8 1.8 0 0 0 3 5.8v6.4A1.8 1.8 0 0 0 4.8 14H7Zm0 0 4.2 7.1a1.9 1.9 0 0 0 3.5-1.1l-.8-4.1h4.6a2.5 2.5 0 0 0 2.4-3.1l-1.7-7.2a2.1 2.1 0 0 0-2-1.6H7v10Z"/></svg>
-                                                            <span class="review-vote-label" data-i18n="reviews.dislike">Não gosto</span>
+                                                            <span class="review-vote-label" data-i18n="reviews.dislike">Dislike</span>
                                                             <span class="review-vote-count">{{ reply.dislikes }}</span>
                                                         </button>
                                                     {% else %}
@@ -178,8 +178,8 @@ Misuki — Reviews
                                         <input type="hidden" name="submission_token" value="{{ submission_token() }}">
                                         <textarea name="reply" maxlength="1000" required data-i18n-attr="placeholder:reviews.reply_placeholder" placeholder="Escreva uma resposta..."></textarea>
                                         <div class="review-reply-actions">
-                                            <button type="submit" class="review-reply-submit" data-i18n="reviews.send_reply">Enviar</button>
-                                            <button type="button" class="review-reply-cancel" data-i18n="reviews.cancel">Cancelar</button>
+                                            <button type="submit" class="review-reply-submit" data-i18n="reviews.send_reply">Send</button>
+                                            <button type="button" class="review-reply-cancel" data-i18n="reviews.cancel">Cancel</button>
                                         </div>
                                     </form>
                                 {% endif %}
@@ -208,8 +208,8 @@ Misuki — Reviews
                                 <form method="POST" action="/reviews/{{ review.id }}/edit" class="review-edit-form" hidden>
                                     <textarea name="review" maxlength="1000" required>{{ review.review }}</textarea>
                                     <div class="review-edit-actions">
-                                        <button type="submit" class="review-edit-save"><span class="review-edit-icon" aria-hidden="true">✓</span><span data-i18n="reviews.save">Guardar</span></button>
-                                        <button type="button" class="review-edit-cancel"><span class="review-edit-icon" aria-hidden="true">×</span><span data-i18n="reviews.cancel">Cancelar</span></button>
+                                        <button type="submit" class="review-edit-save"><span class="review-edit-icon" aria-hidden="true">✓</span><span data-i18n="reviews.save">Save</span></button>
+                                        <button type="button" class="review-edit-cancel"><span class="review-edit-icon" aria-hidden="true">×</span><span data-i18n="reviews.cancel">Cancel</span></button>
                                     </div>
                                 </form>
                             {% endif %}
