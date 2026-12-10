@@ -24,15 +24,15 @@ function createScene(){
     }
 
     const snow=layer.querySelector(".misuki-christmas-snow");
-    const count=window.innerWidth<700?45:85;
+    const count=window.innerWidth<700?32:65;
     for(let i=0;i<count;i++){
         const flake=document.createElement("span");
         flake.className="misuki-snowflake";
         flake.textContent=i%3===0?"❅":(i%3===1?"❄":"❆");
         flake.style.left=(Math.random()*100)+"%";
-        flake.style.fontSize=(Math.random()*11+7)+"px";
+        flake.style.fontSize=(Math.random()*4+9)+"px";
         flake.style.setProperty("--snow-duration",(Math.random()*8+8)+"s");
-        flake.style.setProperty("--snow-delay",(Math.random()*-16)+"s");
+        flake.style.setProperty("--snow-delay",(Math.random()*-12)+"s");
         flake.style.setProperty("--snow-drift",(Math.random()*150-75)+"px");
         flake.style.setProperty("--snow-opacity",(Math.random()*.55+.3).toFixed(2));
         snow.appendChild(flake);
