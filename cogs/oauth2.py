@@ -2385,6 +2385,8 @@ def login():
 
     }
 
+    print(f"🔐 OAuth authorize redirect URI: {DISCORD_LOGIN_REDIRECT_URI!r}")
+
     discord_url = (
 
         f"{DISCORD_OAUTH_URL}?"
@@ -2627,6 +2629,10 @@ def _login_callback_locked():
 
         print(
             response.text
+        )
+        print(
+            f"🔐 OAuth token exchange status={response.status_code} "
+            f"redirect_uri={DISCORD_LOGIN_REDIRECT_URI!r}"
         )
 
         # A Discord authorization code is single-use and can expire quickly.
