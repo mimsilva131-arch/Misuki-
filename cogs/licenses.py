@@ -71,10 +71,12 @@ class LicenseManager(commands.Cog):
             try:
                 pool = await asyncpg.create_pool(
                     url,
+                    # License traffic is bursty; keep at most one idle
+                    # connection so this cog does not hold Neon compute awake.
                     min_size=0,
-                    max_size=3,
-                    max_inactive_connection_lifetime=30,
-                    command_timeout=15,
+                    max_size=1,
+                    max_inactive_connection_lifetime=15,
+                    command_timeout=10,
                 )
                 async with pool.acquire() as connection:
                     await connection.execute("SELECT 1")
