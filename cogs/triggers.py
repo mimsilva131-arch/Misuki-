@@ -12,7 +12,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from dotenv import load_dotenv
-from backend.database_failover import connect_database
+from database_manager import get_connection as connect_database
 
 load_dotenv()
 
