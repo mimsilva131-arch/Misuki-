@@ -7,7 +7,7 @@
     inset:0;
     pointer-events:none;
     overflow:hidden;
-    z-index:2;
+    z-index:50;
     opacity:0;
     visibility:hidden;
     transition:opacity .45s ease;
@@ -133,11 +133,17 @@ body.theme-christmas .hero-icon::before{
 .misuki-christmas-snow{
     position:absolute;
     inset:0;
+    z-index:2;
+}
+
+.misuki-christmas-lights{
+    z-index:3;
+    pointer-events:none;
 }
 
 .misuki-snowflake{
     position:absolute;
-    top:-8vh;
+    top:0;
     color:rgba(235,248,255,.88);
     text-shadow:0 0 7px rgba(190,225,255,.65);
     animation:misuki-snow-fall var(--snow-duration) linear var(--snow-delay) infinite;
@@ -145,7 +151,7 @@ body.theme-christmas .hero-icon::before{
 }
 
 @keyframes misuki-snow-fall{
-    0%{transform:translate3d(0,-8vh,0) rotate(0deg);opacity:0}
+    0%{transform:translate3d(0,-12vh,0) rotate(0deg);opacity:0}
     8%{opacity:var(--snow-opacity)}
     50%{transform:translate3d(var(--snow-drift),52vh,0) rotate(160deg)}
     92%{opacity:var(--snow-opacity)}
@@ -174,9 +180,9 @@ body.theme-christmas .hero-icon::before{
 
 .misuki-christmas-house{
     position:absolute;
-    left:10%;
+    left:9%;
     bottom:39px;
-    width:120px;
+    width:124px;
     height:82px;
     background:#253746;
     border:2px solid rgba(255,255,255,.16);
@@ -187,13 +193,26 @@ body.theme-christmas .hero-icon::before{
 .misuki-christmas-house::before{
     content:"";
     position:absolute;
-    left:-14px;
-    top:-43px;
-    width:145px;
-    height:58px;
+    left:-13px;
+    top:-48px;
+    width:150px;
+    height:62px;
     background:#334c5e;
     clip-path:polygon(50% 0,100% 100%,0 100%);
-    border-bottom:5px solid #e8f4fa;
+    border-bottom:6px solid #e8f4fa;
+    filter:drop-shadow(0 3px 3px rgba(0,0,0,.22));
+}
+
+.misuki-christmas-house::after{
+    content:"";
+    position:absolute;
+    right:18px;
+    top:-36px;
+    width:13px;
+    height:28px;
+    background:#1b2b37;
+    border:2px solid rgba(255,255,255,.10);
+    box-shadow:0 -4px 0 #e8f4fa;
 }
 
 .misuki-christmas-window{
@@ -326,4 +345,99 @@ body.theme-christmas .hero-icon::before{
 @media(prefers-reduced-motion:reduce){
     .misuki-snowflake,
     .misuki-christmas-light{animation:none}
+}
+
+
+/* ---------------------------------------------------------
+   Christmas layering and composition
+   Keep the decorative layer above the page background, but
+   keep real site chrome readable and visually in front of it.
+--------------------------------------------------------- */
+
+body.theme-christmas main,
+body.theme-christmas footer{
+    position:relative;
+    z-index:60;
+}
+
+body.theme-christmas footer{
+    background:
+        linear-gradient(
+            to bottom,
+            rgba(7,16,25,.94),
+            rgba(5,12,19,.98)
+        );
+    border-top-color:rgba(220,240,255,.16);
+    box-shadow:0 -18px 45px rgba(0,0,0,.24);
+    backdrop-filter:blur(8px);
+    -webkit-backdrop-filter:blur(8px);
+}
+
+body.theme-christmas footer .footer-copy,
+body.theme-christmas footer .footer-links,
+body.theme-christmas footer a{
+    color:#e8f4ff;
+    text-shadow:0 1px 2px rgba(0,0,0,.35);
+}
+
+body.theme-christmas footer a:hover{
+    color:#ffffff;
+}
+
+.misuki-christmas-scene{
+    z-index:1;
+    pointer-events:none;
+}
+
+.misuki-christmas-house{
+    z-index:2;
+}
+
+.misuki-christmas-snowman{
+    z-index:3;
+}
+
+.misuki-christmas-ground{
+    z-index:1;
+}
+
+/* A single subtle cable makes the individual lights read as one
+   coherent decoration instead of a floating row of objects. */
+.misuki-christmas-lights::before{
+    content:"";
+    position:absolute;
+    left:0;
+    right:0;
+    top:3px;
+    height:2px;
+    border-radius:999px;
+    background:rgba(30,40,48,.75);
+    box-shadow:0 1px 0 rgba(255,255,255,.08);
+}
+
+.misuki-christmas-light{
+    z-index:1;
+}
+
+/* Keep the scene anchored to the bottom edge and leave a safe gap
+   so it cannot visually fight with the footer. */
+@media(max-width:700px){
+    .misuki-christmas-scene{
+        height:min(29vh,220px);
+    }
+
+    .misuki-christmas-house{
+        bottom:28px;
+    }
+
+    .misuki-christmas-snowman{
+        bottom:27px;
+    }
+}
+
+@media(prefers-reduced-motion:reduce){
+    body.theme-christmas footer{
+        backdrop-filter:none;
+        -webkit-backdrop-filter:none;
+    }
 }

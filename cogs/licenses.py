@@ -16,6 +16,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from cogs.utility import get_server_translation
+from database_manager import check_primary, status as database_failover_status
 
 
 # =========================================================
@@ -57,10 +58,11 @@ class LicenseManager(commands.Cog):
 
     async def create_database(self):
 
-        urls = [
-            url for url in (DATABASE_URL, FALLBACK_DATABASE_URL)
-            if url
-        ]
+        failover = database_failover_status()
+        if failover.get("active") == "fallback":
+            urls = [url for url in (FALLBACK_DATABASE_URL, DATABASE_URL) if url]
+        else:
+            urls = [url for url in (DATABASE_URL, FALLBACK_DATABASE_URL) if url]
         if not urls:
             raise RuntimeError("No license database connection string is configured.")
 
@@ -69,9 +71,12 @@ class LicenseManager(commands.Cog):
             try:
                 pool = await asyncpg.create_pool(
                     url,
-                    min_size=1,
-                    max_size=5,
-                    command_timeout=15,
+                    # License traffic is bursty; keep at most one idle
+                    # connection so this cog does not hold Neon compute awake.
+                    min_size=0,
+                    max_size=1,
+                    max_inactive_connection_lifetime=15,
+                    command_timeout=10,
                 )
                 async with pool.acquire() as connection:
                     await connection.execute("SELECT 1")
@@ -191,7 +196,8 @@ class LicenseManager(commands.Cog):
             await self.create_database()
 
             print(
-                "🗄️ LicenseManager conectado ao Neon."
+                "🗄️ LicenseManager conectado à base ativa "
+                f"({self.active_database_url.split('@')[-1].split('/')[0] if self.active_database_url else 'unknown'})."
             )
 
         except Exception as error:
@@ -277,6 +283,10 @@ class LicenseManager(commands.Cog):
                 raise
             except Exception as error:
                 print(f"⚠️ License expiration worker paused while PostgreSQL is unavailable: {error}")
+                try:
+                    await asyncio.to_thread(check_primary)
+                except Exception:
+                    pass
                 retry_delay = min(max(retry_delay * 2, 600), 900)
                 if self.pool is not None:
                     try:
@@ -295,6 +305,10 @@ class LicenseManager(commands.Cog):
             pass
         self.pool = None
         self.active_database_url = ""
+        try:
+            await asyncio.to_thread(check_primary)
+        except Exception as error:
+            print(f"License failover probe failed: {type(error).__name__}: {error}")
         await self.create_database()
 
     # =====================================================

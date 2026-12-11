@@ -1179,7 +1179,7 @@ class Config(commands.Cog):
                     "play", "voicetest", "pause", "resume", "skip", "stop",
                     "queue", "nowplaying", "loop", "leave"
                 }),
-                ("🛠️ Maintenance & Diagnostics", {"maintenance", "pushtest", "diagnose"}),
+                ("🛠️ Maintenance & Diagnostics", {"maintenance", "diagnose"}),
             ]
 
             category_lookup = {}

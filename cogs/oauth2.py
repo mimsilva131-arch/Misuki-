@@ -2,6 +2,8 @@ import os
 import random
 import secrets
 import time
+import threading
+import hashlib
 
 from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor
@@ -251,6 +253,11 @@ app.config[
 
 discord_http = requests.Session()
 
+# Discord authorization codes are single-use. Prevent two near-simultaneous
+# callback requests (for example a browser retry) from exchanging the same
+# code twice on the single Render instance.
+oauth_callback_lock = threading.Lock()
+
 
 # =========================================================
 # DATABASE CONNECTION POOL
@@ -450,6 +457,25 @@ def create_database():
                 # Keeping IF NOT EXISTS here makes the web side
                 # safe even if Flask starts before the bot.
                 #
+
+                cursor.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS oauth_callback_claims (
+
+                        code_hash TEXT PRIMARY KEY,
+
+                        created_at DOUBLE PRECISION NOT NULL
+                    )
+                    """
+                )
+
+                cursor.execute(
+                    """
+                    DELETE FROM oauth_callback_claims
+                    WHERE created_at < %s
+                    """,
+                    (time.time() - 600,)
+                )
 
                 cursor.execute(
                     """
@@ -2359,6 +2385,8 @@ def login():
 
     }
 
+    print(f"🔐 OAuth authorize redirect URI: {DISCORD_LOGIN_REDIRECT_URI!r}")
+
     discord_url = (
 
         f"{DISCORD_OAUTH_URL}?"
@@ -2395,6 +2423,53 @@ def login():
 @app.route("/login/callback")
 def login_callback():
 
+    # Never cache OAuth callback responses. Browser/privacy-layer prefetches
+    # must not turn a duplicate callback into a visible 400 page.
+    response = _login_callback_entry()
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    return response
+
+
+def _login_callback_entry():
+
+    # The authorization code returned by Discord is single-use. Serialize
+    # callback handling so duplicate browser/network requests cannot race
+    # each other and make the second request fail with invalid_grant.
+    if not oauth_callback_lock.acquire(blocking=False):
+        return redirect("/login")
+
+    try:
+        return _login_callback_locked()
+    finally:
+        oauth_callback_lock.release()
+
+
+def _release_oauth_callback_claim(code_hash):
+
+    try:
+
+        with database_connection() as connection:
+
+            with connection.cursor() as cursor:
+
+                cursor.execute(
+                    """
+                    DELETE FROM oauth_callback_claims
+                    WHERE code_hash = %s
+                    """,
+                    (code_hash,)
+                )
+
+            connection.commit()
+
+    except Exception as error:
+
+        print(f"⚠️ Could not release OAuth callback claim: {error}")
+
+
+def _login_callback_locked():
+
     error = request.args.get(
         "error"
     )
@@ -2421,16 +2496,6 @@ def login_callback():
         "state"
     )
 
-    if not verify_oauth_state(
-        state
-    ):
-
-        return error_page(
-            "❌ OAuth2 Error",
-            "Invalid or expired OAuth2 state.",
-            400
-        )
-
     code = request.args.get(
         "code"
     )
@@ -2442,6 +2507,59 @@ def login_callback():
             "No authorization code was received.",
             400
         )
+
+    # Authorization codes are single-use. Check the shared claim store
+    # before validating the session state so a duplicate callback that
+    # arrives after the successful callback can be handled idempotently.
+    code_hash = hashlib.sha256(code.encode("utf-8")).hexdigest()
+    try:
+        with database_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT code_hash
+                    FROM oauth_callback_claims
+                    WHERE code_hash = %s
+                    """,
+                    (code_hash,)
+                )
+                already_claimed = cursor.fetchone()
+
+                if already_claimed:
+                    print("ℹ️ Duplicate OAuth callback ignored; login was already completed.")
+                    return redirect("/dashboard")
+
+                if not verify_oauth_state(state):
+                    session.pop("oauth_state", None)
+                    session.pop("oauth_state_expires_at", None)
+                    return redirect("/login")
+
+                cursor.execute(
+                    """
+                    INSERT INTO oauth_callback_claims
+                    (code_hash, created_at)
+                    VALUES (%s, %s)
+                    ON CONFLICT (code_hash) DO NOTHING
+                    RETURNING code_hash
+                    """,
+                    (code_hash, time.time())
+                )
+                claimed = cursor.fetchone()
+            connection.commit()
+
+        if not claimed:
+            print("ℹ️ Duplicate OAuth callback ignored; another instance completed the login.")
+            return redirect("/dashboard")
+
+    except Exception as claim_error:
+        print(f"⚠️ OAuth callback claim unavailable: {claim_error}")
+
+        # If the shared claim store is unavailable, preserve the normal
+        # session-state protection instead of bypassing OAuth validation.
+        if not verify_oauth_state(state):
+            session.pop("oauth_state", None)
+            session.pop("oauth_state_expires_at", None)
+            return redirect("/login")
 
     if not CLIENT_ID or not CLIENT_SECRET:
 
@@ -2478,6 +2596,8 @@ def login_callback():
 
     }
 
+    print(f"🔎 OAuth stage=token_exchange_start code_hash={code_hash[:12]}", flush=True)
+
     try:
 
         response = discord_http.post(
@@ -2498,7 +2618,8 @@ def login_callback():
     except requests.RequestException as error:
 
         print(
-            f"❌ Discord token request error: {error}"
+            f"❌ OAuth stage=token_exchange_request_error error={error!r}",
+            flush=True
         )
 
         return error_page(
@@ -2507,19 +2628,53 @@ def login_callback():
             500
         )
 
+    print(
+        f"🔎 OAuth stage=token_exchange_response status={response.status_code} "
+        f"redirect_uri={DISCORD_LOGIN_REDIRECT_URI!r}",
+        flush=True
+    )
+
     if response.status_code != 200:
 
-        print(
-            "❌ LOGIN token exchange failed:"
-        )
+        # Keep the claim briefly so a duplicate browser request cannot
+        # immediately re-exchange the same single-use code.
+        try:
+            safe_error = response.json().get("error")
+            safe_description = response.json().get("error_description")
+        except ValueError:
+            safe_error = None
+            safe_description = None
 
         print(
-            response.text
+            f"❌ OAuth stage=token_exchange_failed status={response.status_code} "
+            f"error={safe_error!r} description={safe_description!r}",
+            flush=True
         )
+
+        session.pop("oauth_state", None)
+        session.pop("oauth_state_expires_at", None)
+
+        if response.status_code == 400:
+            return redirect("/login")
 
         return error_page(
             "❌ OAuth2 Error",
-            "Discord rejected the authorization code.",
+            "Discord rejected the authorization request. Please try logging in again.",
+            400
+        )
+
+        # A Discord authorization code is single-use and can expire quickly.
+        # Do not leave a stale OAuth state behind after a rejected exchange;
+        # send the user through a fresh authorization flow instead.
+        session.pop("oauth_state", None)
+        session.pop("oauth_state_expires_at", None)
+
+        if response.status_code == 400:
+            return redirect("/login")
+
+        return error_page(
+            "❌ OAuth2 Error",
+            "Discord rejected the authorization request. Please try logging in again.",
             400
         )
 
@@ -2528,6 +2683,8 @@ def login_callback():
         token_json = response.json()
 
     except ValueError:
+
+        _release_oauth_callback_claim(code_hash)
 
         return error_page(
             "❌ OAuth2 Error",
@@ -2540,6 +2697,8 @@ def login_callback():
     )
 
     if not access_token:
+
+        _release_oauth_callback_claim(code_hash)
 
         return error_page(
             "❌ OAuth2 Error",
@@ -2568,6 +2727,8 @@ def login_callback():
             f"❌ User request error: {error}"
         )
 
+        _release_oauth_callback_claim(code_hash)
+
         return error_page(
             "❌ OAuth2 Error",
             "Failed to retrieve your Discord account.",
@@ -2575,6 +2736,8 @@ def login_callback():
         )
 
     if user_response.status_code != 200:
+
+        _release_oauth_callback_claim(code_hash)
 
         return error_page(
             "❌ OAuth2 Error",
@@ -2587,6 +2750,8 @@ def login_callback():
         user = user_response.json()
 
     except ValueError:
+
+        _release_oauth_callback_claim(code_hash)
 
         return error_page(
             "❌ OAuth2 Error",
