@@ -16,6 +16,7 @@ import json
 import hashlib
 import os
 import re
+import ipaddress
 import socket
 import subprocess
 import threading
@@ -102,15 +103,25 @@ def status() -> dict:
 
 
 def _normalize_pg_url(url: str) -> str:
-    """Normalize libpq URL parameters that can break hostname-based connections.
+    """Normalize connection URLs before any urllib/libpq parsing.
 
-    Supabase/Render connection strings may contain a hostaddr query parameter.
-    libpq requires hostaddr to be a literal IP address; a hostname there causes
-    the exact "'...supabase.co' does not appear to be an IPv4 or IPv6 address"
-    failure. The hostname in the URL itself is sufficient, so remove hostaddr
-    and let libpq resolve it normally.
+    Some Supabase connection strings can arrive with a DNS hostname wrapped in
+    brackets, e.g. [db.example.supabase.co]. Python's urlsplit treats brackets
+    as an IPv6-only syntax and raises before we can even reach psycopg2.
+    Remove brackets only when the bracketed value is not a real IP address.
     """
-    parsed = urlsplit(url)
+    raw = str(url or "").strip()
+
+    def unbracket_dns_host(match):
+        value = match.group(1)
+        try:
+            ipaddress.ip_address(value)
+            return "[" + value + "]"
+        except ValueError:
+            return value
+
+    raw = re.sub(r"\\[([^\\]]+)\\]", unbracket_dns_host, raw)
+    parsed = urlsplit(raw)
     query = [
         (key, value)
         for key, value in parse_qsl(parsed.query, keep_blank_values=True)
