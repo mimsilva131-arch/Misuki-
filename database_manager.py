@@ -203,7 +203,8 @@ def _connect_fallback(application_name: str):
             return _connect_managed(url, application_name)
         except Exception as exc:
             last_error = exc
-            print(f"⚠️ Fallback database route failed: {type(exc).__name__}")
+            safe_error = str(exc).replace("\n", " ")[:500]
+            print(f"⚠️ Fallback database route failed: {type(exc).__name__}: {safe_error}", flush=True)
     raise last_error or RuntimeError("Fallback database connection is not configured.")
 def _query_text(query):
     if isinstance(query, bytes):
