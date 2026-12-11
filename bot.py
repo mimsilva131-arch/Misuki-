@@ -11,12 +11,11 @@ import uuid
 import math
 
 import discord
-import psycopg2
-
 from discord.ext import commands
 from dotenv import load_dotenv
 
 from cogs.utility import get_server_translation, get_bot_permissions_for_interaction
+from database_manager import get_connection as _failover_get_connection
 
 
 load_dotenv(override=False)
@@ -446,7 +445,7 @@ def get_uptime():
 def get_database_connection():
     if not DATABASE_URL:
         raise RuntimeError("DATABASE_URL não está configurado.")
-    return psycopg2.connect(DATABASE_URL, connect_timeout=10)
+    return _failover_get_connection(application_name="misuki-bot")
 
 
 def initialize_statistics_database():
