@@ -130,16 +130,6 @@ def _connect(url: str, *, application_name: str = "misuki-db", logging=False):
         connection_factory=FailoverConnection if logging else BaseConnection,
         cursor_factory=FailoverCursor if logging else BaseCursor,
     )
-    if not url:
-        raise RuntimeError("Database connection string is not configured.")
-    return psycopg2.connect(
-        url,
-        sslmode="require",
-        connect_timeout=_CONNECT_TIMEOUT,
-        application_name=application_name,
-        connection_factory=FailoverConnection if logging else BaseConnection,
-        cursor_factory=FailoverCursor if logging else BaseCursor,
-    )
 
 
 def _set_statement_timeout(conn, milliseconds=None):
@@ -161,21 +151,47 @@ def _fallback_connection_urls():
     6543 only as a last-resort application route.
     """
     urls = []
-    for raw in (POOLER_URL, FALLBACK_URL):
+
+    # Prefer the explicitly configured fallback database first. This avoids
+    # sending emergency traffic through a misconfigured pooler and also makes
+    # Backup A seeding deterministic when Neon is already over quota.
+    if FALLBACK_URL:
+        urls.append(FALLBACK_URL)
+
+    for raw in (POOLER_URL,):
         if not raw:
             continue
-        # A persistent Render process requires Supabase session semantics.
-        # If the configured pooler URL points at transaction mode (6543),
-        # normalize it to session mode (5432) for failover/recovery work.
-        # Keep the original route only as a last resort.
-        if ".pooler.supabase.com" in raw and ":6543" in raw:
-            session = raw.replace(":6543", ":5432", 1)
-            urls.append(session)
+
+        # Supabase shared-pooler usernames must include the project ref:
+        # postgres.<project-ref>. A plain "postgres" username produces
+        # "tenant/user postgres.<project-ref> not found".
+        parsed = urlsplit(raw)
+        if ".pooler.supabase.com" in (parsed.hostname or ""):
+            user = unquote(parsed.username or "")
+            if user and "." not in user:
+                fallback_host = urlsplit(FALLBACK_URL).hostname or ""
+                match = re.match(r"^db\.([a-z0-9]+)\.supabase\.co$", fallback_host)
+                if match:
+                    project_ref = match.group(1)
+                    password = parsed.password
+                    userinfo = quote(f"{user}.{project_ref}", safe="")
+                    if password is not None:
+                        userinfo += ":" + quote(unquote(password), safe="")
+                    netloc = f"{userinfo}@{parsed.hostname}"
+                    if parsed.port:
+                        netloc += f":{parsed.port}"
+                    raw = urlunsplit((parsed.scheme, netloc, parsed.path, parsed.query, parsed.fragment))
+
+        # A persistent Render process needs session semantics, so prefer 5432
+        # for the shared pooler and keep 6543 only as a last resort.
+        if ".pooler.supabase.com" in (urlsplit(raw).hostname or "") and ":6543" in raw:
+            urls.append(raw.replace(":6543", ":5432", 1))
             urls.append(raw)
         else:
             urls.append(raw)
-            if ".pooler.supabase.com" in raw and ":5432" in raw:
+            if ".pooler.supabase.com" in (urlsplit(raw).hostname or "") and ":5432" in raw:
                 urls.append(raw.replace(":5432", ":6543", 1))
+
     return list(dict.fromkeys(urls))
 
 
