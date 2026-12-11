@@ -44,7 +44,7 @@ FALLBACK_URL = (
 POOLER_URL = (os.getenv("SUPABASE_POOLER_URL") or "").strip()
 
 
-_HEALTH_TTL = float(os.getenv("DATABASE_FAILOVER_HEALTH_TTL", "5"))
+_HEALTH_TTL = float(os.getenv("DATABASE_FAILOVER_HEALTH_TTL", "60"))
 _FAILURE_THRESHOLD = max(1, int(os.getenv("DATABASE_FAILOVER_FAILURE_THRESHOLD", "1")))
 _CONNECT_TIMEOUT = max(2, int(os.getenv("DATABASE_CONNECT_TIMEOUT", "5")))
 _SNAPSHOT_TIMEOUT_MS = max(10000, int(os.getenv("DATABASE_FAILOVER_SNAPSHOT_TIMEOUT_MS", "30000")))
@@ -656,6 +656,37 @@ def _prepare_backup_a():
                     pass
 
 
+def _seed_backup_a_from_fallback():
+    """Seed Backup A from the last reachable fallback state if Neon is already unavailable."""
+    if not FALLBACK_URL:
+        return False
+
+    fallback = None
+    try:
+        fallback = _connect_fallback("misuki-backup-a-fallback-seed")
+        _set_statement_timeout(fallback)
+        _ensure_failover_metadata(fallback)
+        tables = _public_tables(fallback)
+        if not tables:
+            raise RuntimeError("Fallback public schema has no application tables.")
+
+        _snapshot_public_schema_same_connection(fallback, "misuki_backup_a", tables)
+        with _lock:
+            _state["a_ready"] = True
+            _state["generation"] = "A"
+        print("🛟 Backup A seeded from the last reachable fallback state; Neon was already unavailable.", flush=True)
+        return True
+    except Exception as exc:
+        print(f"⚠️ Could not seed Backup A from fallback: {type(exc).__name__}: {exc}", flush=True)
+        return False
+    finally:
+        if fallback:
+            try:
+                fallback.close()
+            except Exception:
+                pass
+
+
 def _promote_backup_b():
     if not FALLBACK_URL:
         return False
@@ -735,8 +766,10 @@ def activate_emergency() -> bool:
 
     if failures < _FAILURE_THRESHOLD:
         return False
-    if not a_ready and not _prepare_backup_a():
-        return False
+    if not a_ready:
+        if not _prepare_backup_a():
+            if not _seed_backup_a_from_fallback():
+                return False
     return _promote_backup_b()
 
 
