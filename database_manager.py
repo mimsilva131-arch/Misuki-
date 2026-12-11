@@ -51,6 +51,11 @@ FALLBACK_URL = (
 POOLER_URL = (os.getenv("SUPABASE_POOLER_URL") or "").strip()
 
 
+# Serialize failover/recovery operations so the background health monitor and
+# the controlled Test validator can never mutate Backup A/B/C concurrently.
+_FAILOVER_OPERATION_LOCK = threading.RLock()
+
+
 _HEALTH_TTL = float(os.getenv("DATABASE_FAILOVER_HEALTH_TTL", "60"))
 _FAILURE_THRESHOLD = max(1, int(os.getenv("DATABASE_FAILOVER_FAILURE_THRESHOLD", "1")))
 _CONNECT_TIMEOUT = max(2, int(os.getenv("DATABASE_CONNECT_TIMEOUT", "5")))
@@ -208,7 +213,7 @@ def _fallback_connection_urls():
         return _normalize_pg_url(raw)
 
     urls = []
-    for raw in (FALLBACK_URL, POOLER_URL):
+    for raw in (POOLER_URL, FALLBACK_URL):
         if not raw:
             continue
         normalized = normalize_route(raw)
@@ -841,24 +846,34 @@ def _promote_backup_b():
 
 
 def activate_emergency() -> bool:
-    with _lock:
-        if _state["active"] == "fallback":
-            return True
-        failures = _state["consecutive_failures"]
-        a_ready = _state["a_ready"]
+    # Only one caller may create/modify Backup A or promote Backup B at a time.
+    # This prevents a health probe racing the controlled Test validator and
+    # creating PostgreSQL deadlocks on the fallback database.
+    with _FAILOVER_OPERATION_LOCK:
+        with _lock:
+            if _state["active"] == "fallback":
+                return True
+            failures = _state["consecutive_failures"]
+            a_ready = _state["a_ready"]
 
-    if failures < _FAILURE_THRESHOLD:
-        return False
-    # The primary has already failed. Do not spend another connection attempt
-    # against Neon just to create A; seed A from the last reachable fallback
-    # state and promote B in the same emergency cycle.
-    if not a_ready and not _seed_backup_a_from_fallback():
-        return False
-    return _promote_backup_b()
+        if failures < _FAILURE_THRESHOLD:
+            return False
+        # The primary has already failed. Do not spend another connection attempt
+        # against Neon just to create A; seed A from the last reachable fallback
+        # state and promote B in the same emergency cycle.
+        if not a_ready and not _seed_backup_a_from_fallback():
+            return False
+        return _promote_backup_b()
 
 
 def check_primary() -> bool:
     global _TEST_FAILURE_COUNT, _FORCE_BACKUP_A_DONE
+    # In full controlled Test mode, the validator exclusively owns failover
+    # state. This early guard also closes the startup race before its worker
+    # has set _CONTROLLED_TEST_RUNNING.
+    if (os.getenv("MISUKI_FAILOVER_TEST_MODE") or "").strip().lower() == "full":
+        with _lock:
+            return _state["active"] == "primary"
     # Deterministic validation owns the failover state while it is running.
     # The background health monitor must not inject real probes or mutate A/B/C
     # during the controlled test.
@@ -1054,39 +1069,42 @@ def _rebuild_primary_from_fallback():
                     pass
 
 def try_recover_primary() -> bool:
-    with _lock:
-        if _state["active"] != "fallback" or _state["recovery_in_progress"]:
-            return _state["active"] == "primary"
-        _state["recovery_in_progress"] = True
-
-    try:
-        if not PRIMARY_URL:
-            return False
-
-        print("🧪 Recovery check: probing Neon with managed connection.", flush=True)
-        with _connect_managed(PRIMARY_URL, "misuki-primary-recovery-check") as conn:
-            _set_statement_timeout(conn, 10000)
-            with conn.cursor(cursor_factory=BaseCursor) as cur:
-                cur.execute("SELECT 1")
-                cur.fetchone()
-        print("🧪 Recovery check: Neon is reachable; starting C rebuild.", flush=True)
-
-        if not _rebuild_primary_from_fallback():
-            return False
-
+    # Serialize recovery against promotion/deletion so Backup C can never race
+    # Backup B promotion on the same fallback database.
+    with _FAILOVER_OPERATION_LOCK:
         with _lock:
-            _state["active"] = "primary"
-            _state["consecutive_failures"] = 0
-            _state["last_primary_ok"] = time.time()
-            _state["last_primary_failure"] = 0.0
-            _state["emergency_started"] = 0.0
-            _state["generation"] = "C"
-            _state["b_ready"] = True
-        print("🟢 Neon restored from Backup C (Backup B + Emergency Journal).", flush=True)
-        return True
-    finally:
-        with _lock:
-            _state["recovery_in_progress"] = False
+            if _state["active"] != "fallback" or _state["recovery_in_progress"]:
+                return _state["active"] == "primary"
+            _state["recovery_in_progress"] = True
+
+        try:
+            if not PRIMARY_URL:
+                return False
+
+            print("🧪 Recovery check: probing Neon with managed connection.", flush=True)
+            with _connect_managed(PRIMARY_URL, "misuki-primary-recovery-check") as conn:
+                _set_statement_timeout(conn, 10000)
+                with conn.cursor(cursor_factory=BaseCursor) as cur:
+                    cur.execute("SELECT 1")
+                    cur.fetchone()
+            print("🧪 Recovery check: Neon is reachable; starting C rebuild.", flush=True)
+
+            if not _rebuild_primary_from_fallback():
+                return False
+
+            with _lock:
+                _state["active"] = "primary"
+                _state["consecutive_failures"] = 0
+                _state["last_primary_ok"] = time.time()
+                _state["last_primary_failure"] = 0.0
+                _state["emergency_started"] = 0.0
+                _state["generation"] = "C"
+                _state["b_ready"] = True
+            print("🟢 Neon restored from Backup C (Backup B + Emergency Journal).", flush=True)
+            return True
+        finally:
+            with _lock:
+                _state["recovery_in_progress"] = False
 
 
 def get_connection(*, application_name: str = "misuki"):
