@@ -8913,7 +8913,11 @@ def cookies_page():
 # =========================================================
 
 HEALTH_HISTORY_FILE = os.path.join(BASE_DIR, "data", "health_history.json")
-HEALTH_DB_CACHE_TTL = 30
+# Health is status-reporting only. It must not ping Neon on every /health
+# request, because even a tiny periodic probe keeps a 0.25 CU compute awake and
+# can consume the entire Free-plan monthly allowance. Database availability is
+# updated by real application DB operations/failover events instead.
+HEALTH_DB_CACHE_TTL = 120
 
 # Reconstructed health snapshots that were verified from Render logs after the
 # original local history was lost during a deploy. These form the baseline for
@@ -8937,20 +8941,20 @@ def _check_health_database():
         return _health_db_cache["status"]
 
     try:
-        # Health must actively exercise the failover coordinator. Merely
-        # opening a managed connection is not enough to detect a primary
-        # outage when no other request touches PostgreSQL.
-        primary_ok = check_primary()
+        # Do not open a Neon connection from /health. The health page can be
+        # polled frequently by browsers/monitors; probing here would prevent
+        # Neon from suspending and waste Free-plan CU-hours. Real database
+        # operations update the coordinator state and therefore remain the
+        # authoritative failover signal.
         failover = database_failover_status()
-        if primary_ok:
+        if failover.get("active") == "fallback" and failover.get("b_ready"):
             status = "operational"
-        elif failover.get("active") == "fallback" and failover.get("b_ready"):
-            # Supabase B is an operational database during emergency mode.
-            status = "operational"
-        else:
+        elif failover.get("last_primary_failure", 0) and not failover.get("last_primary_ok", 0):
             status = "down"
+        else:
+            status = "operational"
     except Exception as error:
-        print(f"⚠️ Health database/failover check failed: {error}")
+        print(f"⚠️ Health database/failover status read failed: {error}")
         status = "down"
 
     _health_db_cache["checked_at"] = now
