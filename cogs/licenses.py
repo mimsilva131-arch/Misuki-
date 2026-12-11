@@ -73,6 +73,7 @@ class LicenseManager(commands.Cog):
                     url,
                     min_size=0,
                     max_size=3,
+                    max_inactive_connection_lifetime=30,
                     command_timeout=15,
                 )
                 async with pool.acquire() as connection:
@@ -193,7 +194,8 @@ class LicenseManager(commands.Cog):
             await self.create_database()
 
             print(
-                "🗄️ LicenseManager conectado ao Neon."
+                "🗄️ LicenseManager conectado à base ativa "
+                f"({self.active_database_url.split('@')[-1].split('/')[0] if self.active_database_url else 'unknown'})."
             )
 
         except Exception as error:
