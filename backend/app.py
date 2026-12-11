@@ -658,42 +658,19 @@ def _database_is_available():
 
 @app.before_request
 def database_availability_guard():
-    """Redirect normal site pages to the standalone database error page."""
-    path = request.path
+    """Record database availability without taking the whole website offline.
 
-    # The error page and its assets must remain reachable while PostgreSQL is down.
-    excluded_paths = {
-        "/database-error",
-        "/health",
-        "/manifest.json",
-        "/service-worker.js",
-        "/app",
-        "/api/health",
-        "/call",
-        "/api/bot-status",
-        "/api/notifications/public-key",
-        "/api/notifications/subscribe",
-        "/maintenance",
-        "/api/maintenance",
-        "/installed-app",
-        # The standalone app must remain usable while PostgreSQL is unavailable.
-        # Its app APIs use Discord/session data and handle database failures themselves.
-    }
-
-    if path.startswith("/api/app/"):
-        return None
-
-    if (
-        path in excluded_paths
-        or path.startswith("/css/")
-        or path.startswith("/js/")
-        or path.startswith("/assets/")
-        or path.startswith("/static/")
-    ):
-        return None
-
-    if not _database_is_available():
-        return redirect("/database-error", code=302)
+    PostgreSQL is a dependency of individual services, not of the entire
+    website. Neon may be unavailable while the Supabase fallback is healthy,
+    and even if both databases fail, static/public pages should remain
+    accessible. Database-dependent endpoints are responsible for reporting
+    their own degraded state.
+    """
+    try:
+        g.database_available = _database_is_available()
+    except Exception as error:
+        print(f"⚠️ Could not determine database availability: {error}")
+        g.database_available = False
 
     return None
 
@@ -5921,7 +5898,9 @@ def statistics():
     # DATABASE STATUS
     # =====================================================
 
-    database_ok = True
+    # The site itself is not gated by PostgreSQL. Report database health
+    # independently so only database-dependent functionality is degraded.
+    database_ok = bool(getattr(g, "database_available", _database_is_available()))
 
 
     # -----------------------------------------------------
@@ -6017,16 +5996,9 @@ def statistics():
 
 
     if database_ok:
-
-        statistics_data[
-            "database_status"
-        ] = "Operational"
-
+        statistics_data["database_status"] = "Operational"
     else:
-
-        statistics_data[
-            "database_status"
-        ] = "Error"
+        statistics_data["database_status"] = "Error"
 
 # =====================================================
 # ADMIN SERVER INFORMATION
