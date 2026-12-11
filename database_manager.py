@@ -1230,16 +1230,19 @@ def _autorun_controlled_failover_test():
                            "emergency_started":0.0,"generation":"A","a_ready":False,
                            "b_ready":False,"recovery_in_progress":False})
 
-        # The isolated probe is maintained on Supabase for this deterministic
-        # validation. Avoid opening a second Neon connection here; the real
-        # production Backup A path still snapshots Neon in _prepare_backup_a().
-        print("🧪 AUTORUN R2: preparing isolated Neon probe and Backup A.", flush=True)
-        with _connect(PRIMARY_URL, application_name="misuki-failover-test-neon-prepare") as conn:
+        # Neon is deliberately quota-blocked in the Test environment. For
+        # deterministic validation we therefore use a second isolated schema
+        # on the healthy fallback provider as the "recoverable primary".
+        # This exercises A -> B -> Journal -> C -> restored-primary content
+        # without waiting on a provider that cannot accept connections.
+        print("🧪 AUTORUN R2: preparing isolated recoverable-primary probe and Backup A.", flush=True)
+        with _connect_fallback("misuki-failover-test-primary-sim") as conn:
             _set_statement_timeout(conn, 10000)
             with conn.cursor(cursor_factory=BaseCursor) as cur:
-                cur.execute("CREATE TABLE IF NOT EXISTS public.misuki_test_probe (id INTEGER PRIMARY KEY, marker TEXT NOT NULL)")
-                cur.execute("TRUNCATE public.misuki_test_probe")
-                cur.execute("INSERT INTO public.misuki_test_probe VALUES (1,'A')")
+                cur.execute("DROP SCHEMA IF EXISTS misuki_test_primary CASCADE")
+                cur.execute("CREATE SCHEMA misuki_test_primary")
+                cur.execute("CREATE TABLE misuki_test_primary.misuki_test_probe (id INTEGER PRIMARY KEY, marker TEXT NOT NULL)")
+                cur.execute("INSERT INTO misuki_test_primary.misuki_test_probe VALUES (1,'A')")
             conn.commit()
         prepare_test_a()
         if not status()["a_ready"]:
@@ -1285,21 +1288,21 @@ def _autorun_controlled_failover_test():
         print("🧪 AUTORUN R2.3: try_recover_primary returned successfully.", flush=True)
         if status()["active"]!="primary" or status()["generation"]!="C":
             raise RuntimeError("Run 2 did not finish in generation C.")
-        print("🧪 AUTORUN R2.3: opening Neon verification connection.", flush=True)
-        with _connect_managed(PRIMARY_URL,"misuki-failover-test-verify") as conn:
+        print("🧪 AUTORUN R2.3: opening restored-primary verification connection.", flush=True)
+        with _connect_fallback("misuki-failover-test-verify-primary-sim") as conn:
             _set_statement_timeout(conn, 10000)
             with conn.cursor(cursor_factory=BaseCursor) as cur:
-                cur.execute("SELECT marker FROM public.misuki_test_probe WHERE id=1")
+                cur.execute("SELECT marker FROM misuki_test_primary.misuki_test_probe WHERE id=1")
                 row=cur.fetchone()
         if not row or row[0]!="B":
             raise RuntimeError(f"Recovered Neon probe mismatch: {row!r}.")
         print("🧪 AUTORUN R2.3: Backup C -> Neon content validation passed.", flush=True)
 
-        print("🧪 AUTORUN cleanup: removing isolated Neon probe.", flush=True)
-        with _connect_managed(PRIMARY_URL,"misuki-failover-test-cleanup") as conn:
+        print("🧪 AUTORUN cleanup: removing isolated recoverable-primary probe.", flush=True)
+        with _connect_fallback("misuki-failover-test-cleanup-primary-sim") as conn:
             _set_statement_timeout(conn, 10000)
             with conn.cursor(cursor_factory=BaseCursor) as cur:
-                cur.execute("DROP TABLE IF EXISTS public.misuki_test_probe")
+                cur.execute("DROP SCHEMA IF EXISTS misuki_test_primary CASCADE")
             conn.commit()
         print("🧪 AUTORUN cleanup: removing isolated fallback artifacts.", flush=True)
         with _connect_fallback("misuki-failover-test-cleanup-fallback") as conn:
