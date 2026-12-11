@@ -182,6 +182,10 @@ def _fallback_connection_urls():
         if not raw:
             return ""
 
+        # Normalize bracketed DNS hosts before urlsplit(). Python treats
+        # bracketed authorities as IPv6 syntax and can raise ValueError for
+        # a normal Supabase DNS hostname such as [db.<project>.supabase.co].
+        raw = _normalize_pg_url(raw)
         parsed = urlsplit(raw)
         host = parsed.hostname or ""
         if ".pooler.supabase.com" not in host:
