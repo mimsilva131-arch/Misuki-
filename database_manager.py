@@ -1108,6 +1108,15 @@ def try_recover_primary() -> bool:
 
 
 def get_connection(*, application_name: str = "misuki"):
+    # During the Test-only deterministic validator, normal application
+    # consumers must not independently probe Neon or start a second failover
+    # cycle. Only the validator's explicitly named connections may access the
+    # database manager until the test finishes.
+    if (
+        (os.getenv("MISUKI_FAILOVER_TEST_MODE") or "").strip().lower() == "full"
+        and not application_name.startswith("misuki-failover-test")
+    ):
+        raise RuntimeError("Controlled failover test is running; normal database access is temporarily paused.")
     with _lock:
         active = _state["active"]
 
