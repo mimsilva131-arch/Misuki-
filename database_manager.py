@@ -119,14 +119,32 @@ def _normalize_pg_url(url: str) -> str:
     ))
 
 
+def _pg_connect_kwargs(url: str, *, application_name: str):
+    """Build explicit libpq arguments so environment/service hostaddr cannot leak in."""
+    normalized = _normalize_pg_url(url)
+    parsed = urlsplit(normalized)
+    if not parsed.hostname:
+        raise RuntimeError("Database connection string has no hostname.")
+    kwargs = {
+        "host": parsed.hostname,
+        "port": parsed.port or 5432,
+        "dbname": unquote(parsed.path.lstrip("/")) or "postgres",
+        "sslmode": "require",
+        "connect_timeout": _CONNECT_TIMEOUT,
+        "application_name": application_name,
+    }
+    if parsed.username is not None:
+        kwargs["user"] = unquote(parsed.username)
+    if parsed.password is not None:
+        kwargs["password"] = unquote(parsed.password)
+    return kwargs
+
+
 def _connect(url: str, *, application_name: str = "misuki-db", logging=False):
     if not url:
         raise RuntimeError("Database connection string is not configured.")
     return psycopg2.connect(
-        _normalize_pg_url(url),
-        sslmode="require",
-        connect_timeout=_CONNECT_TIMEOUT,
-        application_name=application_name,
+        **_pg_connect_kwargs(url, application_name=application_name),
         connection_factory=FailoverConnection if logging else BaseConnection,
         cursor_factory=FailoverCursor if logging else BaseCursor,
     )
@@ -289,10 +307,7 @@ def _connect_managed(url: str, application_name: str):
     started = time.monotonic()
     print("🧪 Managed PostgreSQL connect started.", flush=True)
     conn = psycopg2.connect(
-        _normalize_pg_url(url),
-        sslmode="require",
-        connect_timeout=_CONNECT_TIMEOUT,
-        application_name=application_name,
+        **_pg_connect_kwargs(url, application_name=application_name),
         connection_factory=FailoverConnection,
         cursor_factory=FailoverCursor,
         keepalives=1,
@@ -656,6 +671,9 @@ def _clear_schema(conn, schema_name):
 
 
 def _prepare_backup_a():
+    with _lock:
+        if _state["a_ready"]:
+            return True
     if not FALLBACK_URL or not PRIMARY_URL:
         print(
             "⚠️ Backup A cannot start: "
@@ -698,7 +716,10 @@ def _prepare_backup_a():
 
 
 def _seed_backup_a_from_fallback():
-    """Seed Backup A from the last reachable fallback state if Neon is already unavailable."""
+    """Seed A once from the last reachable fallback state when Neon is unavailable."""
+    with _lock:
+        if _state["a_ready"]:
+            return True
     if not FALLBACK_URL:
         return False
 
@@ -807,10 +828,11 @@ def activate_emergency() -> bool:
 
     if failures < _FAILURE_THRESHOLD:
         return False
-    if not a_ready:
-        if not _prepare_backup_a():
-            if not _seed_backup_a_from_fallback():
-                return False
+    # The primary has already failed. Do not spend another connection attempt
+    # against Neon just to create A; seed A from the last reachable fallback
+    # state and promote B in the same emergency cycle.
+    if not a_ready and not _seed_backup_a_from_fallback():
+        return False
     return _promote_backup_b()
 
 
@@ -876,11 +898,10 @@ def check_primary() -> bool:
             f"({failures}/{_FAILURE_THRESHOLD}): {exc}"
         )
 
-        # The first weak/failure signal starts the emergency cycle immediately:
-        # preserve A, promote B, and begin Emergency Journal without waiting
-        # for another probe. A is retained until C has been validated on Neon.
+        # The first failure signal starts the emergency cycle immediately.
+        # Avoid a second Neon connection attempt: activate_emergency seeds A
+        # from the last reachable fallback state and promotes B.
         if failures >= 1:
-            _prepare_backup_a()
             activate_emergency()
             return False
 
@@ -1062,12 +1083,10 @@ def get_connection(*, application_name: str = "misuki"):
             _state["consecutive_failures"] += 1
             failures = _state["consecutive_failures"]
 
-        # A weak/failure signal starts the emergency cycle immediately.
-        # Backup A is preserved while B becomes active and the write journal
-        # starts recording changes. A is not removed until C is validated on
-        # recovered Neon.
+        # The first failure signal starts the emergency cycle immediately.
+        # Do not retry Neon just to prepare A; seed A from the last reachable
+        # fallback state, then promote B and start journaling.
         if failures >= 1:
-            _prepare_backup_a()
             if activate_emergency():
                 # Use the same fallback route selection as every other failover
                 # operation. This preserves the configured Supabase pooler route
