@@ -35,6 +35,12 @@ from dotenv import load_dotenv
 
 load_dotenv(override=False)
 
+# Never allow a stale libpq PGHOSTADDR value to override hostname-based URLs.
+# psycopg2/libpq can read this process-wide variable even when the URL itself
+# has been normalized. The application always supplies the host explicitly.
+os.environ.pop("PGHOSTADDR", None)
+os.environ.pop("PGHOSTADDR".lower(), None)
+
 PRIMARY_URL = (os.getenv("DATABASE_URL") or "").strip()
 FALLBACK_URL = (
     os.getenv("SUPABASE_DB_URL")
