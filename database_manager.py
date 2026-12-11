@@ -95,7 +95,41 @@ def status() -> dict:
         }
 
 
+def _normalize_pg_url(url: str) -> str:
+    """Normalize libpq URL parameters that can break hostname-based connections.
+
+    Supabase/Render connection strings may contain a hostaddr query parameter.
+    libpq requires hostaddr to be a literal IP address; a hostname there causes
+    the exact "'...supabase.co' does not appear to be an IPv4 or IPv6 address"
+    failure. The hostname in the URL itself is sufficient, so remove hostaddr
+    and let libpq resolve it normally.
+    """
+    parsed = urlsplit(url)
+    query = [
+        (key, value)
+        for key, value in parse_qsl(parsed.query, keep_blank_values=True)
+        if key.lower() != "hostaddr"
+    ]
+    return urlunsplit((
+        parsed.scheme,
+        parsed.netloc,
+        parsed.path,
+        urlencode(query),
+        parsed.fragment,
+    ))
+
+
 def _connect(url: str, *, application_name: str = "misuki-db", logging=False):
+    if not url:
+        raise RuntimeError("Database connection string is not configured.")
+    return psycopg2.connect(
+        _normalize_pg_url(url),
+        sslmode="require",
+        connect_timeout=_CONNECT_TIMEOUT,
+        application_name=application_name,
+        connection_factory=FailoverConnection if logging else BaseConnection,
+        cursor_factory=FailoverCursor if logging else BaseCursor,
+    )
     if not url:
         raise RuntimeError("Database connection string is not configured.")
     return psycopg2.connect(
@@ -248,7 +282,7 @@ def _connect_managed(url: str, application_name: str):
     started = time.monotonic()
     print("🧪 Managed PostgreSQL connect started.", flush=True)
     conn = psycopg2.connect(
-        url,
+        _normalize_pg_url(url),
         sslmode="require",
         connect_timeout=_CONNECT_TIMEOUT,
         application_name=application_name,
