@@ -140,60 +140,50 @@ def _set_statement_timeout(conn, milliseconds=None):
 
 
 def _fallback_connection_urls():
-    """Return fallback routes suitable for a persistent Render backend.
+    """Return fallback routes in a safe order for the persistent Render backend."""
+    project_ref = (os.getenv("SUPABASE_PROJECT_REF") or "").strip()
 
-    Render keeps the bot/backend process alive, so the failover coordinator
-    needs session semantics for multi-step recovery, metadata, snapshots and
-    journal verification. Supabase documents shared-pooler port 5432 as
-    session mode and 6543 as transaction mode; transaction mode can queue
-    short-lived clients and does not preserve session state between
-    transactions. Keep the configured session/direct route first and retain
-    6543 only as a last-resort application route.
-    """
+    def normalize_route(raw: str) -> str:
+        if not raw:
+            return ""
+
+        parsed = urlsplit(raw)
+        host = parsed.hostname or ""
+        if ".pooler.supabase.com" not in host:
+            return _normalize_pg_url(raw)
+
+        # Supabase shared-pooler usernames must be <role>.<project-ref>.
+        # Older Misuki settings used plain "postgres", which causes the exact
+        # ENOTFOUND tenant/user error seen during quota failover.
+        user = unquote(parsed.username or "")
+        if user and "." not in user and project_ref:
+            password = parsed.password
+            userinfo = quote(f"{user}.{project_ref}", safe="")
+            if password is not None:
+                userinfo += ":" + quote(unquote(password), safe="")
+            netloc = f"{userinfo}@{host}"
+            if parsed.port:
+                netloc += f":{parsed.port}"
+            raw = urlunsplit((parsed.scheme, netloc, parsed.path, parsed.query, parsed.fragment))
+
+        return _normalize_pg_url(raw)
+
     urls = []
-
-    # Prefer the explicitly configured fallback database first. This avoids
-    # sending emergency traffic through a misconfigured pooler and also makes
-    # Backup A seeding deterministic when Neon is already over quota.
-    if FALLBACK_URL:
-        urls.append(FALLBACK_URL)
-
-    for raw in (POOLER_URL,):
+    for raw in (FALLBACK_URL, POOLER_URL):
         if not raw:
             continue
-
-        # Supabase shared-pooler usernames must include the project ref:
-        # postgres.<project-ref>. A plain "postgres" username produces
-        # "tenant/user postgres.<project-ref> not found".
-        parsed = urlsplit(raw)
-        if ".pooler.supabase.com" in (parsed.hostname or ""):
-            user = unquote(parsed.username or "")
-            if user and "." not in user:
-                fallback_host = urlsplit(FALLBACK_URL).hostname or ""
-                match = re.match(r"^db\.([a-z0-9]+)\.supabase\.co$", fallback_host)
-                if match:
-                    project_ref = match.group(1)
-                    password = parsed.password
-                    userinfo = quote(f"{user}.{project_ref}", safe="")
-                    if password is not None:
-                        userinfo += ":" + quote(unquote(password), safe="")
-                    netloc = f"{userinfo}@{parsed.hostname}"
-                    if parsed.port:
-                        netloc += f":{parsed.port}"
-                    raw = urlunsplit((parsed.scheme, netloc, parsed.path, parsed.query, parsed.fragment))
-
-        # A persistent Render process needs session semantics, so prefer 5432
-        # for the shared pooler and keep 6543 only as a last resort.
-        if ".pooler.supabase.com" in (urlsplit(raw).hostname or "") and ":6543" in raw:
-            urls.append(raw.replace(":6543", ":5432", 1))
-            urls.append(raw)
+        normalized = normalize_route(raw)
+        parsed = urlsplit(normalized)
+        host = parsed.hostname or ""
+        if ".pooler.supabase.com" in host and parsed.port == 6543:
+            urls.append(normalized.replace(":6543", ":5432", 1))
+            urls.append(normalized)
         else:
-            urls.append(raw)
-            if ".pooler.supabase.com" in (urlsplit(raw).hostname or "") and ":5432" in raw:
-                urls.append(raw.replace(":5432", ":6543", 1))
+            urls.append(normalized)
+            if ".pooler.supabase.com" in host and parsed.port == 5432:
+                urls.append(normalized.replace(":5432", ":6543", 1))
 
     return list(dict.fromkeys(urls))
-
 
 def _connect_fallback(application_name: str):
     last_error = None
