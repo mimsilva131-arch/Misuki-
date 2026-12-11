@@ -120,7 +120,7 @@ def _normalize_pg_url(url: str) -> str:
         except ValueError:
             return value
 
-    raw = re.sub(r"\\[([^\\]]+)\\]", unbracket_dns_host, raw)
+    raw = re.sub(r"\[([^\]]+)\]", unbracket_dns_host, raw)
     parsed = urlsplit(raw)
     query = [
         (key, value)
