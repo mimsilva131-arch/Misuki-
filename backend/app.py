@@ -4834,40 +4834,48 @@ def dashboard():
         )
 
         # -------------------------------------------------
-        # AUTHORIZED = ACTIVE LICENSE
+        # INSTALLATION + LICENSE + USER AUTHORIZATION
         # -------------------------------------------------
         #
-        # A server with an active license belongs in
-        # Authorized, regardless of bot installation.
+        # These are three separate checks:
+        #   1. user_guilds: the logged-in user is a member
+        #   2. bot_installed: Misuki is actually in the guild
+        #   3. license_active: the guild has a valid active license
+        #   4. can_manage: the user can authorize/install the bot
+        #
+        # A server is only "Authorized" when BOTH the bot is installed
+        # AND the license is active. This prevents a licensed server
+        # without the bot from incorrectly showing a Manage button.
+        # Conversely, a server where the bot is already installed must
+        # never show "Add Misuki" again.
         # -------------------------------------------------
 
-        if guild_id in active_license_ids:
+        bot_installed = guild_id in bot_guild_ids
 
-            authorized.append(
-                guild
-            )
+        guild["bot_installed"] = bot_installed
 
+        guild["can_manage"] = can_manage_guild(guild)
+
+        if bot_installed and guild_id in active_license_ids:
+            authorized.append(guild)
             continue
 
         # -------------------------------------------------
-        # NOT AUTHORIZED
+        # AVAILABLE / NOT YET AUTHORIZED
         # -------------------------------------------------
 
         guild["can_add"] = (
-            can_manage_guild(
-                guild
-            )
+            not bot_installed
+            and guild["can_manage"]
         )
 
         guild["invite_url"] = (
-            get_invite_url(
-                guild_id
-            )
+            get_invite_url(guild_id)
+            if guild["can_add"]
+            else None
         )
 
-        available.append(
-            guild
-        )
+        available.append(guild)
 
     # -----------------------------------------------------
     # SORT
@@ -5007,8 +5015,7 @@ def manage(guild_id):
         )
 
     # -----------------------------------------------------
-    # Load once into request cache.
-    # license_is_active() will reuse it.
+    # MANAGEMENT REQUIRES A VALID ACTIVE LICENSE.
     # -----------------------------------------------------
 
     get_licenses_for_guilds([
@@ -5022,6 +5029,14 @@ def manage(guild_id):
     license_active = license_is_active(
         guild_id_int
     )
+
+    if not license_active:
+        return error_page(
+            "🔒 License required",
+            "This server does not have an active Misuki license.",
+            403,
+            user
+        )
 
     return render_template(
         "manage.html",
