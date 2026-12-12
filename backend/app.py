@@ -834,7 +834,14 @@ def handle_bad_gateway(error):
 
 @app.errorhandler(500)
 def handle_internal_server_error(error):
-    print(f"❌ Internal server error: {error}")
+    print(
+        f"❌ Internal server error: {type(error).__name__}: {error}",
+        flush=True,
+    )
+    try:
+        traceback.print_exc()
+    except Exception:
+        pass
     return _availability_error_response(
         "⚠️ Something Went Wrong",
         "Misuki encountered an unexpected error. "
