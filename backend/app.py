@@ -3250,12 +3250,27 @@ def consume_oauth_state(state):
     try:
         with managed_database_connection(application_name="misuki-oauth-state") as connection:
             with connection.cursor() as cursor:
+                # Do not depend on DELETE ... RETURNING here. Some Supabase
+                # pooler routes can execute the DELETE successfully but expose
+                # no result set to fetchone(), which caused the OAuth callback
+                # to raise "no results to fetch" and return HTTP 500.
                 cursor.execute("""
-                    DELETE FROM oauth_login_states
+                    SELECT next_url
+                    FROM oauth_login_states
                     WHERE state_hash = %s AND expires_at >= %s
-                    RETURNING next_url
+                    LIMIT 1
                 """, (state_hash, time.time()))
                 row = cursor.fetchone()
+
+                if not row:
+                    connection.rollback()
+                    print("⚠️ OAuth state invalid, expired, or already used")
+                    return None
+
+                cursor.execute(
+                    "DELETE FROM oauth_login_states WHERE state_hash = %s",
+                    (state_hash,),
+                )
             connection.commit()
 
         if not row:
