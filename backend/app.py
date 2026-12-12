@@ -992,7 +992,20 @@ LICENSE_CACHE_TTL = max(
 _license_memory_cache = {}
 _license_memory_cache_lock = threading.Lock()
 
-# Discord guild lists change far less often than normal page navigation.\n# Keep a short per-process cache so every page does not wait on Discord again.\nUSER_GUILDS_CACHE_TTL = max(\n    10,\n    min(\n        int(os.getenv("USER_GUILDS_CACHE_TTL", "30")),\n        120\n    )\n)\n\n_user_guilds_memory_cache = {}\n_user_guilds_memory_cache_lock = threading.Lock()\n\nREVIEW_ANONYMOUS_CACHE_TTL = max(
+# Discord guild lists change far less often than normal page navigation.
+// Keep a short per-process cache so every page does not wait on Discord again.
+USER_GUILDS_CACHE_TTL = max(
+    10,
+    min(
+        int(os.getenv("USER_GUILDS_CACHE_TTL", "30")),
+        120
+    )
+)
+
+_user_guilds_memory_cache = {}
+_user_guilds_memory_cache_lock = threading.Lock()
+
+REVIEW_ANONYMOUS_CACHE_TTL = max(
     5,
     min(
         int(os.getenv("REVIEW_ANONYMOUS_CACHE_TTL", "15")),
@@ -2881,7 +2894,66 @@ def get_user():
 # USER GUILDS — OPTIMIZED
 # =========================================================
 
-def get_user_guilds():\n\n    if getattr(g, "user_guilds_loaded", False):\n        return getattr(g, "user_guilds", [])\n\n    g.user_guilds_loaded = True\n    access_token = session.get("access_token")\n    user_id = str((session.get("user_cache") or {}).get("id") or "").strip()\n\n    if not access_token:\n        g.user_guilds = []\n        return []\n\n    # Reuse the guild list briefly across page requests. This is safe because\n    # Discord membership/permission changes do not need sub-second detection.\n    now_timestamp = time.time()\n    if user_id:\n        with _user_guilds_memory_cache_lock:\n            cached = _user_guilds_memory_cache.get(user_id)\n            if cached and cached[0] > now_timestamp:\n                g.user_guilds = list(cached[1])\n                return g.user_guilds\n\n    try:\n        response = requests.get(\n            f"{DISCORD_API}/users/@me/guilds",\n            headers={"Authorization": f"Bearer {access_token}"},\n            timeout=5\n        )\n    except requests.RequestException as error:\n        print(f"❌ Discord guild request error: {error}")\n        g.user_guilds = []\n        return []\n\n    if response.status_code in (401, 403):\n        session.clear()\n        g.user_guilds = []\n        return []\n\n    if response.status_code != 200:\n        g.user_guilds = []\n        return []\n\n    try:\n        data = response.json()\n    except ValueError:\n        g.user_guilds = []\n        return []\n\n    g.user_guilds = data if isinstance(data, list) else []\n\n    if user_id:\n        with _user_guilds_memory_cache_lock:\n            _user_guilds_memory_cache[user_id] = (\n                now_timestamp + USER_GUILDS_CACHE_TTL,\n                list(g.user_guilds),\n            )\n\n    return g.user_guilds\n
+def get_user_guilds():
+
+    if getattr(g, "user_guilds_loaded", False):
+        return getattr(g, "user_guilds", [])
+
+    g.user_guilds_loaded = True
+    access_token = session.get("access_token")
+    user_id = str((session.get("user_cache") or {}).get("id") or "").strip()
+
+    if not access_token:
+        g.user_guilds = []
+        return []
+
+    # Reuse the guild list briefly across page requests. This is safe because
+    # Discord membership/permission changes do not need sub-second detection.
+    now_timestamp = time.time()
+    if user_id:
+        with _user_guilds_memory_cache_lock:
+            cached = _user_guilds_memory_cache.get(user_id)
+            if cached and cached[0] > now_timestamp:
+                g.user_guilds = list(cached[1])
+                return g.user_guilds
+
+    try:
+        response = requests.get(
+            f"{DISCORD_API}/users/@me/guilds",
+            headers={"Authorization": f"Bearer {access_token}"},
+            timeout=5
+        )
+    except requests.RequestException as error:
+        print(f"❌ Discord guild request error: {error}")
+        g.user_guilds = []
+        return []
+
+    if response.status_code in (401, 403):
+        session.clear()
+        g.user_guilds = []
+        return []
+
+    if response.status_code != 200:
+        g.user_guilds = []
+        return []
+
+    try:
+        data = response.json()
+    except ValueError:
+        g.user_guilds = []
+        return []
+
+    g.user_guilds = data if isinstance(data, list) else []
+
+    if user_id:
+        with _user_guilds_memory_cache_lock:
+            _user_guilds_memory_cache[user_id] = (
+                now_timestamp + USER_GUILDS_CACHE_TTL,
+                list(g.user_guilds),
+            )
+
+    return g.user_guilds
+
 
 # =========================================================
 # BOT GUILDS — RUNTIME GATEWAY SOURCE
@@ -4822,7 +4894,22 @@ def dashboard():
 
     # Installed servers without an active license stay in Available,
     # but appear first because they need attention before uninstalled servers.
-    available.sort(\n        key=lambda guild: (\n            # Installed without an active license first, then servers\n            # where the user can add Misuki, then everything else.\n            0 if (\n                guild.get("bot_installed")\n                and not guild.get("license_active")\n            ) else (\n                1 if (\n                    not guild.get("bot_installed")\n                    and guild.get("can_add")\n                ) else 2\n            ),\n            str(guild.get("name", "")).lower()\n        )\n    )
+    available.sort(
+        key=lambda guild: (
+            # Installed without an active license first, then servers
+            # where the user can add Misuki, then everything else.
+            0 if (
+                guild.get("bot_installed")
+                and not guild.get("license_active")
+            ) else (
+                1 if (
+                    not guild.get("bot_installed")
+                    and guild.get("can_add")
+                ) else 2
+            ),
+            str(guild.get("name", "")).lower()
+        )
+    )
 
     # -----------------------------------------------------
     # PERFORMANCE LOG
