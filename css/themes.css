@@ -13,7 +13,7 @@
     z-index:50;
     opacity:0;
     visibility:hidden;
-    transition:opacity .45s ease;
+    transition:opacity .45s ease, height .14s ease-out;
 }
 
 body.theme-christmas #misuki-theme-layer{
@@ -198,9 +198,9 @@ body.theme-christmas .hero-icon::before{
     content:"";
     position:absolute;
     left:-13px;
-    top:-48px;
+    top:-62px;
     width:150px;
-    height:62px;
+    height:56px;
     background:#334c5e;
     clip-path:polygon(50% 0,100% 100%,0 100%);
     border-bottom:6px solid #e8f4fa;
