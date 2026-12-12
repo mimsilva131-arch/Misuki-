@@ -9,6 +9,7 @@ import atexit
 import sys
 import threading
 import hmac
+import hashlib
 from PIL import Image
 from contextlib import contextmanager
   
