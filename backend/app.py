@@ -2975,62 +2975,93 @@ def get_user_guilds():
 
 def get_bot_guilds():
     """
-    Return the guilds the live Discord bot is actually connected to.
+    Return the guilds where the live bot is installed.
 
-    The web process must not ask Discord's /users/@me/guilds endpoint with
-    the bot token: that endpoint is for the authenticated Discord user
-    represented by an OAuth2 user token. Misuki already has the authoritative
-    guild list in the bot Gateway process, so the bot publishes its current
-    guild IDs through the local runtime-status file shared by the web and bot
-    subprocesses.
+    The runtime-status file is the fast local source, but it is intentionally
+    not treated as an empty list when its heartbeat is briefly stale. A stale
+    status must never turn an installed server into an "Add Misuki" server.
+
+    When the runtime snapshot is unavailable, query Discord directly with the
+    bot token. This is the authoritative fallback for installation detection.
     """
     if not BOT_TOKEN:
         return []
 
-    try:
-        runtime_path = os.path.join(
-            BASE_DIR,
-            "data",
-            "bot_runtime_status.json"
-        )
+    runtime_path = os.path.join(
+        BASE_DIR,
+        "data",
+        "bot_runtime_status.json"
+    )
 
+    try:
         with open(runtime_path, "r", encoding="utf-8") as file:
             payload = json.load(file)
 
-        if not isinstance(payload, dict):
-            return []
+        if isinstance(payload, dict):
+            guild_ids = payload.get("guild_ids")
+            if isinstance(guild_ids, list):
+                result = []
+                seen = set()
 
-        last_seen = float(payload.get("last_seen") or 0)
-        age = time.time() - last_seen if last_seen else float("inf")
+                for guild_id in guild_ids:
+                    guild_id = str(guild_id or "").strip()
+                    if not guild_id or guild_id in seen:
+                        continue
+                    seen.add(guild_id)
+                    result.append({"id": guild_id})
 
-        # Never use a stale guild list. If the Gateway is not ready, the
-        # website cannot truthfully claim the bot is currently in a server.
-        if (
-            age > 45
-            or not payload.get("gateway_connected")
-            or not payload.get("ready")
-        ):
-            return []
+                # A non-empty Gateway snapshot is authoritative even if the
+                # heartbeat is a few seconds late.
+                if result:
+                    return result
 
-        guild_ids = payload.get("guild_ids")
-        if not isinstance(guild_ids, list):
-            return []
-
-        result = []
-        seen = set()
-
-        for guild_id in guild_ids:
-            guild_id = str(guild_id or "").strip()
-            if not guild_id or guild_id in seen:
-                continue
-            seen.add(guild_id)
-            result.append({"id": guild_id})
-
-        return result
+                # An explicit ready/connected zero-guild snapshot is also
+                # authoritative: the bot is online and currently has none.
+                if payload.get("gateway_connected") and payload.get("ready"):
+                    return []
 
     except (OSError, ValueError, TypeError) as error:
-        print(f"⚠️ Could not read live bot guild list: {error}")
-        return []
+        print(f"⚠️ Could not read bot runtime status: {error}")
+
+    # Last-resort authoritative Discord API check. This prevents a transient
+    # local runtime-file problem from making an already-installed bot look
+    # uninstalled in the dashboard.
+    try:
+        response = requests.get(
+            f"{DISCORD_API}/users/@me/guilds",
+            headers=discord_bot_headers(),
+            timeout=10,
+        )
+
+        if response.status_code == 200:
+            data = response.json()
+            if isinstance(data, list):
+                result = []
+                seen = set()
+
+                for guild in data:
+                    if not isinstance(guild, dict):
+                        continue
+                    guild_id = str(guild.get("id") or "").strip()
+                    if not guild_id or guild_id in seen:
+                        continue
+                    seen.add(guild_id)
+                    result.append({
+                        "id": guild_id,
+                        "name": guild.get("name"),
+                    })
+
+                return result
+
+        print(
+            f"⚠️ Discord bot guild fallback returned HTTP "
+            f"{response.status_code}"
+        )
+    except (requests.RequestException, ValueError, TypeError) as error:
+        print(f"⚠️ Discord bot guild fallback failed: {error}")
+
+    # Never claim "not installed" merely because detection failed.
+    return None
 
 
 # =========================================================
