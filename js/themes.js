@@ -39,11 +39,11 @@ function createScene(){
     }
 }
 
-function applyTheme(theme){
+\nfunction updateThemeBounds(){\n    const layer=document.getElementById("misuki-theme-layer");\n    const footer=document.querySelector("footer");\n    if(!layer || !footer) return;\n\n    const footerTop=footer.getBoundingClientRect().top;\n    const viewportHeight=window.innerHeight;\n    const bottomGap=Math.max(0, Math.min(viewportHeight, viewportHeight-footerTop));\n    layer.style.bottom=bottomGap+"px";\n    layer.style.visibility=(footerTop<=0) ? "hidden" : "";\n}\n\nfunction applyTheme(theme){
     const normalized=String(theme||"default").toLowerCase();
     currentTheme=normalized;
     document.body.classList.toggle("theme-christmas",normalized==="christmas");
-    if(normalized==="christmas") createScene();
+    if(normalized==="christmas"){ createScene(); updateThemeBounds(); }
 }
 
 async function refreshTheme(){
