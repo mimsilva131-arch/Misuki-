@@ -4,7 +4,10 @@
 
 #misuki-theme-layer{
     position:fixed;
-    inset:0;
+    top:0;
+    left:0;
+    width:100%;
+    height:100vh;
     pointer-events:none;
     overflow:hidden;
     z-index:50;
@@ -164,6 +167,7 @@ body.theme-christmas .hero-icon::before{
     right:0;
     bottom:0;
     height:min(34vh,300px);
+    pointer-events:none;
 }
 
 .misuki-christmas-ground{
