@@ -993,7 +993,7 @@ _license_memory_cache = {}
 _license_memory_cache_lock = threading.Lock()
 
 # Discord guild lists change far less often than normal page navigation.
-// Keep a short per-process cache so every page does not wait on Discord again.
+# Keep a short per-process cache so every page does not wait on Discord again.
 USER_GUILDS_CACHE_TTL = max(
     10,
     min(
