@@ -2834,7 +2834,7 @@ def get_user():
                 "Authorization":
                     f"Bearer {access_token}"
             },
-            timeout=10
+            timeout=5
         )
 
     except requests.RequestException as error:
@@ -2881,93 +2881,7 @@ def get_user():
 # USER GUILDS — OPTIMIZED
 # =========================================================
 
-def get_user_guilds():
-
-    # -----------------------------------------------------
-    # CACHE
-    # -----------------------------------------------------
-
-    if getattr(
-        g,
-        "user_guilds_loaded",
-        False
-    ):
-
-        return getattr(
-            g,
-            "user_guilds",
-            []
-        )
-
-    g.user_guilds_loaded = True
-
-    access_token = session.get(
-        "access_token"
-    )
-
-    if not access_token:
-
-        g.user_guilds = []
-
-        return []
-
-
-    try:
-
-        response = requests.get(
-            f"{DISCORD_API}/users/@me/guilds",
-            headers={
-                "Authorization":
-                    f"Bearer {access_token}"
-            },
-            timeout=10
-        )
-
-    except requests.RequestException as error:
-
-        print(
-            f"❌ Discord guild request error: {error}"
-        )
-
-        g.user_guilds = []
-
-        return []
-
-    if response.status_code in (
-        401,
-        403
-    ):
-
-        session.clear()
-
-        g.user_guilds = []
-
-        return []
-
-    if response.status_code != 200:
-
-        g.user_guilds = []
-
-        return []
-
-    try:
-
-        data = response.json()
-
-    except ValueError:
-
-        g.user_guilds = []
-
-        return []
-
-    g.user_guilds = (
-        data
-        if isinstance(data, list)
-        else []
-    )
-
-    return g.user_guilds
-
+def get_user_guilds():\n\n    if getattr(g, "user_guilds_loaded", False):\n        return getattr(g, "user_guilds", [])\n\n    g.user_guilds_loaded = True\n    access_token = session.get("access_token")\n    user_id = str((session.get("user_cache") or {}).get("id") or "").strip()\n\n    if not access_token:\n        g.user_guilds = []\n        return []\n\n    # Reuse the guild list briefly across page requests. This is safe because\n    # Discord membership/permission changes do not need sub-second detection.\n    now_timestamp = time.time()\n    if user_id:\n        with _user_guilds_memory_cache_lock:\n            cached = _user_guilds_memory_cache.get(user_id)\n            if cached and cached[0] > now_timestamp:\n                g.user_guilds = list(cached[1])\n                return g.user_guilds\n\n    try:\n        response = requests.get(\n            f"{DISCORD_API}/users/@me/guilds",\n            headers={"Authorization": f"Bearer {access_token}"},\n            timeout=5\n        )\n    except requests.RequestException as error:\n        print(f"❌ Discord guild request error: {error}")\n        g.user_guilds = []\n        return []\n\n    if response.status_code in (401, 403):\n        session.clear()\n        g.user_guilds = []\n        return []\n\n    if response.status_code != 200:\n        g.user_guilds = []\n        return []\n\n    try:\n        data = response.json()\n    except ValueError:\n        g.user_guilds = []\n        return []\n\n    g.user_guilds = data if isinstance(data, list) else []\n\n    if user_id:\n        with _user_guilds_memory_cache_lock:\n            _user_guilds_memory_cache[user_id] = (\n                now_timestamp + USER_GUILDS_CACHE_TTL,\n                list(g.user_guilds),\n            )\n\n    return g.user_guilds\n
 
 # =========================================================
 # BOT GUILDS — RUNTIME GATEWAY SOURCE
