@@ -27,27 +27,7 @@ class Theme(commands.Cog):
         name="christmas",
         description="Temporarily switch the Misuki website to Christmas mode."
     )
-    @app_commands.describe(
-        duration="How long Christmas mode should stay active (for example 1h, 6h, 24h or 7d)."
-    )
-    async def christmas(self, interaction: discord.Interaction, duration: str = "24h"):
-        seconds = self._parse_duration(duration)
-        if seconds is None:
-            await interaction.response.send_message(
-                "Invalid duration. Use values such as 1h, 6h, 24h or 7d.",
-                ephemeral=True
-            )
-            return
-
-        state = set_theme("christmas", seconds)
-        remaining = self._format_remaining(state.get("expires_at"))
-
-        await interaction.response.send_message(
-            f"Christmas mode is now active on the Misuki website for {remaining}. "
-            "The seasonal interface will automatically return to normal afterwards.",
-            ephemeral=True
-        )
-
+    @app_commands.describe(\n        unit="Choose minutes, hours or days.",\n        duration="Enter the number of minutes, hours or days."\n    )\n    @app_commands.choices(\n        unit=[\n            app_commands.Choice(name="Minutes", value="m"),\n            app_commands.Choice(name="Hours", value="h"),\n            app_commands.Choice(name="Days", value="d"),\n        ]\n    )\n    async def christmas(\n        self,\n        interaction: discord.Interaction,\n        unit: app_commands.Choice[str],\n        duration: app_commands.Range[int, 1, 43200],\n    ):\n        seconds = self._parse_duration(duration, unit.value)\n        if seconds is None:\n            await interaction.response.send_message(\n                "Invalid duration. Enter a positive number within the allowed limit.",\n                ephemeral=True\n            )\n            return\n\n        state = set_theme("christmas", seconds)\n        remaining = self._format_remaining(state.get("expires_at"))\n\n        await interaction.response.send_message(\n            f"Christmas mode is now active on the Misuki website for {remaining}. " \n            "The seasonal interface will automatically return to normal afterwards.",\n            ephemeral=True\n        )\n
     @christmas.error
     async def christmas_error(self, interaction: discord.Interaction, error):
         if isinstance(error, app_commands.CheckFailure):
@@ -81,24 +61,7 @@ class Theme(commands.Cog):
             return
         raise error
 
-    @staticmethod
-    def _parse_duration(value):
-        raw = str(value or "").strip().lower()
-        if not raw:
-            return None
-
-        units = {"m": 60, "h": 3600, "d": 86400}
-        number = raw[:-1]
-        unit = raw[-1]
-        try:
-            amount = float(number)
-        except ValueError:
-            return None
-
-        if amount <= 0 or unit not in units:
-            return None
-
-        return min(amount * units[unit], 30 * 86400)
+    @staticmethod\n    def _parse_duration(amount, unit):\n        units = {"m": 60, "h": 3600, "d": 86400}\n        try:\n            amount = int(amount)\n        except (TypeError, ValueError):\n            return None\n\n        if amount <= 0 or unit not in units:\n            return None\n\n        return min(amount * units[unit], 30 * 86400)
 
     @staticmethod
     def _format_remaining(expires_at):
