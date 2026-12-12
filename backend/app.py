@@ -3899,6 +3899,14 @@ def login_callback():
     next_url = consume_oauth_state(state)
 
     if not next_url:
+        # Browsers/proxies can repeat the OAuth callback after the first
+        # successful request. The authorization code/state has already been
+        # consumed in that case, but the session is already authenticated.
+        # Never turn a successful login into an error just because the
+        # callback URL was requested a second time.
+        if session.get("logged_in") and session.get("access_token"):
+            print("ℹ️ OAuth callback repeated after successful login; redirecting to /app")
+            return redirect("/app")
 
         return error_page(
             "❌ OAuth2 Error",
@@ -4066,6 +4074,11 @@ def login_callback():
     session.permanent = True
 
     session.modified = True
+
+    print(
+        f"✅ Discord OAuth login completed for user {session.get('user_id')}; "
+        f"redirecting to {next_url}"
+    )
 
     return redirect(
         next_url
