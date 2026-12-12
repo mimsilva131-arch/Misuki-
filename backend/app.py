@@ -3290,8 +3290,7 @@ def consume_oauth_state(state):
 def verify_oauth_state(state):
     next_url, _ = consume_oauth_state(state)
     return next_url is not None
-def verify_oauth_state(state):
-    return consume_oauth_state(state) is not None
+
 
 
 # =========================================================
