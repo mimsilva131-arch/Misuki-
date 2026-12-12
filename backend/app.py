@@ -4880,7 +4880,8 @@ def dashboard():
         # -------------------------------------------------
 
         guild["can_add"] = (
-            not bot_installed
+            bot_detection_available
+            and not bot_installed
             and guild["can_manage"]
         )
 
@@ -5012,6 +5013,14 @@ def manage(guild_id):
         )
 
     bot_guilds = get_bot_guilds()
+
+    if bot_guilds is None:
+        return error_page(
+            "⚠️ Server status unavailable",
+            "Misuki could not verify the bot installation right now. Please try again in a moment.",
+            503,
+            user
+        )
 
     bot_guild_ids = {
         str(
