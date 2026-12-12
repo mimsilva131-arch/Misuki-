@@ -3202,182 +3202,78 @@ def get_invite_url(guild_id):
 # =========================================================
 
 def create_oauth_state():
+    state = secrets.token_urlsafe(32)
+    expires_at = (utc_now() + timedelta(minutes=10)).isoformat()
 
-    state = secrets.token_urlsafe(
-        32
-    )
+    try:
+        with managed_database_connection(application_name="misuki-oauth-state") as connection:
+            with connection.cursor() as cursor:
+                cursor.execute("""
+                    CREATE TABLE IF NOT EXISTS oauth_login_states (
+                        state_hash TEXT PRIMARY KEY,
+                        next_url TEXT NOT NULL,
+                        expires_at DOUBLE PRECISION NOT NULL
+                    )
+                """)
+                cursor.execute(
+                    "DELETE FROM oauth_login_states WHERE expires_at < %s",
+                    (time.time(),)
+                )
+                cursor.execute("""
+                    INSERT INTO oauth_login_states
+                    (state_hash, next_url, expires_at)
+                    VALUES (%s, %s, %s)
+                """, (
+                    hashlib.sha256(state.encode("utf-8")).hexdigest(),
+                    safe_next_url(session.get("next_url")),
+                    time.time() + 600,
+                ))
+            connection.commit()
+    except Exception as error:
+        print(f"❌ Could not persist OAuth state: {error}")
+        return None
 
     session["oauth_state"] = state
-
-    session["oauth_state_expires_at"] = (
-        (
-            utc_now()
-            +
-            timedelta(minutes=10)
-        )
-        .isoformat()
-    )
-
+    session["oauth_state_expires_at"] = expires_at
     session.permanent = True
-
     session.modified = True
-
     return state
 
 
-def verify_oauth_state(state):
-
+def consume_oauth_state(state):
     if not state:
+        return None
 
-        print(
-            "⚠️ OAuth state verification: No state provided"
-        )
-
-        return False
-
-    stored_state = session.get(
-        "oauth_state"
-    )
-
-    expires_at_raw = session.get(
-        "oauth_state_expires_at"
-    )
-
-    if not stored_state:
-
-        print(
-            "⚠️ OAuth state not in session"
-        )
-
-        return False
-
-    if not expires_at_raw:
-
-        print(
-            "⚠️ OAuth state expiration missing"
-        )
-
-        session.pop(
-            "oauth_state",
-            None
-        )
-
-        session.pop(
-            "oauth_state_expires_at",
-            None
-        )
-
-        session.modified = True
-
-        return False
+    state_hash = hashlib.sha256(str(state).encode("utf-8")).hexdigest()
 
     try:
+        with managed_database_connection(application_name="misuki-oauth-state") as connection:
+            with connection.cursor() as cursor:
+                cursor.execute("""
+                    DELETE FROM oauth_login_states
+                    WHERE state_hash = %s AND expires_at >= %s
+                    RETURNING next_url
+                """, (state_hash, time.time()))
+                row = cursor.fetchone()
+            connection.commit()
 
-        expires_at = datetime.fromisoformat(
-            str(expires_at_raw)
-        )
+        if not row:
+            print("⚠️ OAuth state invalid, expired, or already used")
+            return None
 
-        if expires_at.tzinfo is None:
-
-            expires_at = expires_at.replace(
-                tzinfo=timezone.utc
-            )
-
-        expires_at = expires_at.astimezone(
-            timezone.utc
-        )
-
-    except (
-        ValueError,
-        TypeError
-    ) as error:
-
-        print(
-            f"⚠️ OAuth state date parse error: {error}"
-        )
-
-        session.pop(
-            "oauth_state",
-            None
-        )
-
-        session.pop(
-            "oauth_state_expires_at",
-            None
-        )
-
+        session.pop("oauth_state", None)
+        session.pop("oauth_state_expires_at", None)
         session.modified = True
+        print("✅ OAuth state verified successfully")
+        return safe_next_url(row[0])
 
-        return False
+    except Exception as error:
+        print(f"❌ Could not verify OAuth state: {error}")
+        return None
 
-    if utc_now() >= expires_at:
 
-        print(
-            "⚠️ OAuth state expired"
-        )
-
-        session.pop(
-            "oauth_state",
-            None
-        )
-
-        session.pop(
-            "oauth_state_expires_at",
-            None
-        )
-
-        session.modified = True
-
-        return False
-
-    try:
-
-        valid = secrets.compare_digest(
-            str(stored_state),
-            str(state)
-        )
-
-    except Exception:
-
-        valid = False
-
-    if not valid:
-
-        print(
-            "⚠️ OAuth state mismatch"
-        )
-
-        session.pop(
-            "oauth_state",
-            None
-        )
-
-        session.pop(
-            "oauth_state_expires_at",
-            None
-        )
-
-        session.modified = True
-
-        return False
-
-    print(
-        "✅ OAuth state verified successfully"
-    )
-
-    session.pop(
-        "oauth_state",
-        None
-    )
-
-    session.pop(
-        "oauth_state_expires_at",
-        None
-    )
-
-    session.modified = True
-
-    return True
+def verify_oauth_state(state):
+    return consume_oauth_state(state) is not None
 
 
 # =========================================================
@@ -3977,13 +3873,13 @@ def login_callback():
             400
         )
 
-    if not verify_oauth_state(
-        state
-    ):
+    next_url = consume_oauth_state(state)
+
+    if not next_url:
 
         return error_page(
             "❌ OAuth2 Error",
-            "Invalid OAuth state. Please try logging in again.",
+            "Invalid OAuth state. Please start the Discord login again.",
             400
         )
 
@@ -4116,11 +4012,7 @@ def login_callback():
             400
         )
 
-    next_url = safe_next_url(
-        session.get(
-            "next_url"
-        )
-    )
+    # next_url was recovered from the validated OAuth state.
 
     # -----------------------------------------------------
     # CLEAR OLD AUTH SESSION
