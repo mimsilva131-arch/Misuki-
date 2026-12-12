@@ -4906,12 +4906,12 @@ def dashboard():
             ).lower()
     )
 
+    # Installed servers without an active license stay in Available,
+    # but appear first because they need attention before uninstalled servers.
     available.sort(
         key=lambda guild: (
-            not guild.get(
-                "can_add",
-                False
-            ),
+            0 if guild.get("bot_installed") else 1,
+            0 if guild.get("license_status") != "active" else 1,
             str(
                 guild.get(
                     "name",
