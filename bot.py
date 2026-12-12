@@ -53,13 +53,19 @@ def write_runtime_status(status):
     try:
         os.makedirs(os.path.dirname(RUNTIME_STATUS_FILE), exist_ok=True)
         now = time.time()
+        guild_ids = (
+            [str(guild.id) for guild in bot.guilds]
+            if "bot" in globals()
+            else []
+        )
         payload = {
             "status": str(status),
             "last_seen": now,
             "version": MISUKI_VERSION,
             "gateway_connected": bool(GATEWAY_CONNECTED),
             "ready": bool(bot.is_ready()) if "bot" in globals() else False,
-            "guild_count": len(bot.guilds) if "bot" in globals() else 0,
+            "guild_count": len(guild_ids),
+            "guild_ids": guild_ids,
             "latency": (
                 round(bot.latency * 1000)
                 if "bot" in globals()
