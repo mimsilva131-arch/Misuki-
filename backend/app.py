@@ -992,7 +992,7 @@ LICENSE_CACHE_TTL = max(
 _license_memory_cache = {}
 _license_memory_cache_lock = threading.Lock()
 
-REVIEW_ANONYMOUS_CACHE_TTL = max(
+# Discord guild lists change far less often than normal page navigation.\n# Keep a short per-process cache so every page does not wait on Discord again.\nUSER_GUILDS_CACHE_TTL = max(\n    10,\n    min(\n        int(os.getenv("USER_GUILDS_CACHE_TTL", "30")),\n        120\n    )\n)\n\n_user_guilds_memory_cache = {}\n_user_guilds_memory_cache_lock = threading.Lock()\n\nREVIEW_ANONYMOUS_CACHE_TTL = max(
     5,
     min(
         int(os.getenv("REVIEW_ANONYMOUS_CACHE_TTL", "15")),
