@@ -4908,18 +4908,7 @@ def dashboard():
 
     # Installed servers without an active license stay in Available,
     # but appear first because they need attention before uninstalled servers.
-    available.sort(
-        key=lambda guild: (
-            0 if guild.get("bot_installed") else 1,
-            0 if guild.get("license_status") != "active" else 1,
-            str(
-                guild.get(
-                    "name",
-                    ""
-                )
-            ).lower()
-        )
-    )
+    available.sort(\n        key=lambda guild: (\n            # Installed without an active license first, then servers\n            # where the user can add Misuki, then everything else.\n            0 if (\n                guild.get("bot_installed")\n                and not guild.get("license_active")\n            ) else (\n                1 if (\n                    not guild.get("bot_installed")\n                    and guild.get("can_add")\n                ) else 2\n            ),\n            str(guild.get("name", "")).lower()\n        )\n    )
 
     # -----------------------------------------------------
     # PERFORMANCE LOG
