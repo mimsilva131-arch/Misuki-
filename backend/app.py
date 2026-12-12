@@ -2994,80 +2994,67 @@ def get_user_guilds():
 
 
 # =========================================================
-# BOT GUILDS — OPTIMIZED
+# BOT GUILDS — RUNTIME GATEWAY SOURCE
 # =========================================================
 
 def get_bot_guilds():
+    """
+    Return the guilds the live Discord bot is actually connected to.
 
-    # -----------------------------------------------------
-    # CACHE
-    # -----------------------------------------------------
-
-    if getattr(
-        g,
-        "bot_guilds_loaded",
-        False
-    ):
-
-        return getattr(
-            g,
-            "bot_guilds",
-            []
-        )
-
-    g.bot_guilds_loaded = True
-
+    The web process must not ask Discord's /users/@me/guilds endpoint with
+    the bot token: that endpoint is for the authenticated Discord user
+    represented by an OAuth2 user token. Misuki already has the authoritative
+    guild list in the bot Gateway process, so the bot publishes its current
+    guild IDs through the local runtime-status file shared by the web and bot
+    subprocesses.
+    """
     if not BOT_TOKEN:
-
-        g.bot_guilds = []
-
-        return []
-
-
-    try:
-
-        response = requests.get(
-            f"{DISCORD_API}/users/@me/guilds",
-            headers={
-                "Authorization":
-                    f"Bot {BOT_TOKEN}"
-            },
-            timeout=10
-        )
-
-    except requests.RequestException as error:
-
-        print(
-            f"❌ Discord bot guild request error: {error}"
-        )
-
-        g.bot_guilds = []
-
-        return []
-
-    if response.status_code != 200:
-
-        g.bot_guilds = []
-
         return []
 
     try:
+        runtime_path = os.path.join(
+            BASE_DIR,
+            "data",
+            "bot_runtime_status.json"
+        )
 
-        data = response.json()
+        with open(runtime_path, "r", encoding="utf-8") as file:
+            payload = json.load(file)
 
-    except ValueError:
+        if not isinstance(payload, dict):
+            return []
 
-        g.bot_guilds = []
+        last_seen = float(payload.get("last_seen") or 0)
+        age = time.time() - last_seen if last_seen else float("inf")
 
+        # Never use a stale guild list. If the Gateway is not ready, the
+        # website cannot truthfully claim the bot is currently in a server.
+        if (
+            age > 45
+            or not payload.get("gateway_connected")
+            or not payload.get("ready")
+        ):
+            return []
+
+        guild_ids = payload.get("guild_ids")
+        if not isinstance(guild_ids, list):
+            return []
+
+        result = []
+        seen = set()
+
+        for guild_id in guild_ids:
+            guild_id = str(guild_id or "").strip()
+            if not guild_id or guild_id in seen:
+                continue
+            seen.add(guild_id)
+            result.append({"id": guild_id})
+
+        return result
+
+    except (OSError, ValueError, TypeError) as error:
+        print(f"⚠️ Could not read live bot guild list: {error}")
         return []
-
-    g.bot_guilds = (
-        data
-        if isinstance(data, list)
-        else []
-    )
-
-    return g.bot_guilds
 
 
 # =========================================================
