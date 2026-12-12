@@ -3250,51 +3250,52 @@ def create_oauth_state():
 
 def consume_oauth_state(state):
     if not state:
-        return None
+        return None, False
 
     state_hash = hashlib.sha256(str(state).encode("utf-8")).hexdigest()
+    now = time.time()
 
     try:
         with managed_database_connection(application_name="misuki-oauth-state") as connection:
             with connection.cursor() as cursor:
-                # Do not depend on DELETE ... RETURNING here. Some Supabase
-                # pooler routes can execute the DELETE successfully but expose
-                # no result set to fetchone(), which caused the OAuth callback
-                # to raise "no results to fetch" and return HTTP 500.
                 cursor.execute("""
-                    SELECT next_url
-                    FROM oauth_login_states
-                    WHERE state_hash = %s AND expires_at >= %s
-                    LIMIT 1
-                """, (state_hash, time.time()))
+                    CREATE TABLE IF NOT EXISTS oauth_login_states (
+                        state_hash TEXT PRIMARY KEY,
+                        next_url TEXT NOT NULL,
+                        expires_at DOUBLE PRECISION NOT NULL,
+                        consumed_at DOUBLE PRECISION
+                    )
+                """)
+                try:
+                    cursor.execute("ALTER TABLE oauth_login_states ADD COLUMN IF NOT EXISTS consumed_at DOUBLE PRECISION")
+                except Exception:
+                    pass
+                cursor.execute("DELETE FROM oauth_login_states WHERE expires_at < %s OR (consumed_at IS NOT NULL AND consumed_at < %s)", (now, now - 120))
+                cursor.execute("SELECT next_url, consumed_at FROM oauth_login_states WHERE state_hash = %s AND expires_at >= %s LIMIT 1", (state_hash, now))
                 row = cursor.fetchone()
-
                 if not row:
                     connection.rollback()
-                    print("⚠️ OAuth state invalid, expired, or already used")
-                    return None
-
-                cursor.execute(
-                    "DELETE FROM oauth_login_states WHERE state_hash = %s",
-                    (state_hash,),
-                )
+                    print("⚠️ OAuth state invalid, expired, or unknown")
+                    return None, False
+                next_url, consumed_at = row
+                if consumed_at is not None:
+                    connection.commit()
+                    print("ℹ️ Duplicate OAuth callback detected; not redeeming the code again")
+                    return safe_next_url(next_url), True
+                cursor.execute("UPDATE oauth_login_states SET consumed_at = %s WHERE state_hash = %s AND consumed_at IS NULL", (now, state_hash))
             connection.commit()
-
-        if not row:
-            print("⚠️ OAuth state invalid, expired, or already used")
-            return None
-
         session.pop("oauth_state", None)
         session.pop("oauth_state_expires_at", None)
         session.modified = True
         print("✅ OAuth state verified successfully")
-        return safe_next_url(row[0])
-
+        return safe_next_url(next_url), False
     except Exception as error:
         print(f"❌ Could not verify OAuth state: {error}")
-        return None
+        return None, False
 
-
+def verify_oauth_state(state):
+    next_url, _ = consume_oauth_state(state)
+    return next_url is not None
 def verify_oauth_state(state):
     return consume_oauth_state(state) is not None
 
@@ -3896,7 +3897,18 @@ def login_callback():
             400
         )
 
-    next_url = consume_oauth_state(state)
+    next_url, duplicate_callback = consume_oauth_state(state)
+
+    if not next_url:
+        return error_page(
+            "❌ OAuth2 Error",
+            "Invalid OAuth state. Please start the Discord login again.",
+            400
+        )
+
+    if duplicate_callback:
+        print(f"ℹ️ Repeated OAuth callback; redirecting to {next_url}")
+        return redirect(next_url)
 
     if not next_url:
         # Browsers/proxies can repeat the OAuth callback after the first
