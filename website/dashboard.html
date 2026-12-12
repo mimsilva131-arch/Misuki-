@@ -194,7 +194,13 @@ Misuki — Dashboard
 
                                 {% endif %}
 
-                                {% if guild.can_add %}
+                                {% if guild.bot_installed %}
+
+                                    <span class="badge badge-active" data-i18n="dashboard.bot_installed">
+                                        ✅ Misuki Installed
+                                    </span>
+
+                                {% elif guild.can_add %}
 
                                     <span class="badge badge-warning" data-i18n="dashboard.add_permission">
                                         Add permission ✓
@@ -210,7 +216,13 @@ Misuki — Dashboard
 
                             </div>
 
-                            {% if guild.can_add %}
+                            {% if guild.bot_installed %}
+
+                                <div class="button blocked" data-i18n="dashboard.bot_installed">
+                                    ✅ Misuki Already Installed
+                                </div>
+
+                            {% elif guild.can_add %}
 
                                 <a
                                     href="{{ guild.invite_url }}"
