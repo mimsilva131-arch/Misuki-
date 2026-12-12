@@ -4710,6 +4710,12 @@ def dashboard():
 
     bot_guilds = get_bot_guilds()
 
+    # None means installation detection is temporarily unavailable.
+    # Do not turn that uncertainty into "bot not installed".
+    bot_detection_available = bot_guilds is not None
+    if bot_guilds is None:
+        bot_guilds = []
+
     bot_guild_ids = {
         str(
             guild.get("id")
@@ -4859,6 +4865,8 @@ def dashboard():
 
         bot_installed = guild_id in bot_guild_ids
 
+        # If detection is temporarily unavailable, do not offer an invite.
+        guild["bot_detection_available"] = bot_detection_available
         guild["bot_installed"] = bot_installed
 
         guild["can_manage"] = can_manage_guild(guild)
