@@ -39,11 +39,25 @@ function createScene(){
     }
 }
 
+function updateChristmasSceneBounds(){
+    const layer=document.getElementById("misuki-theme-layer");
+    const footer=document.querySelector("footer");
+    if(!layer || !footer) return;
+
+    const footerTop=footer.getBoundingClientRect().top;
+    const viewportHeight=window.innerHeight;
+    const visibleBottom=Math.max(0, Math.min(viewportHeight, footerTop));
+    layer.style.height=visibleBottom+"px";
+}
+
 function applyTheme(theme){
     const normalized=String(theme||"default").toLowerCase();
     currentTheme=normalized;
     document.body.classList.toggle("theme-christmas",normalized==="christmas");
-    if(normalized==="christmas") createScene();
+    if(normalized==="christmas"){
+        createScene();
+        updateChristmasSceneBounds();
+    }
 }
 
 async function refreshTheme(){
@@ -57,6 +71,9 @@ async function refreshTheme(){
 
 function init(){
     refreshTheme();
+    updateChristmasSceneBounds();
+    window.addEventListener("scroll",updateChristmasSceneBounds,{passive:true});
+    window.addEventListener("resize",updateChristmasSceneBounds);
     window.setInterval(refreshTheme,15000);
 }
 
