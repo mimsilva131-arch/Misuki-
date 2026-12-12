@@ -1048,39 +1048,15 @@ def _get_database_pool():
 @contextmanager
 def database_connection():
     """
-    Borrow a reusable connection and return it to the small pool.
+    Use the central failover manager for every web database operation.
 
-    This keeps the existing database call sites intact while avoiding a new
-    PostgreSQL connection for every request/query.
+    The dashboard, licenses, reviews and other web features must not bypass
+    the A -> B -> Emergency Journal -> C failover path through a legacy
+    direct-Neon pool. In particular, when Neon is exhausted, these reads must
+    transparently use the healthy Supabase fallback.
     """
-    pool = _get_database_pool()
-    connection = pool.getconn()
-
-    try:
+    with managed_database_connection(application_name="misuki-web") as connection:
         yield connection
-    except Exception:
-        try:
-            connection.rollback()
-        except Exception:
-            pass
-        raise
-    finally:
-        try:
-            if not connection.closed:
-                connection.rollback()
-        except Exception:
-            pass
-
-        try:
-            pool.putconn(
-                connection,
-                close=bool(connection.closed)
-            )
-        except Exception:
-            try:
-                connection.close()
-            except Exception:
-                pass
 
 
 # =========================================================
