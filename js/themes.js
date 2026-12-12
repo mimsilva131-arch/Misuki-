@@ -39,15 +39,21 @@ function createScene(){
     }
 }
 
-function updateChristmasSceneBounds(){
-    const layer=document.getElementById("misuki-theme-layer");
-    const footer=document.querySelector("footer");
-    if(!layer || !footer) return;
+let christmasBoundsFrame=0;
 
-    const footerTop=footer.getBoundingClientRect().top;
-    const viewportHeight=window.innerHeight;
-    const visibleBottom=Math.max(0, Math.min(viewportHeight, footerTop));
-    layer.style.height=visibleBottom+"px";
+function updateChristmasSceneBounds(){
+    if(christmasBoundsFrame) return;
+    christmasBoundsFrame=window.requestAnimationFrame(()=>{
+        christmasBoundsFrame=0;
+        const layer=document.getElementById("misuki-theme-layer");
+        const footer=document.querySelector("footer");
+        if(!layer || !footer) return;
+
+        const footerTop=footer.getBoundingClientRect().top;
+        const viewportHeight=window.innerHeight;
+        const visibleBottom=Math.max(0, Math.min(viewportHeight, footerTop));
+        layer.style.height=Math.round(visibleBottom)+"px";
+    });
 }
 
 function applyTheme(theme){
