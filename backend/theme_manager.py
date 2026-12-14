@@ -9,6 +9,21 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STATE_FILE = os.path.join(BASE_DIR, "data", "site_theme.json")
 _LOCK = threading.RLock()
 
+SUPPORTED_THEMES = {
+    "default",
+    "newyear",
+    "valentines",
+    "carnival",
+    "easter",
+    "saojoao",
+    "halloween",
+    "christmas",
+}
+
+
+def _default_state():
+    return {"theme": "default", "expires_at": None}
+
 
 def _read():
     with _LOCK:
@@ -17,9 +32,9 @@ def _read():
                 state = json.load(file)
             if isinstance(state, dict):
                 return state
-        except Exception:
+        except (OSError, ValueError, TypeError):
             pass
-        return {"theme": "default", "expires_at": None}
+        return _default_state()
 
 
 def _write(state):
@@ -35,6 +50,10 @@ def get_theme():
     theme = str(state.get("theme") or "default").strip().lower()
     expires_at = state.get("expires_at")
 
+    if theme not in SUPPORTED_THEMES:
+        theme = "default"
+        expires_at = None
+
     if theme != "default" and expires_at is not None:
         try:
             expired = time.time() >= float(expires_at)
@@ -42,15 +61,15 @@ def get_theme():
             expired = True
         if expired:
             with _LOCK:
-                _write({"theme": "default", "expires_at": None})
-            return {"theme": "default", "expires_at": None}
+                _write(_default_state())
+            return _default_state()
 
     return {"theme": theme, "expires_at": expires_at}
 
 
 def set_theme(theme, duration_seconds=None):
     theme = str(theme or "default").strip().lower()
-    if theme not in {"default", "christmas"}:
+    if theme not in SUPPORTED_THEMES:
         raise ValueError("Unsupported theme.")
 
     expires_at = None
