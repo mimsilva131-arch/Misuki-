@@ -56,10 +56,14 @@ function updateChristmasSceneBounds(){
     });
 }
 
+const THEME_CLASSES=["newyear","valentines","carnival","easter","saojoao","halloween","christmas"];
+
 function applyTheme(theme){
     const normalized=String(theme||"default").toLowerCase();
     currentTheme=normalized;
-    document.body.classList.toggle("theme-christmas",normalized==="christmas");
+    for(const name of THEME_CLASSES){
+        document.body.classList.toggle("theme-"+name,normalized===name);
+    }
     if(normalized==="christmas"){
         createScene();
         updateChristmasSceneBounds();
