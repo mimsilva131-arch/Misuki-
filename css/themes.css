@@ -445,3 +445,168 @@ body.theme-christmas footer a:hover{
         -webkit-backdrop-filter:none;
     }
 }
+
+
+/* =========================================================
+   YEAR-ROUND FESTIVE THEMES
+   ========================================================= */
+
+.misuki-christmas-scene{display:none}
+
+body.theme-newyear #misuki-theme-layer,
+body.theme-valentines #misuki-theme-layer,
+body.theme-carnival #misuki-theme-layer,
+body.theme-easter #misuki-theme-layer,
+body.theme-saojoao #misuki-theme-layer,
+body.theme-halloween #misuki-theme-layer,
+body.theme-christmas #misuki-theme-layer{
+    opacity:1;
+    visibility:visible;
+}
+
+body.theme-newyear,
+body.theme-valentines,
+body.theme-carnival,
+body.theme-easter,
+body.theme-saojoao,
+body.theme-halloween{
+    --card:rgba(13,20,30,.82);
+    --card-hover:rgba(20,30,42,.92);
+}
+
+body.theme-newyear #misuki-theme-layer::before,
+body.theme-valentines #misuki-theme-layer::before,
+body.theme-carnival #misuki-theme-layer::before,
+body.theme-easter #misuki-theme-layer::before,
+body.theme-saojoao #misuki-theme-layer::before,
+body.theme-halloween #misuki-theme-layer::before{
+    content:"";
+    position:absolute;
+    inset:0;
+    z-index:1;
+    pointer-events:none;
+    opacity:.8;
+    animation:misuki-festive-float 8s ease-in-out infinite;
+    font-size:clamp(22px,3vw,42px);
+    letter-spacing:clamp(16px,5vw,70px);
+    white-space:pre-wrap;
+    text-align:center;
+    padding-top:7vh;
+}
+
+body.theme-newyear{
+    --background:#090b19;
+    --background-light:#17132d;
+    --blue:#d9b85c;
+    --blue-light:#fff0bd;
+    --blue-bright:#ffe08a;
+}
+body.theme-newyear::before{
+    background:
+        radial-gradient(circle at 50% 20%,rgba(255,215,100,.18),transparent 38%),
+        linear-gradient(to bottom,rgba(8,9,24,.1),rgba(8,8,18,.72));
+}
+body.theme-newyear #misuki-theme-layer::before{content:"✦  ✧  ✦  ✧  ✦  ✧  ✦";color:rgba(255,226,137,.8)}
+
+body.theme-valentines{
+    --background:#190a12;
+    --background-light:#2c111d;
+    --blue:#ef718c;
+    --blue-light:#ffd6df;
+    --blue-bright:#ff9fb2;
+}
+body.theme-valentines::before{
+    background:
+        radial-gradient(circle at 50% 18%,rgba(255,92,130,.2),transparent 42%),
+        linear-gradient(to bottom,rgba(25,6,14,.12),rgba(18,5,11,.72));
+}
+body.theme-valentines #misuki-theme-layer::before{content:"♡  ♥  ♡  ♥  ♡  ♥  ♡";color:rgba(255,152,174,.75)}
+
+body.theme-carnival{
+    --background:#120a20;
+    --background-light:#24143c;
+    --blue:#b47cff;
+    --blue-light:#eadbff;
+    --blue-bright:#d3a8ff;
+}
+body.theme-carnival::before{
+    background:
+        radial-gradient(circle at 20% 25%,rgba(255,198,70,.18),transparent 30%),
+        radial-gradient(circle at 80% 20%,rgba(80,205,255,.18),transparent 30%),
+        linear-gradient(to bottom,rgba(19,8,31,.08),rgba(13,6,23,.72));
+}
+body.theme-carnival #misuki-theme-layer::before{content:"◆  ●  ◆  ●  ◆  ●  ◆";color:rgba(232,190,255,.72)}
+
+body.theme-easter{
+    --background:#10151a;
+    --background-light:#1a2226;
+    --blue:#9edbba;
+    --blue-light:#e4ffe9;
+    --blue-bright:#bff3d1;
+}
+body.theme-easter::before{
+    background:
+        radial-gradient(circle at 50% 18%,rgba(170,235,194,.18),transparent 40%),
+        linear-gradient(to bottom,rgba(10,18,18,.08),rgba(7,14,14,.7));
+}
+body.theme-easter #misuki-theme-layer::before{content:"◦  🥚  ◦  🐰  ◦  🥚  ◦";color:rgba(213,247,224,.8)}
+
+body.theme-saojoao{
+    --background:#10121a;
+    --background-light:#20232d;
+    --blue:#f0b45d;
+    --blue-light:#ffe3b1;
+    --blue-bright:#ffd07d;
+}
+body.theme-saojoao::before{
+    background:
+        radial-gradient(circle at 50% 28%,rgba(255,185,75,.18),transparent 40%),
+        linear-gradient(to bottom,rgba(10,12,18,.06),rgba(7,9,14,.74));
+}
+body.theme-saojoao #misuki-theme-layer::before{content:"⌁  ✦  ⌁  ✦  ⌁  ✦  ⌁";color:rgba(255,218,148,.78)}
+
+body.theme-halloween{
+    --background:#100a0d;
+    --background-light:#241016;
+    --blue:#b86cff;
+    --blue-light:#eedbff;
+    --blue-bright:#d09aff;
+}
+body.theme-halloween::before{
+    background:
+        radial-gradient(circle at 50% 22%,rgba(255,103,37,.16),transparent 38%),
+        linear-gradient(to bottom,rgba(12,7,9,.06),rgba(8,5,7,.76));
+}
+body.theme-halloween #misuki-theme-layer::before{content:"☾  ✦  ☾  ✦  ☾  ✦  ☾";color:rgba(214,157,255,.76)}
+
+body.theme-newyear main,
+body.theme-newyear footer,
+body.theme-valentines main,
+body.theme-valentines footer,
+body.theme-carnival main,
+body.theme-carnival footer,
+body.theme-easter main,
+body.theme-easter footer,
+body.theme-saojoao main,
+body.theme-saojoao footer,
+body.theme-halloween main,
+body.theme-halloween footer{
+    position:relative;
+    z-index:60;
+}
+
+@keyframes misuki-festive-float{
+    0%,100%{transform:translateY(0);opacity:.62}
+    50%{transform:translateY(7px);opacity:.9}
+}
+
+@media(prefers-reduced-motion:reduce){
+    body.theme-newyear #misuki-theme-layer::before,
+    body.theme-valentines #misuki-theme-layer::before,
+    body.theme-carnival #misuki-theme-layer::before,
+    body.theme-easter #misuki-theme-layer::before,
+    body.theme-saojoao #misuki-theme-layer::before,
+    body.theme-halloween #misuki-theme-layer::before{
+        animation:none;
+    }
+}
