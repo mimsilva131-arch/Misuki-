@@ -1163,7 +1163,7 @@ class Config(commands.Cog):
                 ("🔐 Verification & Jail", {"verify", "jail", "unjail", "jailinfo"}),
                 ("📜 Licenses", {"license", "createlicense", "revokelicense", "extendlicense"}),
                 ("🎭 Impersonation", {"impersonate"}),
-                ("🎄 Themes & Appearance", {"christmas", "christmas_off"}),
+                ("🎄 Themes & Appearance", {"theme", "theme_off", "christmas", "christmas_off"}),
                 ("🪙 Games & Economy", {
                     "balance", "work", "economy", "daily", "profile", "shop",
                     "buy", "inventory", "pay", "quests", "claimquest",
