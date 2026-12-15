@@ -8,6 +8,9 @@
     left:0;
     width:100%;
     height:100vh;
+    clip-path:inset(0 0 0 0);
+    -webkit-clip-path:inset(0 0 0 0);
+    will-change:clip-path;
     pointer-events:none;
     overflow:hidden;
     z-index:50;
@@ -607,4 +610,21 @@ body.theme-halloween footer{
     body.theme-halloween #misuki-theme-layer::before{
         animation:none;
     }
+}
+
+
+/* A small dark text halo keeps white site text readable when bright snow passes behind it. */
+body.theme-christmas main h1,
+body.theme-christmas main h2,
+body.theme-christmas main h3,
+body.theme-christmas main .section-title,
+body.theme-christmas main .server-name,
+body.theme-christmas main .manage-server-info h1,
+body.theme-christmas header .logo,
+body.theme-christmas header .hamburger,
+body.theme-christmas main .button,
+body.theme-christmas main .dashboard-button{
+    text-shadow:
+        0 0 3px rgba(0,0,0,.96),
+        0 1px 2px rgba(0,0,0,.90);
 }
