@@ -54,9 +54,17 @@ function updateChristmasSceneBounds(){
         const visibleBottom=Math.max(0, Math.min(viewportHeight, footerTop));
         const clippedBottom=Math.max(0, viewportHeight-visibleBottom);
         const nextClip=`inset(0 0 ${clippedBottom}px 0)`;
+        const scene=layer.querySelector(".misuki-christmas-scene");
         if(layer.style.clipPath!==nextClip){
             layer.style.clipPath=nextClip;
             layer.style.webkitClipPath=nextClip;
+        }
+        // The scene itself must sit on the footer's top edge, not merely be clipped by it.
+        if(scene){
+            const nextBottom=clippedBottom+"px";
+            if(scene.style.bottom!==nextBottom){
+                scene.style.bottom=nextBottom;
+            }
         }
     });
 }
