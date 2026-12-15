@@ -52,8 +52,12 @@ function updateChristmasSceneBounds(){
         const footerTop=footer.getBoundingClientRect().top;
         const viewportHeight=window.innerHeight;
         const visibleBottom=Math.max(0, Math.min(viewportHeight, footerTop));
-        const nextHeight=visibleBottom+"px";
-        if(layer.style.height!==nextHeight) layer.style.height=nextHeight;
+        const clippedBottom=Math.max(0, viewportHeight-visibleBottom);
+        const nextClip=`inset(0 0 ${clippedBottom}px 0)`;
+        if(layer.style.clipPath!==nextClip){
+            layer.style.clipPath=nextClip;
+            layer.style.webkitClipPath=nextClip;
+        }
     });
 }
 
