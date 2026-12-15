@@ -13,7 +13,7 @@
     z-index:50;
     opacity:0;
     visibility:hidden;
-    transition:opacity .45s ease, height .14s ease-out;
+    transition:opacity .45s ease;
 }
 
 body.theme-christmas #misuki-theme-layer{
