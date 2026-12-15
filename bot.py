@@ -881,7 +881,21 @@ async def on_ready():
     # Synchronise application commands immediately after the Gateway is ready.
     # Keep slow installer/member-cache work from delaying Discord command publication.
     try:
-        synced = await bot.tree.sync()
+        force_command_refresh = os.getenv("MISUKI_FORCE_COMMAND_REFRESH", "").strip().lower() in {"1", "true", "yes", "on"}
+        if force_command_refresh:
+            # One-time Test-only recovery for a stale Discord command schema.
+            # Remove the currently registered global commands, then recreate the
+            # exact command tree from this process and sync it again.
+            current_commands = list(bot.tree.get_commands())
+            print("🧹 Forcing a clean global Discord command refresh (Test mode).")
+            bot.tree.clear_commands(guild=None)
+            await bot.tree.sync()
+            for command in current_commands:
+                bot.tree.add_command(command)
+            synced = await bot.tree.sync()
+            print("✅ Clean global Discord command refresh completed.")
+        else:
+            synced = await bot.tree.sync()
 
         # Discord returns top-level commands/groups from sync().
         # Group subcommands are contained inside their parent group,
