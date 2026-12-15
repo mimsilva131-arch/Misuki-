@@ -177,7 +177,7 @@ body.theme-christmas .hero-icon::before{
     position:absolute;
     left:-5%;
     right:-5%;
-    bottom:-28px;
+    bottom:0;
     height:95px;
     border-radius:50% 50% 0 0;
     background:linear-gradient(to bottom,#eef8ff 0%,#c9e2ef 55%,#a7c7d7 100%);
