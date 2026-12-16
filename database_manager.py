@@ -367,6 +367,59 @@ def _ensure_failover_metadata(conn):
     conn.commit()
 
 
+
+def _persist_failover_state(conn):
+    """Persist the active failover generation on the fallback database."""
+    with _lock:
+        active = _state["active"]
+        generation = _state["generation"]
+    with conn.cursor(cursor_factory=BaseCursor) as cur:
+        cur.execute(
+            """
+            INSERT INTO misuki_failover_state (id, active, generation, updated_at)
+            VALUES (1, %s, %s, %s)
+            ON CONFLICT (id) DO UPDATE
+            SET active=EXCLUDED.active,
+                generation=EXCLUDED.generation,
+                updated_at=EXCLUDED.updated_at
+            """,
+            (active, generation, time.time()),
+        )
+    conn.commit()
+
+
+def _load_failover_state_from_fallback():
+    """Recover emergency state after a Render process restart."""
+    if not FALLBACK_URL:
+        return False
+    conn = None
+    try:
+        conn = _connect_fallback("misuki-failover-state-load")
+        _ensure_failover_metadata(conn)
+        with conn.cursor(cursor_factory=BaseCursor) as cur:
+            cur.execute("SELECT active, generation FROM misuki_failover_state WHERE id=1")
+            row = cur.fetchone()
+        if not row or row[0] != "fallback":
+            return False
+        with _lock:
+            _state["active"] = "fallback"
+            _state["generation"] = row[1] or "B"
+            _state["b_ready"] = True
+            _state["a_ready"] = True
+            _state["emergency_started"] = time.time()
+        print(f"🚨 Restored persistent emergency state: {_state['generation']}; Emergency Journal remains active.", flush=True)
+        return True
+    except Exception as exc:
+        print(f"⚠️ Could not load persistent failover state: {type(exc).__name__}: {exc}", flush=True)
+        return False
+    finally:
+        if conn:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+
 def _public_tables(conn):
     with conn.cursor(cursor_factory=BaseCursor) as cur:
         cur.execute(
@@ -832,6 +885,7 @@ def _promote_backup_b():
             _state["emergency_started"] = time.time()
             _state["generation"] = "B"
             _state["b_ready"] = True
+        _persist_failover_state(fallback)
         print("🚨 Backup B promoted; Emergency Journal is now active.")
         return True
     except Exception as exc:
@@ -1054,7 +1108,11 @@ def _rebuild_primary_from_fallback():
 
         with _lock:
             _state["a_ready"] = False
+            _state["active"] = "primary"
+            _state["generation"] = "C"
+            _state["b_ready"] = True
 
+        _persist_failover_state(fallback_source)
         print("🧹 Recovery: Backup A removed only after stable C validation.", flush=True)
         return True
     except Exception as exc:
@@ -1127,6 +1185,10 @@ def get_connection(*, application_name: str = "misuki"):
         return _connect_managed(PRIMARY_URL, application_name)
     except Exception as primary_error:
         print(f"⚠️ Primary database connection failed: {primary_error}")
+        with _lock:
+            already_fallback = _state["active"] == "fallback"
+        if not already_fallback:
+            _load_failover_state_from_fallback()
         with _lock:
             _state["consecutive_failures"] += 1
             failures = _state["consecutive_failures"]
