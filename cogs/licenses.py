@@ -102,6 +102,14 @@ class LicenseManager(commands.Cog):
             # -------------------------------------------------
 
             await connection.execute("""
+                CREATE TABLE IF NOT EXISTS misuki_failover_journal (
+                    id BIGSERIAL PRIMARY KEY,
+                    created_at DOUBLE PRECISION NOT NULL,
+                    sql_text TEXT NOT NULL
+                )
+            """)
+            
+            await connection.execute("""
                 CREATE TABLE IF NOT EXISTS licenses (
 
                     guild_id BIGINT PRIMARY KEY,
@@ -180,6 +188,20 @@ class LicenseManager(commands.Cog):
                         "⚠️ Could not migrate created_at:",
                         error
                     )
+
+    async def _journal_write(self, connection, sql_text):
+        """Record license writes atomically while the fallback is active."""
+        failover = database_failover_status()
+        if failover.get("active") != "fallback":
+            return
+        await connection.execute(
+            """
+            INSERT INTO misuki_failover_journal (created_at, sql_text)
+            VALUES ($1, $2)
+            """,
+            __import__("time").time(),
+            sql_text,
+        )
 
     # =====================================================
     # COG LOAD
@@ -263,13 +285,18 @@ class LicenseManager(commands.Cog):
                 if self.pool is None:
                     await self.create_database()
                 async with self.pool.acquire() as connection:
-                    rows = await connection.fetch("""
-                        DELETE FROM licenses
-                        WHERE status = 'active'
-                          AND expires_at IS NOT NULL
-                          AND expires_at <= NOW()
-                        RETURNING guild_id
-                    """)
+                    async with connection.transaction():
+                        rows = await connection.fetch("""
+                            DELETE FROM licenses
+                            WHERE status = 'active'
+                              AND expires_at IS NOT NULL
+                              AND expires_at <= NOW()
+                            RETURNING guild_id
+                        """)
+                        await self._journal_write(
+                            connection,
+                            "DELETE FROM licenses WHERE status = 'active' AND expires_at IS NOT NULL AND expires_at <= NOW()",
+                        )
                 for row in rows:
                     await self.sync_verification_panel(int(row["guild_id"]), False)
                 # Active panels do not need to be re-sent every cycle.
@@ -485,17 +512,21 @@ class LicenseManager(commands.Cog):
             return
 
         async with self.pool.acquire() as connection:
-
-            await connection.execute(
-                """
-                DELETE FROM licenses
-                WHERE guild_id = $1
-                  AND status = 'active'
-                  AND expires_at IS NOT NULL
-                  AND expires_at <= NOW()
-                """,
-                int(guild_id)
-            )
+            async with connection.transaction():
+                await connection.execute(
+                    """
+                    DELETE FROM licenses
+                    WHERE guild_id = $1
+                      AND status = 'active'
+                      AND expires_at IS NOT NULL
+                      AND expires_at <= NOW()
+                    """,
+                    int(guild_id)
+                )
+                await self._journal_write(
+                    connection,
+                    f"DELETE FROM licenses WHERE guild_id = {int(guild_id)} AND status = 'active' AND expires_at IS NOT NULL AND expires_at <= NOW()",
+                )
 
         await self.sync_verification_panel(int(guild_id), False)
 
@@ -596,32 +627,36 @@ class LicenseManager(commands.Cog):
         # -------------------------------------------------
 
         async with self.pool.acquire() as connection:
-
-            await connection.execute(
-                """
-                INSERT INTO licenses
-                (
+            async with connection.transaction():
+                await connection.execute(
+                    """
+                    INSERT INTO licenses
+                    (
+                        guild_id,
+                        license_key,
+                        status,
+                        expires_at,
+                        created_at
+                    )
+                    VALUES
+                    (
+                        $1,
+                        $2,
+                        $3,
+                        $4,
+                        $5
+                    )
+                    """,
                     guild_id,
                     license_key,
-                    status,
+                    "active",
                     expires_at,
-                    created_at
+                    now
                 )
-                VALUES
-                (
-                    $1,
-                    $2,
-                    $3,
-                    $4,
-                    $5
+                await self._journal_write(
+                    connection,
+                    f"INSERT INTO licenses (guild_id, license_key, status, expires_at, created_at) VALUES ({guild_id}, '{license_key}', 'active', '{expires_at.isoformat()}', '{now.isoformat()}')",
                 )
-                """,
-                guild_id,
-                license_key,
-                "active",
-                expires_at,
-                now
-            )
 
         await self.sync_verification_panel(guild_id, True)
 
@@ -645,14 +680,18 @@ class LicenseManager(commands.Cog):
             return False
 
         async with self.pool.acquire() as connection:
-
-            await connection.execute(
-                """
-                DELETE FROM licenses
-                WHERE guild_id = $1
-                """,
-                int(guild_id)
-            )
+            async with connection.transaction():
+                await connection.execute(
+                    """
+                    DELETE FROM licenses
+                    WHERE guild_id = $1
+                    """,
+                    int(guild_id)
+                )
+                await self._journal_write(
+                    connection,
+                    f"DELETE FROM licenses WHERE guild_id = {int(guild_id)}",
+                )
 
         await self.sync_verification_panel(int(guild_id), False)
 
@@ -735,16 +774,20 @@ class LicenseManager(commands.Cog):
         )
 
         async with self.pool.acquire() as connection:
-
-            await connection.execute(
-                """
-                UPDATE licenses
-                SET expires_at = $1
-                WHERE guild_id = $2
-                """,
-                new_expiration,
-                guild_id
-            )
+            async with connection.transaction():
+                await connection.execute(
+                    """
+                    UPDATE licenses
+                    SET expires_at = $1
+                    WHERE guild_id = $2
+                    """,
+                    new_expiration,
+                    guild_id
+                )
+                await self._journal_write(
+                    connection,
+                    f"UPDATE licenses SET expires_at = '{new_expiration.isoformat()}' WHERE guild_id = {guild_id}",
+                )
 
         return True
 
