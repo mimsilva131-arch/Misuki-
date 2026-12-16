@@ -887,11 +887,27 @@ async def on_ready():
             # Remove the currently registered global commands, then recreate the
             # exact command tree from this process and sync it again.
             current_commands = list(bot.tree.get_commands())
-            print("🧹 Forcing a clean global Discord command refresh (Test mode).")
+            print("🧹 Forcing a clean Discord command refresh (Test mode).")
+
+            # Remove stale guild-scoped registrations first. Older Test builds
+            # may have registered /themes in a guild while the current build
+            # registers it globally. Clearing only the global tree does not
+            # remove those guild-scoped copies, which can cause
+            # CommandSignatureMismatch at invocation time.
+            for guild in list(bot.guilds):
+                try:
+                    bot.tree.clear_commands(guild=guild)
+                    await bot.tree.sync(guild=guild)
+                    print(f"   🧹 Cleared stale guild commands: {guild.id}")
+                except Exception as error:
+                    print(f"   ⚠️ Could not clear guild commands for {guild.id}: {error}")
+
             bot.tree.clear_commands(guild=None)
             await bot.tree.sync()
+
             for command in current_commands:
                 bot.tree.add_command(command)
+
             synced = await bot.tree.sync()
             print("✅ Clean global Discord command refresh completed.")
         else:
