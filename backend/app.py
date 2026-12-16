@@ -4217,7 +4217,7 @@ def get_random_reviews(
                             COALESCE(MAX(CASE WHEN v.user_id = %s THEN v.vote ELSE NULL END), 0) AS user_vote
                         FROM reviews r
                         LEFT JOIN review_votes v ON v.review_id = r.id
-                        GROUP BY r.id
+                        GROUP BY r.id, r.user_id, r.username, r.avatar, r.review, r.rating, r.created_at, r.updated_at
                         ORDER BY
                             CASE WHEN CAST(r.user_id AS TEXT) = %s THEN 0 ELSE 1 END,
                             r.created_at DESC,
