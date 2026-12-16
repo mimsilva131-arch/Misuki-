@@ -918,32 +918,26 @@ async def on_ready():
     # Keep slow installer/member-cache work from delaying Discord command publication.
     try:
         force_command_refresh = os.getenv("MISUKI_FORCE_COMMAND_REFRESH", "").strip().lower() in {"1", "true", "yes", "on"}
-        if force_command_refresh:
-            # One-time Test-only recovery for a stale Discord command schema.
-            # Remove the currently registered global commands, then recreate the
-            # exact command tree from this process and sync it again.
-            current_commands = list(bot.tree.get_commands())
-            print("🧹 Forcing a clean Discord command refresh (Test mode).")
-
-            # Remove stale guild-scoped registrations first. Older Test builds
-            # may have registered /themes in a guild while the current build
-            # registers it globally. Clearing only the global tree does not
-            # remove those guild-scoped copies, which can cause
-            # CommandSignatureMismatch at invocation time.
-            for guild in list(bot.guilds):
-                try:
-                    bot.tree.clear_commands(guild=guild)
-                    await bot.tree.sync(guild=guild)
-                    print(f"   🧹 Cleared stale guild commands: {guild.id}")
-                except Exception as error:
-                    print(f"   ⚠️ Could not clear guild commands for {guild.id}: {error}")
-
+        sync_guild_id = (os.getenv("MISUKI_COMMAND_SYNC_GUILD_ID") or "").strip()
+        if sync_guild_id:
+            sync_guild = discord.Object(id=int(sync_guild_id))
+            # Remove every old guild-scoped command, including stale signatures.
+            bot.tree.clear_commands(guild=sync_guild)
+            await bot.tree.sync(guild=sync_guild)
+            # Also remove stale global registrations while Test is being repaired.
             bot.tree.clear_commands(guild=None)
             await bot.tree.sync()
-
+            # Recreate the current tree in this guild. Guild sync propagates immediately.
+            bot.tree.copy_global_to(guild=sync_guild)
+            synced = await bot.tree.sync(guild=sync_guild)
+            print(f"✅ Guild-scoped Discord command sync completed for {sync_guild_id}.")
+        elif force_command_refresh:
+            current_commands = list(bot.tree.get_commands())
+            print("🧹 Forcing a clean global Discord command refresh.")
+            bot.tree.clear_commands(guild=None)
+            await bot.tree.sync()
             for command in current_commands:
                 bot.tree.add_command(command)
-
             synced = await bot.tree.sync()
             print("✅ Clean global Discord command refresh completed.")
         else:
