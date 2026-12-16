@@ -44,6 +44,8 @@ BOT_START_TIME = time.time()
 # The website heartbeat is a process heartbeat; it must never claim the
 # Discord bot is Online while the Gateway is disconnected/reconnecting.
 GATEWAY_CONNECTED = False
+GATEWAY_HAS_BEEN_READY = False
+GATEWAY_LAST_READY = 0.0
 BOT_INSTANCE_ID = uuid.uuid4().hex
 
 RUNTIME_STATUS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "bot_runtime_status.json")
@@ -754,6 +756,24 @@ async def on_app_command_error(
 statistics_task = None
 heartbeat_task = None
 website_heartbeat_task = None
+gateway_watchdog_task = None
+
+
+async def gateway_watchdog_loop():
+    """Restart Render if a previously-ready Discord Gateway stays disconnected too long."""
+    await bot.wait_until_ready()
+    while not bot.is_closed():
+        try:
+            if GATEWAY_HAS_BEEN_READY and not GATEWAY_CONNECTED:
+                disconnected_for = time.time() - GATEWAY_LAST_READY
+                if disconnected_for >= 180:
+                    print(f"🚨 Discord Gateway disconnected for {int(disconnected_for)}s; restarting process.", flush=True)
+                    os._exit(1)
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:
+            print(f"⚠️ Gateway watchdog failed: {error}", flush=True)
+        await asyncio.sleep(30)
 
 
 async def website_heartbeat_loop():
@@ -812,8 +832,10 @@ async def on_disconnect():
 @bot.event
 async def on_resumed():
     """Mark the bot online again after the Discord Gateway resumes."""
-    global GATEWAY_CONNECTED
+    global GATEWAY_CONNECTED, GATEWAY_HAS_BEEN_READY, GATEWAY_LAST_READY
     GATEWAY_CONNECTED = True
+    GATEWAY_HAS_BEEN_READY = True
+    GATEWAY_LAST_READY = time.time()
     write_runtime_status("Online")
 
     connection = None
@@ -869,8 +891,10 @@ async def on_guild_remove(guild):
 
 @bot.event
 async def on_ready():
-    global statistics_task, heartbeat_task, website_heartbeat_task, GATEWAY_CONNECTED
+    global statistics_task, heartbeat_task, website_heartbeat_task, gateway_watchdog_task, GATEWAY_CONNECTED, GATEWAY_HAS_BEEN_READY, GATEWAY_LAST_READY
     GATEWAY_CONNECTED = True
+    GATEWAY_HAS_BEEN_READY = True
+    GATEWAY_LAST_READY = time.time()
     write_runtime_status("Online")
     await bot.change_presence(status=discord.Status.online, activity=discord.Game(name="Misuki Server"))
     print(f"🤖 Bot connected as {bot.user}")
@@ -886,6 +910,9 @@ async def on_ready():
 
     if heartbeat_task is None or heartbeat_task.done():
         heartbeat_task = asyncio.create_task(heartbeat_loop())
+
+    if gateway_watchdog_task is None or gateway_watchdog_task.done():
+        gateway_watchdog_task = asyncio.create_task(gateway_watchdog_loop())
 
     # Synchronise application commands immediately after the Gateway is ready.
     # Keep slow installer/member-cache work from delaying Discord command publication.
