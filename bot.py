@@ -732,6 +732,15 @@ async def on_app_command_error(
         f"({getattr(interaction.command, 'qualified_name', 'unknown')}): "
         f"{original_error}"
     )
+    if getattr(interaction.command, "qualified_name", "") == "themes set":
+        try:
+            print(f"🔎 THEMES DEBUG interaction_data={json.dumps(getattr(interaction, 'data', {}), default=str)}")
+            cmd = getattr(interaction, "command", None)
+            if cmd is not None:
+                print(f"🔎 THEMES DEBUG command_to_dict={json.dumps(cmd.to_dict(), default=str)}")
+        except Exception as debug_error:
+            print(f"⚠️ THEMES DEBUG failed: {debug_error}")
+
 
     await _send_command_error_message(
         interaction,
