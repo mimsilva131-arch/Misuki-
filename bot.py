@@ -496,6 +496,19 @@ def initialize_statistics_database():
             ]
             for migration in migrations:
                 cursor.execute(migration)
+
+            # Legacy fallback copies may have lost the unique arbiter on id.
+            # Repair duplicate rows and recreate the unique index before
+            # using INSERT ... ON CONFLICT (id).
+            cursor.execute("""
+                DELETE FROM bot_statistics a
+                USING bot_statistics b
+                WHERE a.id = b.id AND a.ctid < b.ctid
+            """)
+            cursor.execute("""
+                CREATE UNIQUE INDEX IF NOT EXISTS bot_statistics_id_unique
+                ON bot_statistics (id)
+            """)
             cursor.execute("""
                 INSERT INTO bot_statistics (
                     id, servers, users, channels, latency, commands, tickets,
