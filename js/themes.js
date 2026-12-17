@@ -229,15 +229,21 @@ function updateChristmasSceneBounds(){
 
 function applyTheme(theme){
     const normalized=String(theme||"default").toLowerCase();
+    const previousTheme=currentTheme;
     currentTheme=normalized;
+    if(previousTheme==="halloween" && normalized!=="halloween" && halloweenTimer){
+        window.clearTimeout(halloweenTimer);
+        halloweenTimer=0;
+    }
     for(const name of THEME_CLASSES){
         document.body.classList.toggle("theme-"+name,normalized===name);
     }
     updateFestiveBranding();
-    if(normalized==="christmas" || normalized==="halloween"){
-        createScene();
-        updateChristmasSceneBounds();
-    }
+    // Always rebuild/clear the decorative layer after a theme refresh.
+    // This is important when a festive theme changes back to default:
+    // no old Christmas/Halloween DOM or effects may remain on the site.
+    createScene();
+    updateChristmasSceneBounds();
     if(normalized==="halloween"){
         startHalloweenEffects();
     }
