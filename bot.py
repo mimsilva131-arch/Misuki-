@@ -1061,14 +1061,10 @@ async def main():
                 f"(attempt {retry_attempt}).",
                 flush=True,
             )
-            # discord.py can leave its aiohttp HTTP session open when
-            # login is rejected by Discord. Close only the HTTP session here;
-            # closing the Client would mark it permanently closed and prevent
-            # the retry loop from reconnecting.
-            try:
-                await bot.http.close()
-            except Exception as close_error:
-                print(f"⚠️ Could not close Discord HTTP session after 429: {close_error}")
+            # Do not close bot.http here. discord.py recreates its HTTP
+            # session when the next login attempt needs it; closing the
+            # session manually here can leave the HTTPClient unusable and
+            # turn the intended retry into "Session is closed".
             await asyncio.sleep(backoff)
         except discord.LoginFailure:
             raise
