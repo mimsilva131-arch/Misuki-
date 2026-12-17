@@ -100,14 +100,14 @@ let halloweenStarted=false;
 function startHalloweenEffects(){
     if(halloweenTimer) return;
     const scheduleLightning=(first=false)=>{
-        const wait=first ? (Math.random()*1200+1800) : (Math.random()*6500+5000);
+        const wait=first ? (Math.random()*700+700) : (Math.random()*2200+1800);
         halloweenTimer=window.setTimeout(()=>{
             halloweenTimer=0;
             if(currentTheme!=="halloween"){
                 return;
             }
             halloweenStarted=true;
-            triggerHalloweenLightning(Math.random()<0.28);
+            triggerHalloweenLightning(Math.random()<0.65);
             scheduleLightning();
         },wait);
     };
@@ -128,7 +128,7 @@ function triggerHalloweenLightning(jumpscare){
             }
         },125);
     }
-    if(Math.random()<0.34){
+    if(Math.random()<0.62){
         window.setTimeout(()=>{
             if(currentTheme!=="halloween") return;
             const ghost=layer.querySelector(".misuki-halloween-ghost");
