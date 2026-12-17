@@ -9949,6 +9949,26 @@ def site_theme():
         return jsonify({"ok": True, "theme": "default", "expires_at": None})
 
 
+
+# =========================================================
+# FESTIVE THEME ASSETS
+# =========================================================
+# The festive artwork lives with the website assets. Expose it through the
+# same /assets/images URL namespace used by the rest of the site.
+@app.route("/assets/images/<path:filename>")
+def themed_image_assets(filename):
+    root_dir=os.path.join(ASSETS_DIR, "images")
+    root_path=os.path.join(root_dir, filename)
+    if os.path.isfile(root_path):
+        return send_from_directory(root_dir, filename)
+
+    festive_dir=os.path.join(WEBSITE_DIR, "assets", "images")
+    festive_path=os.path.join(festive_dir, filename)
+    if os.path.isfile(festive_path):
+        return send_from_directory(festive_dir, filename)
+
+    return jsonify({"error":"Asset not found."}),404
+
 def _start_runtime():
 
     print(
@@ -10074,23 +10094,3 @@ def _start_runtime():
 
 if __name__ == "__main__":
     _start_runtime()
-
-
-# =========================================================
-# FESTIVE THEME ASSETS
-# =========================================================
-# The festive artwork lives with the website assets. Expose it through the
-# same /assets/images URL namespace used by the rest of the site.
-@app.route("/assets/images/<path:filename>")
-def themed_image_assets(filename):
-    root_dir=os.path.join(ASSETS_DIR, "images")
-    root_path=os.path.join(root_dir, filename)
-    if os.path.isfile(root_path):
-        return send_from_directory(root_dir, filename)
-
-    festive_dir=os.path.join(WEBSITE_DIR, "assets", "images")
-    festive_path=os.path.join(festive_dir, filename)
-    if os.path.isfile(festive_path):
-        return send_from_directory(festive_dir, filename)
-
-    return jsonify({"error":"Asset not found."}),404
