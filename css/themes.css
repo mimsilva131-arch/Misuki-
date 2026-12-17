@@ -1274,12 +1274,8 @@ body.theme-halloween .misuki-halloween-ground,
 body.theme-halloween .misuki-halloween-fog{
     max-height:100%;
 }
-body.theme-halloween .hero-icon img{
-    opacity:1 !important;
-    visibility:visible !important;
-}
 body.theme-halloween .misuki-halloween-jumpscare-inner img{
-    width:min(92vw,768px);
+    width:min(92vw,1100px);
     height:auto;
     max-height:92vh;
     object-fit:contain;
