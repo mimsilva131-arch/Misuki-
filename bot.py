@@ -739,6 +739,7 @@ async def on_app_command_error(
 statistics_task = None
 heartbeat_task = None
 website_heartbeat_task = None
+COMMANDS_SYNCED_THIS_PROCESS = False
 
 
 async def website_heartbeat_loop():
@@ -872,53 +873,39 @@ async def on_ready():
     if heartbeat_task is None or heartbeat_task.done():
         heartbeat_task = asyncio.create_task(heartbeat_loop())
 
-    # Synchronise application commands immediately after the Gateway is ready.
-    # Keep slow installer/member-cache work from delaying Discord command publication.
-    try:
-        synced = await bot.tree.sync()
-
-        # Discord returns top-level commands/groups from sync().
-        # Group subcommands are contained inside their parent group,
-        # so they must not be counted recursively for sync verification.
-        registered_top_level_count = len(bot.tree.get_commands())
-        synced_top_level_count = len(synced)
-
-        print(
-            f"⚡ {synced_top_level_count} top-level command(s)/group(s) synced"
-        )
-
-        print("📋 Comandos sincronizados:")
-
-        for command in synced:
-            if isinstance(
-                command,
-                discord.app_commands.Group
-            ):
-                print(f"   /{command.name}")
-
-                for subcommand in command.commands:
-                    print(
-                        f"      /{command.name} "
-                        f"{subcommand.name}"
-                    )
-            else:
-                print(f"   /{command.name}")
-
-        if synced_top_level_count != registered_top_level_count:
-            raise RuntimeError(
-                "Discord command sync mismatch: "
-                f"top_level_registered={registered_top_level_count}, "
-                f"top_level_synced={synced_top_level_count}"
-            )
-
-        print(
-            "✅ All registered commands/groups were "
-            "successfully synchronised with Discord."
-        )
-
-        await sync_owner_license_command_permissions()
-    except Exception as error:
-        print(f"❌ Command sync error: {error}")
+    # Sync application commands only once per process. on_ready can fire
+    # repeatedly after Gateway reconnects; re-syncing every time creates
+    # unnecessary Discord API traffic and can contribute to global 429 limits.
+    global COMMANDS_SYNCED_THIS_PROCESS
+    if not COMMANDS_SYNCED_THIS_PROCESS:
+        try:
+            synced = await bot.tree.sync()
+            registered_top_level_count = len(bot.tree.get_commands())
+            synced_top_level_count = len(synced)
+            print(f"⚡ {synced_top_level_count} top-level command(s)/group(s) synced")
+            print("📋 Comandos sincronizados:")
+            for command in synced:
+                if isinstance(command, discord.app_commands.Group):
+                    print(f"   /{command.name}")
+                    for subcommand in command.commands:
+                        print(f"      /{command.name} {subcommand.name}")
+                else:
+                    print(f"   /{command.name}")
+            if synced_top_level_count != registered_top_level_count:
+                raise RuntimeError(
+                    "Discord command sync mismatch: "
+                    f"top_level_registered={registered_top_level_count}, "
+                    f"top_level_synced={synced_top_level_count}"
+                )
+            COMMANDS_SYNCED_THIS_PROCESS = True
+            print("✅ All registered commands/groups were successfully synchronised with Discord.")
+            await sync_owner_license_command_permissions()
+        except discord.HTTPException as error:
+            print(f"⚠️ Command sync hit Discord HTTP {getattr(error, 'status', 'unknown')}: {error}")
+        except Exception as error:
+            print(f"❌ Command sync error: {error}")
+    else:
+        print("↩️ Gateway reconnected; command sync skipped (already synced this process).")
 
 
     await refresh_bot_installers()
@@ -1047,7 +1034,36 @@ async def main():
         print(f"⚠️ PostgreSQL indisponível durante o arranque; o bot continuará sem a base de dados: {error}")
 
     await load_extensions()
-    await bot.start(token)
+
+    # Respect Discord HTTP 429 responses during Gateway login instead of
+    # crashing and letting Render restart the bot in a tight loop.
+    retry_attempt = 0
+    while not bot.is_closed():
+        try:
+            await bot.start(token)
+            break
+        except discord.HTTPException as error:
+            if getattr(error, "status", None) != 429:
+                raise
+            retry_after = getattr(error, "retry_after", None)
+            if retry_after is None:
+                response = getattr(error, "response", None)
+                retry_after = getattr(response, "retry_after", None)
+            try:
+                retry_after = float(retry_after)
+            except (TypeError, ValueError):
+                retry_after = 60.0
+            retry_attempt += 1
+            backoff = min(max(retry_after, 60.0) * (2 ** min(retry_attempt - 1, 3)), 600.0)
+            print(
+                f"🛑 Discord API returned HTTP 429 during login. "
+                f"Waiting {int(backoff)}s before retry "
+                f"(attempt {retry_attempt}).",
+                flush=True,
+            )
+            await asyncio.sleep(backoff)
+        except discord.LoginFailure:
+            raise
 
 
 if __name__ == "__main__":
