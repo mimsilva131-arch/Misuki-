@@ -63,7 +63,7 @@ function createScene(){
             '<div class="misuki-halloween-ground"></div>'+
             '</div>'+
             '<div class="misuki-halloween-lightning" aria-hidden="true"></div>'+
-            '<div class="misuki-halloween-jumpscare" aria-hidden="true"><div class="misuki-halloween-jumpscare-inner"><img src="/assets/images/halloween-jumpscare.webp?v=1" alt="Misuki Halloween jumpscare"></div></div>';
+            '<div class="misuki-halloween-jumpscare" aria-hidden="true"><div class="misuki-halloween-jumpscare-inner"><img src="/assets/images/halloween-jumpscare.webp?v=2" alt="Misuki Halloween jumpscare"></div></div>';
 
         const rain=layer.querySelector(".misuki-halloween-rain");
         const rainCount=window.innerWidth<700?70:125;
@@ -160,7 +160,7 @@ function updateFestiveBranding(){
     const hero=document.querySelector(".hero-icon");
     if(hero){
         hero.classList.toggle("misuki-festive-logo",!!file);
-        hero.style.setProperty("--misuki-festive-logo",file ? 'url("/assets/images/'+file+'?v=1")' : "none");
+        hero.style.setProperty("--misuki-festive-logo",file ? 'url("/assets/images/'+file+'?v=2")' : "none");
     }
 
     document.querySelectorAll('link[rel="icon"],link[rel="shortcut icon"]').forEach(link=>{
@@ -169,7 +169,7 @@ function updateFestiveBranding(){
         }
         const defaultHref=link.dataset.misukiDefaultHref;
         if(file){
-            link.setAttribute("href","/assets/images/"+file+"?v=1");
+            link.setAttribute("href","/assets/images/"+file+"?v=2");
             link.setAttribute("type","image/svg+xml");
         }else{
             link.setAttribute("href",defaultHref);
