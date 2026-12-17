@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 900">
+<rect width="900" height="900" fill="#050509"/>
+<ellipse cx="450" cy="470" rx="300" ry="330" fill="#17131f" stroke="#6c5ce7" stroke-width="12"/>
+<path d="M225 380Q315 270 390 360" fill="none" stroke="#f5f7fb" stroke-width="34" stroke-linecap="round"/>
+<path d="M675 380Q585 270 510 360" fill="none" stroke="#f5f7fb" stroke-width="34" stroke-linecap="round"/>
+<ellipse cx="330" cy="430" rx="62" ry="82" fill="#fff"/><ellipse cx="570" cy="430" rx="62" ry="82" fill="#fff"/>
+<circle cx="330" cy="438" r="24" fill="#09090d"/><circle cx="570" cy="438" r="24" fill="#09090d"/>
+<path d="M285 600Q450 735 615 600" fill="none" stroke="#f5f7fb" stroke-width="26" stroke-linecap="round"/>
+<path d="M330 625v-45M380 660v-58M430 675v-65M480 675v-65M530 660v-58M580 625v-45" stroke="#09090d" stroke-width="13"/>
+<text x="450" y="820" text-anchor="middle" fill="#f5c542" font-family="system-ui,sans-serif" font-size="46" font-weight="800">MISUKI</text>
+</svg>
