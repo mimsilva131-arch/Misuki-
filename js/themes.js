@@ -56,14 +56,14 @@ function createScene(){
             '<div class="misuki-halloween-house"><span class="window left"></span><span class="window right"></span><span class="door"><span class="misuki-halloween-ghost"></span></span></div>'+
             '<div class="misuki-halloween-pumpkins">'+
             '<span class="pumpkin small left"><span class="pumpkin-eyes"></span><span class="pumpkin-nose"></span><span class="pumpkin-mouth"></span></span>'+
-            '<span class="pumpkin medium"><span class="pumpkin-eyes"></span><span class="pumpkin-nose"></span><span class="pumpkin-mouth"></span></span>'+
-            '<span class="pumpkin small right"><span class="pumpkin-eyes"></span><span class="pumpkin-nose"></span><span class="pumpkin-mouth"></span></span>'+
+            '<span class="pumpkin medium"><span class="pumpkin-eye left"></span><span class="pumpkin-eye right"></span><span class="pumpkin-nose"></span><span class="pumpkin-mouth"></span></span>'+
+            '<span class="pumpkin small right"><span class="pumpkin-eye left"></span><span class="pumpkin-eye right"></span><span class="pumpkin-nose"></span><span class="pumpkin-mouth"></span></span>'+
             '</div>'+
             '<div class="misuki-halloween-fog" aria-hidden="true"><span></span><span></span><span></span></div>'+
             '<div class="misuki-halloween-ground"></div>'+
             '</div>'+
             '<div class="misuki-halloween-lightning" aria-hidden="true"></div>'+
-            '<div class="misuki-halloween-jumpscare" aria-hidden="true"><div class="misuki-halloween-jumpscare-inner"><img src="/assets/images/halloween-jumpscare.webp?v=2" alt="Misuki Halloween jumpscare"></div></div>';
+            '<div class="misuki-halloween-jumpscare" aria-hidden="true"><div class="misuki-halloween-jumpscare-inner"><img src="/assets/images/halloween-jumpscare.webp?v=3" alt="Misuki Halloween jumpscare"></div></div>';
 
         const rain=layer.querySelector(".misuki-halloween-rain");
         const rainCount=window.innerWidth<700?70:125;
@@ -151,7 +151,7 @@ const FESTIVE_BRANDING={
     valentines:"festive-valentines.svg",
     carnival:"festive-carnival.svg",
     easter:"festive-easter.svg",
-    halloween:"festive-halloween.svg",
+    halloween:"festive-halloween.webp",
     christmas:"festive-christmas.svg"
 };
 
