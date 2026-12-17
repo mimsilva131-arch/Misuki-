@@ -53,10 +53,13 @@ function createScene(){
             '<div class="misuki-halloween-bats" aria-hidden="true"></div>'+
             '<div class="misuki-halloween-scene" aria-hidden="true">'+
             '<div class="misuki-halloween-moon"></div>'+
-            '<div class="misuki-halloween-house"><span class="window left"></span><span class="window right"></span><span class="door"></span></div>'+
+            '<div class="misuki-halloween-house"><span class="window left"></span><span class="window right"></span><span class="door"><span class="misuki-halloween-ghost"></span></span></div>'+
             '<div class="misuki-halloween-pumpkins">'+
-            '<span class="pumpkin small left"></span><span class="pumpkin medium"></span><span class="pumpkin small right"></span>'+
+            '<span class="pumpkin small left"><span class="pumpkin-eyes"></span><span class="pumpkin-nose"></span><span class="pumpkin-mouth"></span></span>'+
+            '<span class="pumpkin medium"><span class="pumpkin-eyes"></span><span class="pumpkin-nose"></span><span class="pumpkin-mouth"></span></span>'+
+            '<span class="pumpkin small right"><span class="pumpkin-eyes"></span><span class="pumpkin-nose"></span><span class="pumpkin-mouth"></span></span>'+
             '</div>'+
+            '<div class="misuki-halloween-fog" aria-hidden="true"><span></span><span></span><span></span></div>'+
             '<div class="misuki-halloween-ground"></div>'+
             '</div>'+
             '<div class="misuki-halloween-lightning" aria-hidden="true"></div>'+
@@ -98,13 +101,13 @@ function startHalloweenEffects(){
     if(halloweenTimer) return;
     halloweenStarted=true;
     const scheduleLightning=()=>{
-        const wait=Math.random()*9000+7000;
+        const wait=halloweenStarted ? (Math.random()*6500+5000) : (Math.random()*1800+1800);
         halloweenTimer=window.setTimeout(()=>{
             halloweenTimer=0;
             if(currentTheme!=="halloween"){
                 return;
             }
-            triggerHalloweenLightning(Math.random()<0.18);
+            triggerHalloweenLightning(Math.random()<0.28);
             scheduleLightning();
         },wait);
     };
@@ -124,6 +127,15 @@ function triggerHalloweenLightning(jumpscare){
                 window.setTimeout(()=>layer.classList.remove("misuki-halloween-jumpscare-active"),420);
             }
         },125);
+    }
+    if(Math.random()<0.34){
+        window.setTimeout(()=>{
+            if(currentTheme!=="halloween") return;
+            const ghost=layer.querySelector(".misuki-halloween-ghost");
+            if(!ghost) return;
+            ghost.classList.add("is-visible");
+            window.setTimeout(()=>ghost.classList.remove("is-visible"),1500);
+        },420);
     }
 }
 
