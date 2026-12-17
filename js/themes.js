@@ -6,79 +6,91 @@ let currentTheme="default";
 
 function createScene(){
     const layer=document.getElementById("misuki-theme-layer");
-    if(!layer || layer.dataset.ready==="1") return;
+    if(!layer) return;
+
+    // Build only the scene belonging to the active theme.
+    // This prevents Christmas assets from ever being part of Halloween.
+    layer.innerHTML="";
     layer.dataset.ready="1";
-    layer.innerHTML='<div class="misuki-christmas-lights" aria-hidden="true"></div>'+
-        '<div class="misuki-christmas-snow" aria-hidden="true"></div>'+
-        '<div class="misuki-christmas-scene" aria-hidden="true">'+
-        '<div class="misuki-christmas-ground"></div>'+
-        '<div class="misuki-christmas-house"><span class="misuki-christmas-window left"></span><span class="misuki-christmas-window right"></span><span class="misuki-christmas-door"></span></div>'+
-        '<div class="misuki-christmas-snowman"><div class="misuki-snow-body"></div><span class="misuki-snow-face"></span><span class="misuki-snow-carrot"></span><span class="misuki-snow-scarf"></span><span class="misuki-snow-hat"></span></div>'+
-        '</div>'+
-        '<div class="misuki-halloween-rain" aria-hidden="true"></div>'+
-        '<div class="misuki-halloween-bats" aria-hidden="true"></div>'+
-        '<div class="misuki-halloween-scene" aria-hidden="true">'+
-        '<div class="misuki-halloween-moon"></div>'+
-        '<div class="misuki-halloween-house"><span class="window left"></span><span class="window right"></span><span class="door"></span></div>'+
-        '<div class="misuki-halloween-pumpkins">'+
-        '<span class="pumpkin small left"></span><span class="pumpkin medium"></span><span class="pumpkin small right"></span>'+
-        '</div>'+
-        '<div class="misuki-halloween-ground"></div>'+
-        '</div>'+
-        '<div class="misuki-halloween-lightning" aria-hidden="true"></div>'+
-        '<div class="misuki-halloween-jumpscare" aria-hidden="true"><div class="misuki-halloween-jumpscare-inner"><img src="/assets/images/icon.png?v=5" alt=""><span class="misuki-jumpscare-mouth"><i></i><i></i><i></i><i></i></span></div></div>';
 
-    const lights=layer.querySelector(".misuki-christmas-lights");
-    for(let i=0;i<34;i++){
-        const bulb=document.createElement("span");
-        bulb.className="misuki-christmas-light";
-        lights.appendChild(bulb);
+    if(currentTheme==="christmas"){
+        layer.innerHTML=
+            '<div class="misuki-christmas-lights" aria-hidden="true"></div>'+
+            '<div class="misuki-christmas-snow" aria-hidden="true"></div>'+
+            '<div class="misuki-christmas-scene" aria-hidden="true">'+
+            '<div class="misuki-christmas-ground"></div>'+
+            '<div class="misuki-christmas-house"><span class="misuki-christmas-window left"></span><span class="misuki-christmas-window right"></span><span class="misuki-christmas-door"></span></div>'+
+            '<div class="misuki-christmas-snowman"><div class="misuki-snow-body"></div><span class="misuki-snow-face"></span><span class="misuki-snow-carrot"></span><span class="misuki-snow-scarf"></span><span class="misuki-snow-hat"></span></div>'+
+            '</div>';
+
+        const lights=layer.querySelector(".misuki-christmas-lights");
+        for(let i=0;i<34;i++){
+            const bulb=document.createElement("span");
+            bulb.className="misuki-christmas-light";
+            lights.appendChild(bulb);
+        }
+
+        const snow=layer.querySelector(".misuki-christmas-snow");
+        const count=window.innerWidth<700?32:65;
+        for(let i=0;i<count;i++){
+            const flake=document.createElement("span");
+            flake.className="misuki-snowflake";
+            flake.textContent=i%3===0?"❅":(i%3===1?"❄":"❆");
+            flake.style.left=(Math.random()*100)+"%";
+            flake.style.fontSize=(Math.random()*4+9)+"px";
+            flake.style.setProperty("--snow-duration",(Math.random()*8+8)+"s");
+            flake.style.setProperty("--snow-delay",(Math.random()*-12)+"s");
+            flake.style.setProperty("--snow-drift",(Math.random()*150-75)+"px");
+            flake.style.setProperty("--snow-opacity",(Math.random()*.55+.3).toFixed(2));
+            snow.appendChild(flake);
+        }
+        return;
     }
 
-    const snow=layer.querySelector(".misuki-christmas-snow");
-    const count=window.innerWidth<700?32:65;
-    for(let i=0;i<count;i++){
-        const flake=document.createElement("span");
-        flake.className="misuki-snowflake";
-        flake.textContent=i%3===0?"❅":(i%3===1?"❄":"❆");
-        flake.style.left=(Math.random()*100)+"%";
-        flake.style.fontSize=(Math.random()*4+9)+"px";
-        flake.style.setProperty("--snow-duration",(Math.random()*8+8)+"s");
-        flake.style.setProperty("--snow-delay",(Math.random()*-12)+"s");
-        flake.style.setProperty("--snow-drift",(Math.random()*150-75)+"px");
-        flake.style.setProperty("--snow-opacity",(Math.random()*.55+.3).toFixed(2));
-        snow.appendChild(flake);
-    }
+    if(currentTheme==="halloween"){
+        layer.innerHTML=
+            '<div class="misuki-halloween-rain" aria-hidden="true"></div>'+
+            '<div class="misuki-halloween-bats" aria-hidden="true"></div>'+
+            '<div class="misuki-halloween-scene" aria-hidden="true">'+
+            '<div class="misuki-halloween-moon"></div>'+
+            '<div class="misuki-halloween-house"><span class="window left"></span><span class="window right"></span><span class="door"></span></div>'+
+            '<div class="misuki-halloween-pumpkins">'+
+            '<span class="pumpkin small left"></span><span class="pumpkin medium"></span><span class="pumpkin small right"></span>'+
+            '</div>'+
+            '<div class="misuki-halloween-ground"></div>'+
+            '</div>'+
+            '<div class="misuki-halloween-lightning" aria-hidden="true"></div>'+
+            '<div class="misuki-halloween-jumpscare" aria-hidden="true"><div class="misuki-halloween-jumpscare-inner"><img src="/assets/images/icon.png?v=5" alt=""><span class="misuki-jumpscare-mouth"><i></i><i></i><i></i><i></i></span></div></div>';
 
-    const rain=layer.querySelector(".misuki-halloween-rain");
-    const rainCount=window.innerWidth<700?70:125;
-    for(let i=0;i<rainCount;i++){
-        const drop=document.createElement("span");
-        drop.className="misuki-rain-drop";
-        drop.style.left=(Math.random()*100)+"%";
-        drop.style.setProperty("--rain-duration",(Math.random()*0.55+0.55)+"s");
-        drop.style.setProperty("--rain-delay",(Math.random()*-1.6)+"s");
-        drop.style.setProperty("--rain-length",(Math.random()*12+12)+"px");
-        drop.style.setProperty("--rain-opacity",(Math.random()*.35+.3).toFixed(2));
-        rain.appendChild(drop);
-    }
+        const rain=layer.querySelector(".misuki-halloween-rain");
+        const rainCount=window.innerWidth<700?70:125;
+        for(let i=0;i<rainCount;i++){
+            const drop=document.createElement("span");
+            drop.className="misuki-rain-drop";
+            drop.style.left=(Math.random()*100)+"%";
+            drop.style.setProperty("--rain-duration",(Math.random()*0.55+0.55)+"s");
+            drop.style.setProperty("--rain-delay",(Math.random()*-1.6)+"s");
+            drop.style.setProperty("--rain-length",(Math.random()*12+12)+"px");
+            drop.style.setProperty("--rain-opacity",(Math.random()*.35+.3).toFixed(2));
+            rain.appendChild(drop);
+        }
 
-    const bats=layer.querySelector(".misuki-halloween-bats");
-    const batCount=window.innerWidth<700?5:8;
-    for(let i=0;i<batCount;i++){
-        const bat=document.createElement("span");
-        bat.className="misuki-bat";
-        bat.textContent="🦇";
-        bat.style.left=(Math.random()*100)+"%";
-        bat.style.top=(Math.random()*48+7)+"%";
-        bat.style.setProperty("--bat-duration",(Math.random()*8+11)+"s");
-        bat.style.setProperty("--bat-delay",(Math.random()*-14)+"s");
-        bat.style.setProperty("--bat-scale",(Math.random()*.35+.7).toFixed(2));
-        bat.style.setProperty("--bat-drift",(Math.random()*18-9)+"vw");
-        bats.appendChild(bat);
+        const bats=layer.querySelector(".misuki-halloween-bats");
+        const batCount=window.innerWidth<700?5:8;
+        for(let i=0;i<batCount;i++){
+            const bat=document.createElement("span");
+            bat.className="misuki-bat";
+            bat.textContent="🦇";
+            bat.style.left=(Math.random()*100)+"%";
+            bat.style.top=(Math.random()*48+7)+"%";
+            bat.style.setProperty("--bat-duration",(Math.random()*8+11)+"s");
+            bat.style.setProperty("--bat-delay",(Math.random()*-14)+"s");
+            bat.style.setProperty("--bat-scale",(Math.random()*.35+.7).toFixed(2));
+            bat.style.setProperty("--bat-drift",(Math.random()*18-9)+"vw");
+            bats.appendChild(bat);
+        }
     }
 }
-
 let halloweenTimer=0;
 let halloweenStarted=false;
 
