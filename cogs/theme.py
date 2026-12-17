@@ -56,6 +56,17 @@ themes = app_commands.Group(
 
 
 @themes.command(name="set", description="Temporarily activate a festive website theme.")
+@app_commands.choices(
+    event=[
+        app_commands.Choice(name=name, value=value)
+        for value, (name, _) in THEMES.items()
+    ],
+    unit=[
+        app_commands.Choice(name="Minutes", value="m"),
+        app_commands.Choice(name="Hours", value="h"),
+        app_commands.Choice(name="Days", value="d"),
+    ],
+)
 @app_commands.describe(
     event="Choose the festive event.",
     unit="Choose minutes, hours or days.",
@@ -63,8 +74,8 @@ themes = app_commands.Group(
 )
 async def themes_set(
     interaction: discord.Interaction,
-    event: str,
-    unit: str,
+    event: app_commands.Choice[str],
+    unit: app_commands.Choice[str],
     duration: int,
 ):
     if not _is_owner(interaction):
@@ -74,8 +85,8 @@ async def themes_set(
         )
         return
 
-    event_value = str(event)
-    unit_value = str(unit)
+    event_value = event.value
+    unit_value = unit.value
     try:
         duration_value = int(duration)
     except (TypeError, ValueError):
