@@ -1090,11 +1090,10 @@ async def main():
             await asyncio.sleep(backoff)
         except discord.LoginFailure:
             raise
-    finally:
-        leader_guard_task.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await leader_guard_task
-        await leader_lease.stop()
+    leader_guard_task.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await leader_guard_task
+    await leader_lease.stop()
 
 
 if __name__ == "__main__":
