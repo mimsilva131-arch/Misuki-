@@ -752,7 +752,9 @@ async def on_app_command_error(
             print(f"🔎 THEMES DEBUG interaction_data={json.dumps(getattr(interaction, 'data', {}), default=str)}")
             cmd = getattr(interaction, "command", None)
             if cmd is not None:
-                print(f"🔎 THEMES DEBUG command_to_dict={json.dumps(cmd.to_dict(), default=str)}")
+                print(f"🔎 THEMES DEBUG command_id={getattr(cmd, 'id', None)}")
+                print(f"🔎 THEMES DEBUG params={json.dumps({name: {'display_name': getattr(param, 'display_name', None), 'type': str(getattr(param, 'type', None)), 'required': getattr(param, 'required', None), 'annotation': str(getattr(param, 'annotation', None))} for name, param in getattr(cmd, '_params', {}).items()}, default=str)}")
+                print(f"🔎 THEMES DEBUG command_to_dict={json.dumps(cmd.to_dict(bot.tree), default=str)}")
         except Exception as debug_error:
             print(f"⚠️ THEMES DEBUG failed: {debug_error}")
 
