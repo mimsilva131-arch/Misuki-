@@ -61,17 +61,6 @@ themes = app_commands.Group(
     unit="Choose minutes, hours or days.",
     duration="Enter the number of minutes, hours or days.",
 )
-@app_commands.choices(
-    event=[
-        app_commands.Choice(name=name, value=value)
-        for value, (name, _) in THEMES.items()
-    ],
-    unit=[
-        app_commands.Choice(name="Minutes", value="m"),
-        app_commands.Choice(name="Hours", value="h"),
-        app_commands.Choice(name="Days", value="d"),
-    ],
-)
 async def themes_set(
     interaction: discord.Interaction,
     event: str,
