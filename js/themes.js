@@ -63,7 +63,7 @@ function createScene(){
             '<div class="misuki-halloween-ground"></div>'+
             '</div>'+
             '<div class="misuki-halloween-lightning" aria-hidden="true"></div>'+
-            '<div class="misuki-halloween-jumpscare" aria-hidden="true"><div class="misuki-halloween-jumpscare-inner"><img src="/assets/images/icon.png?v=6" alt="Misuki"></div></div>';
+            '<div class="misuki-halloween-jumpscare" aria-hidden="true"><div class="misuki-halloween-jumpscare-inner"><img src="/assets/images/halloween-jumpscare.png?v=1" alt="Misuki Halloween jumpscare"></div></div>';
 
         const rain=layer.querySelector(".misuki-halloween-rain");
         const rainCount=window.innerWidth<700?70:125;
@@ -146,6 +146,38 @@ function triggerHalloweenLightning(jumpscare){
 
 const THEME_CLASSES=["newyear","valentines","carnival","easter","saojoao","halloween","christmas"];
 
+const FESTIVE_BRANDING={
+    newyear:"festive-newyear.svg",
+    valentines:"festive-valentines.svg",
+    carnival:"festive-carnival.svg",
+    easter:"festive-easter.svg",
+    halloween:"festive-halloween.svg",
+    christmas:"festive-christmas.svg"
+};
+
+function updateFestiveBranding(){
+    const file=FESTIVE_BRANDING[currentTheme]||"";
+    const hero=document.querySelector(".hero-icon");
+    if(hero){
+        hero.classList.toggle("misuki-festive-logo",!!file);
+        hero.style.setProperty("--misuki-festive-logo",file ? 'url("/assets/images/'+file+'?v=1")' : "none");
+    }
+
+    document.querySelectorAll('link[rel="icon"],link[rel="shortcut icon"]').forEach(link=>{
+        if(!link.dataset.misukiDefaultHref){
+            link.dataset.misukiDefaultHref=link.getAttribute("href")||"";
+        }
+        const defaultHref=link.dataset.misukiDefaultHref;
+        if(file){
+            link.setAttribute("href","/assets/images/"+file+"?v=1");
+            link.setAttribute("type","image/svg+xml");
+        }else{
+            link.setAttribute("href",defaultHref);
+            link.setAttribute("type","image/png");
+        }
+    });
+}
+
 function updateChristmasSceneBounds(){
     const layer=document.getElementById("misuki-theme-layer");
     if(!layer) return;
@@ -172,6 +204,7 @@ function applyTheme(theme){
     for(const name of THEME_CLASSES){
         document.body.classList.toggle("theme-"+name,normalized===name);
     }
+    updateFestiveBranding();
     if(normalized==="christmas" || normalized==="halloween"){
         createScene();
         updateChristmasSceneBounds();
