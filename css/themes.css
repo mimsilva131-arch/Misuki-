@@ -870,21 +870,21 @@ body.theme-halloween #misuki-theme-layer::before{
     inset:0;
     z-index:20;
     pointer-events:none;
-    background:rgba(232,220,255,.9);
+    background:rgba(220,228,255,.34);
     opacity:0;
 }
 .misuki-halloween-lightning::before{
     content:"";
     position:absolute;
     left:50%;
-    top:-3%;
-    width:min(190px,24vw);
-    height:76%;
-    transform:translateX(-50%);
-    background:rgba(255,255,255,.92);
-    clip-path:polygon(55% 0,32% 38%,48% 37%,17% 72%,42% 65%,31% 100%,78% 51%,57% 55%,83% 18%,60% 22%);
-    filter:drop-shadow(0 0 18px rgba(222,207,255,.95));
-    opacity:.9;
+    top:-8%;
+    width:min(92px,12vw);
+    height:112%;
+    transform:translateX(-50%) rotate(-2deg);
+    background:linear-gradient(90deg,rgba(255,255,255,.15),rgba(255,255,255,.98) 46%,rgba(225,235,255,.5));
+    clip-path:polygon(56% 0,48% 13%,62% 13%,42% 31%,53% 31%,27% 53%,43% 51%,21% 72%,37% 68%,16% 100%,47% 76%,43% 100%,61% 66%,55% 68%,79% 46%,62% 49%,82% 28%,67% 30%,74% 12%,59% 13%);
+    filter:drop-shadow(0 0 12px rgba(225,235,255,.95)) drop-shadow(0 0 28px rgba(255,255,255,.75));
+    opacity:.95;
 }
 
 #misuki-theme-layer.misuki-halloween-flash .misuki-halloween-lightning{
@@ -929,12 +929,12 @@ body.theme-halloween #misuki-theme-layer::before{
     justify-content:center;
 }
 .misuki-halloween-jumpscare-inner img{
-    width:min(100vw,1100px);
-    height:min(100vh,1100px);
-    object-fit:cover;
+    width:min(94vw,900px);
+    height:min(94vh,900px);
+    object-fit:contain;
     object-position:center;
-    transform:scale(1.72);
-    filter:brightness(.62) saturate(.8) contrast(1.45);
+    transform:scale(1.04);
+    filter:none;
     animation:misuki-jumpscare-face .42s steps(2,end);
 }
 /* The jumpscare is the Misuki face itself; no artificial mouth overlay. */
@@ -1190,12 +1190,12 @@ body.theme-halloween #misuki-theme-layer.misuki-halloween-jumpscare-active{
 }
 
 .misuki-halloween-lightning{
-    background:rgba(245,240,255,.98);
+    background:rgba(220,228,255,.34);
 }
 .misuki-halloween-lightning::before{
-    width:min(280px,38vw);
+    width:min(92px,12vw);
     opacity:1;
-    filter:drop-shadow(0 0 28px rgba(255,255,255,1));
+    filter:drop-shadow(0 0 12px rgba(225,235,255,.95)) drop-shadow(0 0 28px rgba(255,255,255,.75));
 }
 #misuki-theme-layer.misuki-halloween-flash .misuki-halloween-lightning{
     animation:misuki-halloween-flash .72s ease-out;
