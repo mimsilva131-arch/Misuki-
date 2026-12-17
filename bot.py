@@ -946,7 +946,7 @@ async def on_ready():
             if not guild_id:
                 raise RuntimeError("MISUKI_COMMAND_SYNC_GUILD_ID is required for targeted repair")
             url = f"https://discord.com/api/v10/applications/{application_id}/guilds/{guild_id}/commands/{repair_themes_id}"
-            response = requests.put(
+            response = requests.patch(
                 url,
                 headers={"Authorization": f"Bot {os.getenv('DISCORD_BOT_TOKEN')}", "Content-Type": "application/json"},
                 json=payload,
