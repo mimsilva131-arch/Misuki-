@@ -8,7 +8,7 @@ This directory contains the provider-neutral emergency runtime for the failover 
 2. **Database failover** — database_manager.py implements A → B, the fallback journal, C reconstruction, validation, and delayed A deletion.
 3. **Emergency runtime** — the repository can be started on an independent provider with the same Python dependencies and Test environment variables.
 4. **Traffic failover** — requires a custom domain and DNS/proxy provider; the Render onrender.com hostname cannot be switched by this repository.
-5. **Bot split-brain protection** — must be enabled before running two bot instances simultaneously. The current Test implementation does not claim that protection is complete.
+5. **Bot split-brain protection** — `bot_leader.py` uses a shared Supabase lease. Both the Render and emergency instances must use the same fallback/coordination database. If the lease cannot be reached, the bot fails closed.
 
 ## Test-only rule
 
