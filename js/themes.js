@@ -159,37 +159,50 @@ const FESTIVE_BRANDING={
 function updateFestiveBranding(){
     const file=FESTIVE_BRANDING[currentTheme]||"";
     const hero=document.querySelector(".hero-icon");
+    const version="v=12";
+
     if(hero){
+        const image=hero.querySelector("img");
         if(file){
+            const asset="/assets/images/"+file+"?"+version;
             hero.classList.add("misuki-festive-logo");
-            hero.style.setProperty("--misuki-festive-logo",'url("/assets/images/'+file+'?v=11")');
+            hero.style.setProperty("--misuki-festive-logo",'url("'+asset+'")');
+            if(image){
+                image.src=asset;
+                image.removeAttribute("srcset");
+                image.style.opacity="1";
+                image.style.visibility="visible";
+            }
         }else{
             hero.classList.remove("misuki-festive-logo");
             hero.style.removeProperty("--misuki-festive-logo");
-        }
-        const image=hero.querySelector("img");
-        if(image){
-            if(file){
-                image.src="/assets/images/"+file+"?v=11";
-                image.style.opacity="1";
-                image.style.visibility="visible";
-            }else{
+            if(image){
+                image.src="/assets/images/icon.png?v=8";
+                image.removeAttribute("srcset");
                 image.style.opacity="1";
                 image.style.visibility="visible";
             }
         }
     }
 
+    // Keep the conventional /favicon.ico route and the HTML favicon link
+    // aligned with the same festive artwork.
+    const faviconFile = currentTheme==="halloween" ? "favicon-halloween.webp" : file;
+    const faviconType = faviconFile
+        ? (faviconFile.endsWith(".webp") ? "image/webp" : "image/svg+xml")
+        : "image/png";
+
     document.querySelectorAll('link[rel="icon"],link[rel="shortcut icon"]').forEach(link=>{
         if(!link.dataset.misukiDefaultHref){
             link.dataset.misukiDefaultHref=link.getAttribute("href")||"";
         }
         const defaultHref=link.dataset.misukiDefaultHref;
-        if(file){
-            link.setAttribute("href","/assets/images/"+file+"?v=11");
-            link.setAttribute("type",file.endsWith(".webp")?"image/webp":"image/svg+xml");
+        if(faviconFile){
+            link.setAttribute("href","/assets/images/"+faviconFile+"?"+version);
+            link.setAttribute("type",faviconType);
         }else{
             link.setAttribute("href",defaultHref);
+            link.setAttribute("type","image/png");
         }
     });
 }
