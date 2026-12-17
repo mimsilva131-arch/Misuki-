@@ -141,6 +141,13 @@ function triggerHalloweenLightning(jumpscare){
 
 const THEME_CLASSES=["newyear","valentines","carnival","easter","saojoao","halloween","christmas"];
 
+function updateChristmasSceneBounds(){
+    const layer=document.getElementById("misuki-theme-layer");
+    if(!layer) return;
+    const viewportHeight=(window.visualViewport&&window.visualViewport.height)||window.innerHeight;
+    layer.style.setProperty("--misuki-viewport-height",Math.round(viewportHeight)+"px");
+}
+
 function applyTheme(theme){
     const normalized=String(theme||"default").toLowerCase();
     currentTheme=normalized;
@@ -170,6 +177,10 @@ function init(){
     updateChristmasSceneBounds();
     window.addEventListener("scroll",updateChristmasSceneBounds,{passive:true});
     window.addEventListener("resize",updateChristmasSceneBounds);
+    if(window.visualViewport){
+        window.visualViewport.addEventListener("resize",updateChristmasSceneBounds,{passive:true});
+        window.visualViewport.addEventListener("scroll",updateChristmasSceneBounds,{passive:true});
+    }
     window.setInterval(refreshTheme,15000);
 }
 
