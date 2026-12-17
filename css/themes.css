@@ -628,3 +628,321 @@ body.theme-christmas main .dashboard-button{
         0 0 3px rgba(0,0,0,.96),
         0 1px 2px rgba(0,0,0,.90);
 }
+
+/* =========================================================
+   HALLOWEEN STORM — pumpkins, bats, rain, lightning + Misuki
+   jumpscare. This is intentionally a different composition from
+   Christmas: the falling particles become rain and the scene
+   reveals itself during lightning.
+   ========================================================= */
+
+body.theme-halloween{
+    --background:#090611;
+    --background-light:#171021;
+    --blue:#a96cff;
+    --blue-light:#ead8ff;
+    --blue-bright:#c895ff;
+}
+
+body.theme-halloween::before{
+    background:
+        radial-gradient(circle at 50% 20%,rgba(124,67,190,.18),transparent 40%),
+        radial-gradient(circle at 78% 72%,rgba(255,87,27,.08),transparent 28%),
+        linear-gradient(to bottom,rgba(8,5,15,.08),rgba(4,3,8,.84));
+}
+
+body.theme-halloween #misuki-stars{
+    opacity:0;
+}
+
+body.theme-halloween #misuki-theme-layer{
+    background:
+        radial-gradient(ellipse at 50% 105%,rgba(104,54,143,.18),transparent 42%),
+        linear-gradient(to bottom,rgba(5,3,12,.06),rgba(2,2,6,.28));
+}
+
+body.theme-halloween #misuki-theme-layer::before{
+    content:"";
+    position:absolute;
+    inset:0;
+    z-index:0;
+    background:
+        radial-gradient(circle at 22% 30%,rgba(129,75,180,.07),transparent 18%),
+        radial-gradient(circle at 80% 25%,rgba(91,53,151,.08),transparent 20%);
+    animation:none;
+}
+
+.misuki-halloween-rain{
+    position:absolute;
+    inset:0;
+    z-index:3;
+    overflow:hidden;
+}
+
+.misuki-rain-drop{
+    position:absolute;
+    top:-8vh;
+    width:1px;
+    height:var(--rain-length);
+    background:linear-gradient(to bottom,transparent,rgba(190,166,235,var(--rain-opacity)));
+    transform:rotate(12deg);
+    filter:drop-shadow(0 0 2px rgba(170,130,235,.25));
+    animation:misuki-halloween-rain var(--rain-duration) linear var(--rain-delay) infinite;
+}
+
+@keyframes misuki-halloween-rain{
+    from{transform:translate3d(0,-10vh,0) rotate(12deg);opacity:0}
+    8%{opacity:1}
+    to{transform:translate3d(-9vw,115vh,0) rotate(12deg);opacity:0}
+}
+
+.misuki-halloween-bats{
+    position:absolute;
+    inset:0;
+    z-index:4;
+    pointer-events:none;
+    overflow:hidden;
+}
+
+.misuki-bat{
+    position:absolute;
+    display:block;
+    font-size:clamp(18px,2.4vw,34px);
+    line-height:1;
+    filter:grayscale(1) brightness(.12) drop-shadow(0 0 4px rgba(166,99,255,.35));
+    animation:misuki-bat-fly var(--bat-duration) ease-in-out var(--bat-delay) infinite;
+    will-change:transform;
+}
+
+@keyframes misuki-bat-fly{
+    0%{transform:translate3d(-12vw,0,0) scale(var(--bat-scale)) rotate(-4deg);opacity:0}
+    12%{opacity:.9}
+    50%{transform:translate3d(52vw,var(--bat-drift),0) scale(calc(var(--bat-scale) * 1.08)) rotate(4deg)}
+    88%{opacity:.8}
+    100%{transform:translate3d(118vw,calc(var(--bat-drift) * -1),0) scale(var(--bat-scale)) rotate(-3deg);opacity:0}
+}
+
+.misuki-halloween-scene{
+    position:absolute;
+    left:0;
+    right:0;
+    bottom:0;
+    height:min(42vh,360px);
+    z-index:2;
+    pointer-events:none;
+}
+
+.misuki-halloween-moon{
+    position:absolute;
+    right:12%;
+    top:5%;
+    width:clamp(58px,8vw,105px);
+    aspect-ratio:1;
+    border-radius:50%;
+    background:radial-gradient(circle at 38% 35%,#d7c6ff 0 12%,#aa8fd3 43%,#67547e 100%);
+    box-shadow:0 0 35px rgba(174,142,230,.25);
+    opacity:.32;
+}
+
+.misuki-halloween-house{
+    position:absolute;
+    left:50%;
+    bottom:48px;
+    width:min(430px,48vw);
+    height:min(190px,23vh);
+    transform:translateX(-50%);
+    background:#050509;
+    border:1px solid rgba(126,91,157,.18);
+    box-shadow:0 18px 50px rgba(0,0,0,.7);
+}
+
+.misuki-halloween-house::before{
+    content:"";
+    position:absolute;
+    left:-10%;
+    top:-62%;
+    width:120%;
+    height:70%;
+    background:#040408;
+    clip-path:polygon(50% 0,100% 100%,0 100%);
+    filter:drop-shadow(0 -2px 8px rgba(126,82,160,.12));
+}
+
+.misuki-halloween-house::after{
+    content:"";
+    position:absolute;
+    right:13%;
+    top:-42%;
+    width:8%;
+    height:42%;
+    background:#040408;
+}
+
+.misuki-halloween-house .window{
+    position:absolute;
+    top:28%;
+    width:11%;
+    height:23%;
+    background:rgba(255,139,49,.55);
+    border:2px solid #020205;
+    box-shadow:0 0 18px rgba(255,112,25,.22);
+}
+
+.misuki-halloween-house .window.left{left:16%}
+.misuki-halloween-house .window.right{right:16%}
+
+.misuki-halloween-house .door{
+    position:absolute;
+    bottom:0;
+    left:44%;
+    width:13%;
+    height:43%;
+    background:#020205;
+    border:2px solid #08080d;
+}
+
+.misuki-halloween-pumpkins{
+    position:absolute;
+    left:0;
+    right:0;
+    bottom:31px;
+    height:75px;
+}
+
+.misuki-halloween-pumpkins .pumpkin{
+    position:absolute;
+    bottom:0;
+    width:54px;
+    height:46px;
+    border-radius:46% 46% 42% 42%;
+    background:
+        radial-gradient(ellipse at 50% 50%,transparent 0 43%,rgba(255,125,32,.22) 44% 48%,transparent 49%),
+        linear-gradient(90deg,#7c2d0b,#ed7620 28%,#ff9232 50%,#b84811 75%,#5f220a);
+    box-shadow:0 0 22px rgba(255,93,19,.25);
+}
+
+.misuki-halloween-pumpkins .pumpkin::before{
+    content:"";
+    position:absolute;
+    left:21%;
+    right:21%;
+    top:31%;
+    height:20%;
+    background:#160a08;
+    clip-path:polygon(0 0,38% 100%,50% 0,62% 100%,100% 0,78% 100%,22% 100%);
+}
+
+.misuki-halloween-pumpkins .pumpkin::after{
+    content:"";
+    position:absolute;
+    left:45%;
+    top:-9px;
+    width:8px;
+    height:12px;
+    border-radius:3px;
+    background:#35210d;
+}
+
+.misuki-halloween-pumpkins .small{width:38px;height:34px}
+.misuki-halloween-pumpkins .medium{left:50%;transform:translateX(-50%);width:65px;height:54px}
+.misuki-halloween-pumpkins .left{left:13%}
+.misuki-halloween-pumpkins .right{right:13%}
+
+.misuki-halloween-ground{
+    position:absolute;
+    left:-5%;
+    right:-5%;
+    bottom:0;
+    height:58px;
+    background:linear-gradient(to bottom,rgba(8,6,12,.1),#030307 55%,#010103);
+    border-radius:50% 50% 0 0;
+    box-shadow:0 -16px 35px rgba(74,41,98,.12);
+}
+
+.misuki-halloween-lightning{
+    position:absolute;
+    inset:0;
+    z-index:20;
+    pointer-events:none;
+    background:rgba(232,220,255,.9);
+    opacity:0;
+}
+
+#misuki-theme-layer.misuki-halloween-flash .misuki-halloween-lightning{
+    animation:misuki-halloween-flash .42s ease-out;
+}
+
+@keyframes misuki-halloween-flash{
+    0%{opacity:0}
+    8%{opacity:.92}
+    15%{opacity:.18}
+    23%{opacity:.82}
+    33%{opacity:.06}
+    100%{opacity:0}
+}
+
+#misuki-theme-layer.misuki-halloween-flash .misuki-halloween-house{
+    filter:brightness(2.9);
+}
+
+.misuki-halloween-jumpscare{
+    position:absolute;
+    inset:0;
+    z-index:30;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background:#000;
+    opacity:0;
+    visibility:hidden;
+    pointer-events:none;
+}
+
+.misuki-halloween-jumpscare img{
+    width:100%;
+    height:100%;
+    object-fit:cover;
+    object-position:center;
+    transform:scale(1.05);
+    filter:saturate(.9) contrast(1.12) brightness(.92);
+}
+
+#misuki-theme-layer.misuki-halloween-jumpscare-active .misuki-halloween-jumpscare{
+    visibility:visible;
+    animation:misuki-halloween-jumpscare .42s steps(2,end);
+}
+
+@keyframes misuki-halloween-jumpscare{
+    0%{opacity:0}
+    12%{opacity:1}
+    82%{opacity:1}
+    100%{opacity:0}
+}
+
+body.theme-halloween main,
+body.theme-halloween footer{
+    position:relative;
+    z-index:60;
+}
+
+body.theme-halloween footer{
+    background:linear-gradient(to bottom,rgba(7,4,11,.95),rgba(3,3,7,.99));
+    border-top-color:rgba(150,105,190,.18);
+    box-shadow:0 -18px 45px rgba(0,0,0,.38);
+}
+
+@media(max-width:700px){
+    .misuki-halloween-scene{height:min(35vh,250px)}
+    .misuki-halloween-house{width:72vw;height:115px;bottom:39px}
+    .misuki-halloween-house::before{top:-58%;height:65%}
+    .misuki-halloween-pumpkins{bottom:24px}
+    .misuki-halloween-pumpkins .left{left:7%}
+    .misuki-halloween-pumpkins .right{right:7%}
+    .misuki-halloween-pumpkins .pumpkin{transform:scale(.8)}
+    .misuki-halloween-pumpkins .medium{transform:translateX(-50%) scale(.82)}
+}
+
+@media(prefers-reduced-motion:reduce){
+    .misuki-rain-drop,
+    .misuki-bat{animation:none}
+}
