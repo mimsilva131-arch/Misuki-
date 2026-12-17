@@ -15,76 +15,57 @@ jobs:
   health:
     runs-on: ubuntu-latest
     steps:
-      - name: Probe Misuki services
+      - name: Probe Misuki production
         id: probe
         shell: bash
         env:
           MAIN_URL: https://misuki.onrender.com
-          TEST_URL: https://misuki-test-b7ib.onrender.com
         run: |
           set -u
 
-          probe() {
-            local name="$1"
-            local base="$2"
-            local ok=0
-            local last_status="000"
-            local last_error=""
+          ok=0
+          last_status="000"
+          last_error=""
 
-            for attempt in 1 2 3; do
-              status="$(curl -L -sS -o /tmp/response -w "%{http_code}" --max-time 12 "$base/api/health?monitor_check=$(date +%s%N)" 2>/tmp/curl_error || true)"
-              last_status="$status"
+          for attempt in 1 2 3; do
+            status="$(curl -L -sS -o /tmp/response -w "%{http_code}" --max-time 12 "$MAIN_URL/api/health?monitor_check=$(date +%s%N)" 2>/tmp/curl_error || true)"
+            last_status="$status"
 
-              if [ "$status" = "200" ]; then
-                if python - <<'PY'
+            if [ "$status" = "200" ] && python - <<'PY'
           import json, sys
           try:
               with open("/tmp/response", "r", encoding="utf-8") as f:
                   data = json.load(f)
               current = data.get("current", {})
-              good = all(current.get(k) == "operational" for k in ("api", "database", "bot"))
-              sys.exit(0 if good else 1)
+              sys.exit(0 if all(current.get(k) == "operational" for k in ("api", "database", "bot")) else 1)
           except Exception:
               sys.exit(1)
           PY
-                then
-                  ok=1
-                  break
-                fi
-                last_error="Health endpoint returned 200 but not all systems were operational."
-              else
-                last_error="$(cat /tmp/curl_error 2>/dev/null || true)"
-              fi
-
-              sleep 15
-            done
-
-            if [ "$ok" -eq 1 ]; then
-              echo "$name=operational status=$last_status"
-              return 0
+            then
+              ok=1
+              break
             fi
 
-            echo "$name=failed status=$last_status error=\${last_error:-unknown}"
-            return 1
-          }
+            if [ "$status" = "200" ]; then
+              last_error="Health endpoint returned 200 but api/database/bot was not fully operational."
+            else
+              last_error="$(cat /tmp/curl_error 2>/dev/null || true)"
+            fi
 
-          main_ok=0
-          test_ok=0
-          probe "main" "$MAIN_URL" && main_ok=1 || true
-          probe "test" "$TEST_URL" && test_ok=1 || true
+            [ "$attempt" -lt 3 ] && sleep 15
+          done
 
-          {
-            echo "main_ok=$main_ok"
-            echo "test_ok=$test_ok"
-          } >> "$GITHUB_OUTPUT"
+          echo "main_ok=$ok" >> "$GITHUB_OUTPUT"
+          echo "last_status=$last_status" >> "$GITHUB_OUTPUT"
+          echo "last_error=$last_error" >> "$GITHUB_OUTPUT"
 
-          # Production is the critical target for this phase.
-          # The Test service is observed too, but its state does not create
-          # a production incident while the new Test environment is being
-          # brought online.
-          if [ "$main_ok" -eq 0 ]; then
-            exit 1
+          if [ "$ok" -eq 1 ]; then
+            echo "Production is operational."
+            exit 0
           fi
+
+          echo "Production health failed: HTTP $last_status"
+          exit 1
 
       - name: Open or update production incident
         if: failure() && steps.probe.outputs.main_ok == '0'
@@ -93,20 +74,20 @@ jobs:
           script: |
             const title = '🚨 Misuki production health alert';
             const body = [
-              'The independent GitHub Actions monitor detected that the Misuki production service did not pass three consecutive health probes.',
+              'The independent monitor detected a production health failure.',
               '',
               'Time (UTC): ' + new Date().toISOString(),
               'Endpoint: https://misuki.onrender.com/api/health',
+              'HTTP status: ' + (process.env.STATUS || 'unknown'),
               '',
-              'This is an alert only. It does not automatically switch production yet; automatic failover is a later phase.',
-            ].join('\\n');
+              'This phase is alert-only; it does not switch production automatically.'
+            ].join('\n');
 
             const { data: issues } = await github.rest.issues.listForRepo({
               owner: context.repo.owner,
               repo: context.repo.repo,
               state: 'open'
             });
-
             const existing = issues.find(issue => issue.title === title);
 
             if (existing) {
@@ -121,7 +102,7 @@ jobs:
                 owner: context.repo.owner,
                 repo: context.repo.repo,
                 title,
-                body,
+                body
               });
             }
 
@@ -135,10 +116,8 @@ jobs:
             const { data: issues } = await github.rest.issues.listForRepo({
               owner: context.repo.owner,
               repo: context.repo.repo,
-              state: 'open',
-              labels: 'misuki-health'
+              state: 'open'
             });
-
             const existing = issues.find(issue => issue.title === title);
 
             if (existing) {
@@ -146,9 +125,8 @@ jobs:
                 owner: context.repo.owner,
                 repo: context.repo.repo,
                 issue_number: existing.number,
-                body: '✅ Production health recovered at ' + new Date().toISOString() + ' UTC after a successful monitor run.'
+                body: '✅ Production health recovered at ' + new Date().toISOString() + ' UTC.'
               });
-
               await github.rest.issues.update({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
