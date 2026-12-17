@@ -63,7 +63,7 @@ function createScene(){
             '<div class="misuki-halloween-ground"></div>'+
             '</div>'+
             '<div class="misuki-halloween-lightning" aria-hidden="true"></div>'+
-            '<div class="misuki-halloween-jumpscare" aria-hidden="true"><div class="misuki-halloween-jumpscare-inner"><img src="/assets/images/halloween-jumpscare.png?v=1" alt="Misuki Halloween jumpscare"></div></div>';
+            '<div class="misuki-halloween-jumpscare" aria-hidden="true"><div class="misuki-halloween-jumpscare-inner"><img src="/assets/images/halloween-jumpscare.webp?v=1" alt="Misuki Halloween jumpscare"></div></div>';
 
         const rain=layer.querySelector(".misuki-halloween-rain");
         const rainCount=window.innerWidth<700?70:125;
