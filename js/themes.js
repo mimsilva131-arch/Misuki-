@@ -55,7 +55,7 @@ function createScene(){
             '<div class="misuki-halloween-moon"></div>'+
             '<div class="misuki-halloween-house"><span class="window left"></span><span class="window right"></span><span class="door"><span class="misuki-halloween-ghost"></span></span></div>'+
             '<div class="misuki-halloween-pumpkins">'+
-            '<span class="pumpkin small left"><span class="pumpkin-eyes"></span><span class="pumpkin-nose"></span><span class="pumpkin-mouth"></span></span>'+
+            '<span class="pumpkin small left"><span class="pumpkin-eye left"></span><span class="pumpkin-eye right"></span><span class="pumpkin-nose"></span><span class="pumpkin-mouth"></span></span>'+
             '<span class="pumpkin medium"><span class="pumpkin-eye left"></span><span class="pumpkin-eye right"></span><span class="pumpkin-nose"></span><span class="pumpkin-mouth"></span></span>'+
             '<span class="pumpkin small right"><span class="pumpkin-eye left"></span><span class="pumpkin-eye right"></span><span class="pumpkin-nose"></span><span class="pumpkin-mouth"></span></span>'+
             '</div>'+
@@ -89,7 +89,7 @@ function createScene(){
             bat.style.setProperty("--bat-duration",(Math.random()*8+11)+"s");
             bat.style.setProperty("--bat-delay",(Math.random()*-14)+"s");
             bat.style.setProperty("--bat-scale",(Math.random()*.35+.7).toFixed(2));
-            bat.style.setProperty("--bat-drift",(Math.random()*18-9)+"vw");
+            bat.style.setProperty("--bat-drift","0px");
             bats.appendChild(bat);
         }
     }
@@ -159,8 +159,13 @@ function updateFestiveBranding(){
     const file=FESTIVE_BRANDING[currentTheme]||"";
     const hero=document.querySelector(".hero-icon");
     if(hero){
-        hero.classList.toggle("misuki-festive-logo",!!file);
-        hero.style.setProperty("--misuki-festive-logo",file ? 'url("/assets/images/'+file+'?v=2")' : "none");
+        hero.classList.remove("misuki-festive-logo");
+        hero.style.removeProperty("--misuki-festive-logo");
+        const image=hero.querySelector("img");
+        if(image){
+            image.style.opacity="1";
+            image.src="/assets/images/icon.png?v=5";
+        }
     }
 
     document.querySelectorAll('link[rel="icon"],link[rel="shortcut icon"]').forEach(link=>{
@@ -169,8 +174,8 @@ function updateFestiveBranding(){
         }
         const defaultHref=link.dataset.misukiDefaultHref;
         if(file){
-            link.setAttribute("href","/assets/images/"+file+"?v=2");
-            link.setAttribute("type","image/svg+xml");
+            link.setAttribute("href","/assets/images/favicon.png?v=7");
+            link.setAttribute("type","image/png");
         }else{
             link.setAttribute("href",defaultHref);
             link.setAttribute("type","image/png");
@@ -196,6 +201,7 @@ function updateChristmasSceneBounds(){
         }
     }
     layer.style.setProperty("--misuki-scene-bottom",Math.round(safeBottom)+"px");
+    layer.style.setProperty("--misuki-scene-height",Math.max(0,Math.round(viewportHeight-safeBottom))+"px");
 }
 
 function applyTheme(theme){
