@@ -19,7 +19,7 @@ Misuki — Discord Bot
             <div class="hero-icon">
 
                 <img
-                    src="/assets/images/icon.png?v=5"
+                    src="/assets/images/festive-icon.svg?v=1"
                     alt="Misuki"
                 >
 
@@ -364,4 +364,27 @@ Misuki — Discord Bot
 
 </main>
 
-{% endblock %}
+{% endblock %}<style id="misuki-jumpscare-style">
+#misukiJumpscare{position:fixed;inset:0;z-index:99999;display:none;place-items:center;background:#050509}
+#misukiJumpscare.is-visible{display:grid;animation:misukiScareIn .12s ease-out}
+#misukiJumpscare img{width:min(92vw,720px);height:min(92vh,720px);object-fit:contain;filter:drop-shadow(0 0 35px rgba(108,92,231,.7))}
+@keyframes misukiScareIn{from{opacity:0;transform:scale(.72)}to{opacity:1;transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){#misukiJumpscare.is-visible{animation:none}}
+</style>
+<div id="misukiJumpscare" aria-hidden="true">
+<img src="/assets/images/jumpscare.svg?v=1" alt="Misuki surprise">
+</div>
+<script>
+(() => {
+  const scare=document.getElementById("misukiJumpscare");
+  if(!scare) return;
+  window.setTimeout(() => {
+    scare.classList.add("is-visible");
+    scare.setAttribute("aria-hidden","false");
+    window.setTimeout(() => {
+      scare.classList.remove("is-visible");
+      scare.setAttribute("aria-hidden","true");
+    }, 1400);
+  }, 8000);
+})();
+</script>
