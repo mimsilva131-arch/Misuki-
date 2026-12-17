@@ -929,6 +929,34 @@ async def on_ready():
     if gateway_watchdog_task is None or gateway_watchdog_task.done():
         gateway_watchdog_task = asyncio.create_task(gateway_watchdog_loop())
 
+    # One-time targeted repair for the existing /themes command resource.
+    # This uses Discord's PUT update endpoint on the existing command ID, so it
+    # does not create a new application command and does not consume the daily
+    # command-create budget. Remove the env var after the repair is confirmed.
+    repair_themes_id = (os.getenv("MISUKI_REPAIR_THEMES_COMMAND_ID") or "").strip()
+    if repair_themes_id and bot.user:
+        try:
+            themes_group = bot.tree.get_command("themes")
+            if themes_group is None:
+                raise RuntimeError("themes group is not loaded in the local command tree")
+            payload = themes_group.to_dict(bot.tree)
+            application_id = str(bot.user.id)
+            guild_id = (os.getenv("MISUKI_COMMAND_SYNC_GUILD_ID") or "").strip()
+            if not guild_id:
+                raise RuntimeError("MISUKI_COMMAND_SYNC_GUILD_ID is required for targeted repair")
+            url = f"https://discord.com/api/v10/applications/{application_id}/guilds/{guild_id}/commands/{repair_themes_id}"
+            response = requests.put(
+                url,
+                headers={"Authorization": f"Bot {DISCORD_TOKEN}", "Content-Type": "application/json"},
+                json=payload,
+                timeout=10,
+            )
+            if response.status_code not in (200, 201):
+                raise RuntimeError(f"Discord targeted command update failed: HTTP {response.status_code} {response.text[:500]}")
+            print(f"✅ Targeted /themes command update completed for existing command {repair_themes_id}. No command was recreated.")
+        except Exception as repair_error:
+            print(f"❌ Targeted /themes command repair failed: {repair_error}")
+
     # Synchronise application commands immediately after the Gateway is ready.
     # Keep slow installer/member-cache work from delaying Discord command publication.
     try:
