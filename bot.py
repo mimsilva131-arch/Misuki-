@@ -948,7 +948,7 @@ async def on_ready():
             url = f"https://discord.com/api/v10/applications/{application_id}/guilds/{guild_id}/commands/{repair_themes_id}"
             response = requests.put(
                 url,
-                headers={"Authorization": f"Bot {DISCORD_TOKEN}", "Content-Type": "application/json"},
+                headers={"Authorization": f"Bot {os.getenv('DISCORD_BOT_TOKEN')}", "Content-Type": "application/json"},
                 json=payload,
                 timeout=10,
             )
