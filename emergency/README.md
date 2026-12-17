@@ -21,3 +21,23 @@ Run:
     python backend/app.py
 
 Expose PORT (default 10000). Use /call as the provider health check because it is database-independent.
+
+
+## What is now prepared
+
+- `emergency/Dockerfile` packages the same Misuki runtime for a provider outside Render.
+- `emergency/cloudflare_failover.py` can switch a custom-domain DNS record between the primary Render origin and the emergency origin.
+- `.github/workflows/misuki-test-emergency-failover.yml` exposes the traffic switch as a manual Test workflow until a custom domain and Cloudflare secrets are configured.
+- `bot_leader.py` prevents two instances from owning the Discord bot at the same time.
+
+### Test prerequisites
+
+The real Test Render service is currently suspended for billing, so these pieces cannot yet be live-validated there. No production credentials are required for the code changes themselves.
+
+For an actual emergency deployment, configure the Test environment with:
+- `DATABASE_FALLBACK_URL` / `SUPABASE_POOLER_URL`
+- `DISCORD_BOT_TOKEN`
+- the normal Misuki environment variables
+- optionally `MISUKI_RUNTIME_NAME` to identify the runtime in logs
+
+For automatic custom-domain switching, add the GitHub Test secrets referenced by `misuki-test-emergency-failover.yml`.
