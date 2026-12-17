@@ -1061,10 +1061,16 @@ async def main():
                 f"(attempt {retry_attempt}).",
                 flush=True,
             )
-            # Do not close bot.http here. discord.py recreates its HTTP
-            # session when the next login attempt needs it; closing the
-            # session manually here can leave the HTTPClient unusable and
-            # turn the intended retry into "Session is closed".
+            # A failed static_login can leave an aiohttp session open.
+            # Close and CLEAR only the HTTP client so discord.py creates a
+            # fresh session on the next login attempt. Do not call bot.close(),
+            # because that marks the Client as permanently closed for this loop.
+            try:
+                await bot.http.close()
+                bot.http.clear()
+                bot.http.loop = bot.loop
+            except Exception as cleanup_error:
+                print(f"⚠️ Discord HTTP cleanup after 429 failed: {cleanup_error}", flush=True)
             await asyncio.sleep(backoff)
         except discord.LoginFailure:
             raise
