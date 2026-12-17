@@ -2,7 +2,7 @@ name: Misuki Health Monitor
 
 on:
   push:
-    branches: [main]
+    branches: [main, testing]
   schedule:
     - cron: "*/5 * * * *"
   workflow_dispatch:
@@ -104,8 +104,7 @@ jobs:
             const { data: issues } = await github.rest.issues.listForRepo({
               owner: context.repo.owner,
               repo: context.repo.repo,
-              state: 'open',
-              labels: 'misuki-health'
+              state: 'open'
             });
 
             const existing = issues.find(issue => issue.title === title);
@@ -123,7 +122,6 @@ jobs:
                 repo: context.repo.repo,
                 title,
                 body,
-                labels: ['misuki-health']
               });
             }
 
