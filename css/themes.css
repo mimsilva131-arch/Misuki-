@@ -1021,3 +1021,190 @@ body.theme-halloween footer{
     .misuki-rain-drop,
     .misuki-bat{animation:none}
 }
+
+
+/* =========================================================
+   HALLOWEEN POLISH — sideways bats, clean jack-o'-lantern
+   faces, visible ground fog and an occasional doorway ghost.
+   ========================================================= */
+
+.misuki-bat{
+    rotate:90deg;
+    transform-origin:center;
+}
+
+/* Replace the old single clipped face with three clean facial
+   elements so the pumpkin expressions stay correctly aligned. */
+.misuki-halloween-pumpkins .pumpkin::before{
+    content:none;
+}
+
+.misuki-halloween-pumpkins .pumpkin-eyes{
+    position:absolute;
+    left:23%;
+    top:29%;
+    width:15%;
+    height:13%;
+    background:#160a08;
+    clip-path:polygon(0 0,100% 20%,62% 100%,18% 82%);
+    z-index:2;
+    filter:drop-shadow(0 0 2px rgba(255,132,35,.18));
+}
+
+.misuki-halloween-pumpkins .pumpkin-eyes::after{
+    content:"";
+    position:absolute;
+    left:330%;
+    top:18%;
+    width:100%;
+    height:100%;
+    background:#160a08;
+    clip-path:polygon(0 20%,100% 0,82% 82%,38% 100%);
+}
+
+.misuki-halloween-pumpkins .pumpkin-nose{
+    position:absolute;
+    left:45%;
+    top:45%;
+    width:10%;
+    height:10%;
+    background:#160a08;
+    clip-path:polygon(50% 0,100% 100%,0 100%);
+    z-index:2;
+}
+
+.misuki-halloween-pumpkins .pumpkin-mouth{
+    position:absolute;
+    left:21%;
+    right:21%;
+    top:58%;
+    height:20%;
+    background:#160a08;
+    clip-path:polygon(
+        0 0, 14% 34%, 27% 0, 40% 42%, 52% 0,
+        65% 42%, 78% 0, 90% 34%, 100% 0,
+        94% 100%, 78% 70%, 62% 100%, 48% 72%,
+        34% 100%, 19% 70%, 6% 100%
+    );
+    z-index:2;
+}
+
+/* Make the smaller pumpkins keep a readable face after their
+   mobile scale transform. */
+.misuki-halloween-pumpkins .small .pumpkin-eyes{
+    top:27%;
+}
+
+.misuki-halloween-pumpkins .small .pumpkin-mouth{
+    top:57%;
+    left:20%;
+    right:20%;
+}
+
+/* Low rolling fog: several independent layers give the ground
+   a visible misty depth instead of a flat dark floor. */
+.misuki-halloween-fog{
+    position:absolute;
+    left:-12%;
+    right:-12%;
+    bottom:22px;
+    height:76px;
+    z-index:6;
+    overflow:hidden;
+    pointer-events:none;
+}
+
+.misuki-halloween-fog span{
+    position:absolute;
+    bottom:-28px;
+    width:48%;
+    height:72px;
+    border-radius:50%;
+    background:radial-gradient(ellipse at center,rgba(184,158,214,.25) 0%,rgba(139,113,168,.14) 38%,transparent 72%);
+    filter:blur(8px);
+    opacity:.7;
+    animation:misuki-halloween-fog-drift 9s ease-in-out infinite alternate;
+}
+
+.misuki-halloween-fog span:nth-child(1){
+    left:-4%;
+    transform:scaleX(1.35);
+}
+
+.misuki-halloween-fog span:nth-child(2){
+    left:29%;
+    width:55%;
+    bottom:-35px;
+    opacity:.52;
+    animation-duration:12s;
+    animation-delay:-3s;
+}
+
+.misuki-halloween-fog span:nth-child(3){
+    right:-7%;
+    width:45%;
+    bottom:-22px;
+    opacity:.62;
+    animation-duration:10s;
+    animation-delay:-6s;
+}
+
+@keyframes misuki-halloween-fog-drift{
+    from{translate:-4vw 0;scale:1 .9}
+    to{translate:5vw -9px;scale:1.12 1}
+}
+
+/* Ghost that can briefly materialise in the doorway. */
+.misuki-halloween-house .door{
+    overflow:visible;
+}
+
+.misuki-halloween-ghost{
+    position:absolute;
+    left:50%;
+    bottom:2px;
+    width:74%;
+    height:92%;
+    transform:translateX(-50%) translateY(9px);
+    opacity:0;
+    visibility:hidden;
+    background:
+        radial-gradient(circle at 34% 38%,#08070d 0 5%,transparent 6%),
+        radial-gradient(circle at 66% 38%,#08070d 0 5%,transparent 6%),
+        linear-gradient(to bottom,rgba(231,223,246,.95),rgba(176,157,202,.72));
+    border-radius:50% 50% 20% 20% / 34% 34% 12% 12%;
+    clip-path:polygon(
+        0 100%, 0 35%, 8% 18%, 22% 5%, 50% 0, 78% 5%, 92% 18%, 100% 35%,
+        100% 100%, 86% 88%, 72% 100%, 58% 88%, 44% 100%, 30% 88%, 14% 100%
+    );
+    filter:drop-shadow(0 0 8px rgba(221,205,245,.5));
+    transition:opacity .12s ease,transform .12s ease;
+    z-index:5;
+}
+
+.misuki-halloween-ghost.is-visible{
+    opacity:.88;
+    visibility:visible;
+    transform:translateX(-50%) translateY(0);
+}
+
+#misuki-theme-layer.misuki-halloween-flash .misuki-halloween-ghost.is-visible{
+    filter:drop-shadow(0 0 13px rgba(245,236,255,.9));
+}
+
+#misuki-theme-layer.misuki-halloween-flash .misuki-halloween-lightning{
+    animation-duration:.62s;
+}
+
+@media(max-width:700px){
+    .misuki-halloween-fog{
+        bottom:16px;
+        height:62px;
+    }
+}
+
+@media(prefers-reduced-motion:reduce){
+    .misuki-halloween-fog span{
+        animation:none;
+    }
+}
