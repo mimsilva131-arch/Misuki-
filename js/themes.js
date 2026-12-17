@@ -99,19 +99,19 @@ let halloweenStarted=false;
 
 function startHalloweenEffects(){
     if(halloweenTimer) return;
-    halloweenStarted=true;
-    const scheduleLightning=()=>{
-        const wait=halloweenStarted ? (Math.random()*6500+5000) : (Math.random()*1800+1800);
+    const scheduleLightning=(first=false)=>{
+        const wait=first ? (Math.random()*1200+1800) : (Math.random()*6500+5000);
         halloweenTimer=window.setTimeout(()=>{
             halloweenTimer=0;
             if(currentTheme!=="halloween"){
                 return;
             }
+            halloweenStarted=true;
             triggerHalloweenLightning(Math.random()<0.28);
             scheduleLightning();
         },wait);
     };
-    scheduleLightning();
+    scheduleLightning(true);
 }
 
 function triggerHalloweenLightning(jumpscare){
