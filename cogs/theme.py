@@ -74,9 +74,9 @@ themes = app_commands.Group(
 )
 async def themes_set(
     interaction: discord.Interaction,
-    event: app_commands.Choice[str],
-    unit: app_commands.Choice[str],
-    duration: app_commands.Range[int, 1, 43200],
+    event: str,
+    unit: str,
+    duration: int,
 ):
     if not _is_owner(interaction):
         await interaction.response.send_message(
@@ -85,17 +85,31 @@ async def themes_set(
         )
         return
 
-    seconds = _parse_duration(duration, unit.value)
-    if seconds is None:
+    event_value = str(event)
+    unit_value = str(unit)
+    try:
+        duration_value = int(duration)
+    except (TypeError, ValueError):
+        duration_value = 0
+
+    if event_value not in THEMES:
+        await interaction.response.send_message(
+            "Invalid festive event.",
+            ephemeral=True,
+        )
+        return
+
+    seconds = _parse_duration(duration_value, unit_value)
+    if seconds is None or duration_value > 43200:
         await interaction.response.send_message(
             "Invalid duration. Enter a positive number within the allowed limit.",
             ephemeral=True,
         )
         return
 
-    state = set_theme(event.value, seconds)
+    state = set_theme(event_value, seconds)
     remaining = _format_remaining(state.get("expires_at"))
-    label = THEMES[event.value][0]
+    label = THEMES[event_value][0]
     await interaction.response.send_message(
         f"{label} mode is now active on the Misuki website for {remaining}. "
         "The seasonal interface will automatically return to normal afterwards.",
