@@ -1231,3 +1231,27 @@ body.theme-halloween .misuki-halloween-scene{
         max-height:calc(var(--misuki-viewport-height,100vh) - var(--misuki-scene-bottom,0px));
     }
 }
+
+/* Festive Misuki brand mark: the uploaded six-theme sprite is used as the
+   center logo for the matching themes. São João has no matching mark in the
+   supplied artwork, so it keeps the normal Misuki icon. */
+body.theme-newyear .hero-icon,
+body.theme-valentines .hero-icon,
+body.theme-carnival .hero-icon,
+body.theme-easter .hero-icon,
+body.theme-halloween .hero-icon,
+body.theme-christmas .hero-icon{
+    position:relative;
+    background-image:var(--misuki-festive-logo);
+    background-size:100% 100%;
+    background-position:center;
+    background-repeat:no-repeat;
+}
+body.theme-newyear .hero-icon img,
+body.theme-valentines .hero-icon img,
+body.theme-carnival .hero-icon img,
+body.theme-easter .hero-icon img,
+body.theme-halloween .hero-icon img,
+body.theme-christmas .hero-icon img{
+    opacity:0;
+}
