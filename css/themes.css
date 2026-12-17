@@ -784,8 +784,10 @@ body.theme-halloween #misuki-theme-layer::before{
     width:11%;
     height:23%;
     background:rgba(255,139,49,.55);
+    opacity:0;
     border:2px solid #020205;
     box-shadow:0 0 18px rgba(255,112,25,.22);
+    transition:opacity .08s linear;
 }
 
 .misuki-halloween-house .window.left{left:16%}
@@ -867,6 +869,19 @@ body.theme-halloween #misuki-theme-layer::before{
     background:rgba(232,220,255,.9);
     opacity:0;
 }
+.misuki-halloween-lightning::before{
+    content:"";
+    position:absolute;
+    left:50%;
+    top:-3%;
+    width:min(190px,24vw);
+    height:76%;
+    transform:translateX(-50%);
+    background:rgba(255,255,255,.92);
+    clip-path:polygon(55% 0,32% 38%,48% 37%,17% 72%,42% 65%,31% 100%,78% 51%,57% 55%,83% 18%,60% 22%);
+    filter:drop-shadow(0 0 18px rgba(222,207,255,.95));
+    opacity:.9;
+}
 
 #misuki-theme-layer.misuki-halloween-flash .misuki-halloween-lightning{
     animation:misuki-halloween-flash .42s ease-out;
@@ -884,6 +899,9 @@ body.theme-halloween #misuki-theme-layer::before{
 #misuki-theme-layer.misuki-halloween-flash .misuki-halloween-house{
     filter:brightness(2.9);
 }
+#misuki-theme-layer.misuki-halloween-flash .misuki-halloween-house .window{
+    opacity:1;
+}
 
 .misuki-halloween-jumpscare{
     position:absolute;
@@ -896,16 +914,73 @@ body.theme-halloween #misuki-theme-layer::before{
     opacity:0;
     visibility:hidden;
     pointer-events:none;
+    overflow:hidden;
 }
-
-.misuki-halloween-jumpscare img{
+.misuki-halloween-jumpscare-inner{
+    position:relative;
     width:100%;
     height:100%;
-    object-fit:cover;
-    object-position:center;
-    transform:scale(1.05);
-    filter:saturate(.9) contrast(1.12) brightness(.92);
+    display:flex;
+    align-items:center;
+    justify-content:center;
 }
+.misuki-halloween-jumpscare-inner img{
+    width:min(92vw,980px);
+    height:min(92vh,980px);
+    object-fit:contain;
+    transform:scale(1.48);
+    filter:brightness(.34) saturate(.35) contrast(1.35) sepia(.1) hue-rotate(210deg);
+}
+.misuki-jumpscare-mouth{
+    position:absolute;
+    left:50%;
+    top:63%;
+    width:min(27vw,300px);
+    height:min(29vh,300px);
+    transform:translate(-50%,-50%) scaleX(1.06);
+    border-radius:50% 50% 48% 48%;
+    background:#020104;
+    border:clamp(3px,.5vw,7px) solid #170d22;
+    box-shadow:
+        0 0 0 2px rgba(162,100,235,.35),
+        0 0 32px rgba(111,58,172,.55);
+}
+.misuki-jumpscare-mouth::before{
+    content:"";
+    position:absolute;
+    left:8%;
+    right:8%;
+    top:8%;
+    height:25%;
+    border-radius:50%;
+    background:linear-gradient(to bottom,#efe7ff,#a38ab9);
+    opacity:.88;
+}
+.misuki-jumpscare-mouth::after{
+    content:"";
+    position:absolute;
+    left:10%;
+    right:10%;
+    bottom:8%;
+    height:23%;
+    border-radius:50%;
+    background:#4d183f;
+    box-shadow:inset 0 6px 12px rgba(0,0,0,.7);
+}
+.misuki-jumpscare-mouth i{
+    position:absolute;
+    top:13%;
+    width:0;
+    height:0;
+    border-left:clamp(6px,.8vw,11px) solid transparent;
+    border-right:clamp(6px,.8vw,11px) solid transparent;
+    border-top:clamp(22px,3vw,42px) solid #f6f1ff;
+    z-index:2;
+}
+.misuki-jumpscare-mouth i:nth-child(1){left:18%}
+.misuki-jumpscare-mouth i:nth-child(2){left:38%}
+.misuki-jumpscare-mouth i:nth-child(3){right:38%}
+.misuki-jumpscare-mouth i:nth-child(4){right:18%}
 
 #misuki-theme-layer.misuki-halloween-jumpscare-active .misuki-halloween-jumpscare{
     visibility:visible;
