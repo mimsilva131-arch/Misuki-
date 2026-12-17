@@ -26,7 +26,7 @@ function createScene(){
         '<div class="misuki-halloween-ground"></div>'+
         '</div>'+
         '<div class="misuki-halloween-lightning" aria-hidden="true"></div>'+
-        '<div class="misuki-halloween-jumpscare" aria-hidden="true"><img src="/assets/images/halloween-jumpscare.png?v=1" alt=""></div>';
+        '<div class="misuki-halloween-jumpscare" aria-hidden="true"><div class="misuki-halloween-jumpscare-inner"><img src="/assets/images/icon.png?v=5" alt=""><span class="misuki-jumpscare-mouth"><i></i><i></i><i></i><i></i></span></div></div>';
 
     const lights=layer.querySelector(".misuki-christmas-lights");
     for(let i=0;i<34;i++){
@@ -83,14 +83,15 @@ let halloweenTimer=0;
 let halloweenStarted=false;
 
 function startHalloweenEffects(){
-    if(halloweenStarted) return;
+    if(halloweenTimer) return;
     halloweenStarted=true;
-
     const scheduleLightning=()=>{
-        if(currentTheme!=="halloween") return;
         const wait=Math.random()*9000+7000;
         halloweenTimer=window.setTimeout(()=>{
-            if(currentTheme!=="halloween") return;
+            halloweenTimer=0;
+            if(currentTheme!=="halloween"){
+                return;
+            }
             triggerHalloweenLightning(Math.random()<0.18);
             scheduleLightning();
         },wait);
