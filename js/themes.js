@@ -152,7 +152,8 @@ const FESTIVE_BRANDING={
     carnival:"festive-carnival.svg",
     easter:"festive-easter.svg",
     halloween:"festive-halloween.webp",
-    christmas:"festive-christmas.svg"
+    christmas:"festive-christmas.svg",
+    saojoao:"festive-saojoao.svg"
 };
 
 function updateFestiveBranding(){
@@ -161,20 +162,20 @@ function updateFestiveBranding(){
     if(hero){
         if(file){
             hero.classList.add("misuki-festive-logo");
-            hero.style.setProperty("--misuki-festive-logo",'url("/assets/images/'+file+'?v=10")');
+            hero.style.setProperty("--misuki-festive-logo",'url("/assets/images/'+file+'?v=11")');
         }else{
             hero.classList.remove("misuki-festive-logo");
             hero.style.removeProperty("--misuki-festive-logo");
         }
         const image=hero.querySelector("img");
         if(image){
-            if(currentTheme==="halloween"){
-                image.src="/assets/images/festive-halloween.webp?v=10";
+            if(file){
+                image.src="/assets/images/"+file+"?v=11";
                 image.style.opacity="1";
                 image.style.visibility="visible";
             }else{
-                image.style.opacity="0";
-                image.style.visibility="hidden";
+                image.style.opacity="1";
+                image.style.visibility="visible";
             }
         }
     }
@@ -184,11 +185,8 @@ function updateFestiveBranding(){
             link.dataset.misukiDefaultHref=link.getAttribute("href")||"";
         }
         const defaultHref=link.dataset.misukiDefaultHref;
-        if(currentTheme==="halloween"){
-            link.setAttribute("href","/assets/images/favicon-halloween.webp?v=10");
-            link.setAttribute("type","image/webp");
-        }else if(file){
-            link.setAttribute("href","/assets/images/"+file+"?v=10");
+        if(file){
+            link.setAttribute("href","/assets/images/"+file+"?v=11");
             link.setAttribute("type",file.endsWith(".webp")?"image/webp":"image/svg+xml");
         }else{
             link.setAttribute("href",defaultHref);
