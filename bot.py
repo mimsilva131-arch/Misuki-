@@ -9,6 +9,7 @@ import json
 import time
 import uuid
 import math
+import contextlib
 
 import discord
 from discord.ext import commands
@@ -16,6 +17,7 @@ from dotenv import load_dotenv
 
 from cogs.utility import get_server_translation, get_bot_permissions_for_interaction
 from database_manager import get_connection as _failover_get_connection
+from bot_leader import BotLeaderLease
 
 
 load_dotenv(override=False)
@@ -1021,6 +1023,20 @@ async def main():
     token = os.getenv("DISCORD_BOT_TOKEN")
     if not token:
         raise RuntimeError("DISCORD_BOT_TOKEN não está configurado.")
+
+    # Fence Render and emergency instances with one independent lease.
+    # If coordination is unavailable, fail closed instead of risking split-brain.
+    leader_lease = BotLeaderLease()
+    await leader_lease.start()
+
+    async def leader_guard():
+        await leader_lease.wait_until_lost()
+        if not bot.is_closed():
+            print("🛑 Leader lease lost; closing Discord Gateway.", flush=True)
+            await bot.close()
+
+    leader_guard_task = asyncio.create_task(leader_guard(), name="misuki-leader-guard")
+
     # PostgreSQL is optional for the Discord Gateway startup.
     # The bot must still load its code and connect to Discord when Neon is
     # temporarily unavailable. Database-backed features handle their own
@@ -1074,6 +1090,11 @@ async def main():
             await asyncio.sleep(backoff)
         except discord.LoginFailure:
             raise
+    finally:
+        leader_guard_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await leader_guard_task
+        await leader_lease.stop()
 
 
 if __name__ == "__main__":
