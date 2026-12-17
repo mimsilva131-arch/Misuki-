@@ -727,7 +727,7 @@ body.theme-halloween #misuki-theme-layer::before{
     left:0;
     right:0;
     bottom:0;
-    height:min(42vh,360px);
+    height:min(34vh,300px);
     z-index:2;
     pointer-events:none;
 }
@@ -1007,8 +1007,8 @@ body.theme-halloween footer{
 }
 
 @media(max-width:700px){
-    .misuki-halloween-scene{height:min(35vh,250px)}
-    .misuki-halloween-house{width:72vw;height:115px;bottom:39px}
+    .misuki-halloween-scene{height:min(29vh,220px)}
+    .misuki-halloween-house{width:72vw;height:115px;bottom:28px}
     .misuki-halloween-house::before{top:-58%;height:65%}
     .misuki-halloween-pumpkins{bottom:24px}
     .misuki-halloween-pumpkins .left{left:7%}
@@ -1207,4 +1207,11 @@ body.theme-halloween footer{
     .misuki-halloween-fog span{
         animation:none;
     }
+}
+
+
+/* Keep Halloween inside the same viewport envelope as Christmas. */
+body.theme-halloween #misuki-theme-layer{
+    height:var(--misuki-viewport-height,100vh);
+    max-height:var(--misuki-viewport-height,100vh);
 }
