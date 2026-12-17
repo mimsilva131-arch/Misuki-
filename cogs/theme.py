@@ -49,94 +49,83 @@ def _format_remaining(expires_at):
     return f"{max(1, seconds // 60)}m"
 
 
-themes = app_commands.Group(
-    name="themes",
-    description="Manage the temporary festive theme of the Misuki website.",
-)
-
-
-@themes.command(name="set", description="Temporarily activate a festive website theme.")
-@app_commands.choices(
-    event=[
-        app_commands.Choice(name=name, value=value)
-        for value, (name, _) in THEMES.items()
-    ],
-    unit=[
-        app_commands.Choice(name="Minutes", value="m"),
-        app_commands.Choice(name="Hours", value="h"),
-        app_commands.Choice(name="Days", value="d"),
-    ],
-)
-@app_commands.describe(
-    event="Choose the festive event.",
-    unit="Choose minutes, hours or days.",
-    duration="Enter the number of minutes, hours or days.",
-)
-async def themes_set(
-    interaction: discord.Interaction,
-    event: str,
-    unit: str,
-    duration: int,
-):
-    if not _is_owner(interaction):
-        await interaction.response.send_message(
-            "Only the Misuki owner can change the global website theme.",
-            ephemeral=True,
-        )
-        return
-
-    event_value = event
-    unit_value = unit
-    try:
-        duration_value = int(duration)
-    except (TypeError, ValueError):
-        duration_value = 0
-
-    if event_value not in THEMES:
-        await interaction.response.send_message(
-            "Invalid festive event.",
-            ephemeral=True,
-        )
-        return
-
-    seconds = _parse_duration(duration_value, unit_value)
-    if seconds is None or duration_value > 43200:
-        await interaction.response.send_message(
-            "Invalid duration. Enter a positive number within the allowed limit.",
-            ephemeral=True,
-        )
-        return
-
-    state = set_theme(event_value, seconds)
-    remaining = _format_remaining(state.get("expires_at"))
-    label = THEMES[event_value][0]
-    await interaction.response.send_message(
-        f"{label} mode is now active on the Misuki website for {remaining}. "
-        "The seasonal interface will automatically return to normal afterwards.",
-        ephemeral=True,
-    )
-
-
-@themes.command(name="off", description="Turn off the temporary festive website theme.")
-async def themes_off(interaction: discord.Interaction):
-    if not _is_owner(interaction):
-        await interaction.response.send_message(
-            "Only the Misuki owner can change the global website theme.",
-            ephemeral=True,
-        )
-        return
-
-    set_theme("default")
-    await interaction.response.send_message(
-        "The festive theme has been turned off. The Misuki website is back to normal.",
-        ephemeral=True,
-    )
-
-
-class Theme(commands.Cog):
+class Theme(commands.GroupCog, group_name="themes", group_description="Manage the temporary festive theme of the Misuki website."):
     """Discord command group for temporary Misuki website themes."""
 
-    themes = themes
+    @app_commands.command(name="set", description="Temporarily activate a festive website theme.")
+    @app_commands.choices(
+        event=[
+            app_commands.Choice(name=name, value=value)
+            for value, (name, _) in THEMES.items()
+        ],
+        unit=[
+            app_commands.Choice(name="Minutes", value="m"),
+            app_commands.Choice(name="Hours", value="h"),
+            app_commands.Choice(name="Days", value="d"),
+        ],
+    )
+    @app_commands.describe(
+        event="Choose the festive event.",
+        unit="Choose minutes, hours or days.",
+        duration="Enter the number of minutes, hours or days.",
+    )
+    async def themes_set(
+        self,
+        interaction: discord.Interaction,
+        event: str,
+        unit: str,
+        duration: int,
+    ):
+        if not _is_owner(interaction):
+            await interaction.response.send_message(
+                "Only the Misuki owner can change the global website theme.",
+                ephemeral=True,
+            )
+            return
+
+        try:
+            duration_value = int(duration)
+        except (TypeError, ValueError):
+            duration_value = 0
+
+        if event not in THEMES:
+            await interaction.response.send_message(
+                "Invalid festive event.",
+                ephemeral=True,
+            )
+            return
+
+        seconds = _parse_duration(duration_value, unit)
+        if seconds is None or duration_value > 43200:
+            await interaction.response.send_message(
+                "Invalid duration. Enter a positive number within the allowed limit.",
+                ephemeral=True,
+            )
+            return
+
+        state = set_theme(event, seconds)
+        remaining = _format_remaining(state.get("expires_at"))
+        label = THEMES[event][0]
+        await interaction.response.send_message(
+            f"{label} mode is now active on the Misuki website for {remaining}. "
+            "The seasonal interface will automatically return to normal afterwards.",
+            ephemeral=True,
+        )
+
+    @app_commands.command(name="off", description="Turn off the temporary festive website theme.")
+    async def themes_off(self, interaction: discord.Interaction):
+        if not _is_owner(interaction):
+            await interaction.response.send_message(
+                "Only the Misuki owner can change the global website theme.",
+                ephemeral=True,
+            )
+            return
+
+        set_theme("default")
+        await interaction.response.send_message(
+            "The festive theme has been turned off. The Misuki website is back to normal.",
+            ephemeral=True,
+        )
 
 
 async def setup(bot):
