@@ -1211,10 +1211,10 @@ body.theme-halloween #misuki-theme-layer.misuki-halloween-jumpscare-active{
 }
 
 @keyframes misuki-jumpscare-face{
-    0%{transform:scale(1.55)}
-    45%{transform:scale(1.78) translate3d(-1.5%,1%,0)}
-    70%{transform:scale(1.72) translate3d(1.5%,-1%,0)}
-    100%{transform:scale(1.72)}
+    0%{transform:scale(.88)}
+    35%{transform:scale(1.04) translate3d(-1%,1%,0)}
+    68%{transform:scale(1.02) translate3d(1%,-1%,0)}
+    100%{transform:scale(1.02)}
 }
 
 /* Lower Halloween scenery follows the same viewport-safe envelope as Christmas. */
