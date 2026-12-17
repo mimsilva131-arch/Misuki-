@@ -63,7 +63,7 @@ function createScene(){
             '<div class="misuki-halloween-ground"></div>'+
             '</div>'+
             '<div class="misuki-halloween-lightning" aria-hidden="true"></div>'+
-            '<div class="misuki-halloween-jumpscare" aria-hidden="true"><div class="misuki-halloween-jumpscare-inner"><img src="/assets/images/halloween-jumpscare.webp?v=3" alt="Misuki Halloween jumpscare"></div></div>';
+            '<div class="misuki-halloween-jumpscare" aria-hidden="true"><div class="misuki-halloween-jumpscare-inner"><img src="/assets/images/halloween-jumpscare.webp?v=10" alt="Misuki Halloween jumpscare"></div></div>';
 
         const rain=layer.querySelector(".misuki-halloween-rain");
         const rainCount=window.innerWidth<700?70:125;
@@ -164,7 +164,7 @@ function updateFestiveBranding(){
         const image=hero.querySelector("img");
         if(image){
             image.style.opacity="1";
-            image.src="/assets/images/icon.png?v=5";
+            image.src="/assets/images/festive-halloween.webp?v=10";
         }
     }
 
@@ -174,7 +174,7 @@ function updateFestiveBranding(){
         }
         const defaultHref=link.dataset.misukiDefaultHref;
         if(file){
-            link.setAttribute("href","/assets/images/favicon.png?v=7");
+            link.setAttribute("href","/assets/images/favicon-halloween.webp?v=10");
             link.setAttribute("type","image/png");
         }else{
             link.setAttribute("href",defaultHref);
