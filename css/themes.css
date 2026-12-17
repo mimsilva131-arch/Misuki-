@@ -726,10 +726,12 @@ body.theme-halloween #misuki-theme-layer::before{
     position:absolute;
     left:0;
     right:0;
-    bottom:0;
+    bottom:var(--misuki-scene-bottom,0px);
     height:min(34vh,300px);
+    max-height:calc(var(--misuki-viewport-height,100vh) - var(--misuki-scene-bottom,0px));
     z-index:2;
     pointer-events:none;
+    overflow:hidden;
 }
 
 .misuki-halloween-moon{
@@ -809,6 +811,8 @@ body.theme-halloween #misuki-theme-layer::before{
     right:0;
     bottom:31px;
     height:75px;
+    max-height:75px;
+    overflow:visible;
 }
 
 .misuki-halloween-pumpkins .pumpkin{
@@ -925,62 +929,16 @@ body.theme-halloween #misuki-theme-layer::before{
     justify-content:center;
 }
 .misuki-halloween-jumpscare-inner img{
-    width:min(92vw,980px);
-    height:min(92vh,980px);
-    object-fit:contain;
-    transform:scale(1.48);
-    filter:brightness(.34) saturate(.35) contrast(1.35) sepia(.1) hue-rotate(210deg);
+    width:min(100vw,1100px);
+    height:min(100vh,1100px);
+    object-fit:cover;
+    object-position:center;
+    transform:scale(1.72);
+    filter:brightness(.62) saturate(.8) contrast(1.45);
+    animation:misuki-jumpscare-face .42s steps(2,end);
 }
-.misuki-jumpscare-mouth{
-    position:absolute;
-    left:50%;
-    top:63%;
-    width:min(27vw,300px);
-    height:min(29vh,300px);
-    transform:translate(-50%,-50%) scaleX(1.06);
-    border-radius:50% 50% 48% 48%;
-    background:#020104;
-    border:clamp(3px,.5vw,7px) solid #170d22;
-    box-shadow:
-        0 0 0 2px rgba(162,100,235,.35),
-        0 0 32px rgba(111,58,172,.55);
-}
-.misuki-jumpscare-mouth::before{
-    content:"";
-    position:absolute;
-    left:8%;
-    right:8%;
-    top:8%;
-    height:25%;
-    border-radius:50%;
-    background:linear-gradient(to bottom,#efe7ff,#a38ab9);
-    opacity:.88;
-}
-.misuki-jumpscare-mouth::after{
-    content:"";
-    position:absolute;
-    left:10%;
-    right:10%;
-    bottom:8%;
-    height:23%;
-    border-radius:50%;
-    background:#4d183f;
-    box-shadow:inset 0 6px 12px rgba(0,0,0,.7);
-}
-.misuki-jumpscare-mouth i{
-    position:absolute;
-    top:13%;
-    width:0;
-    height:0;
-    border-left:clamp(6px,.8vw,11px) solid transparent;
-    border-right:clamp(6px,.8vw,11px) solid transparent;
-    border-top:clamp(22px,3vw,42px) solid #f6f1ff;
-    z-index:2;
-}
-.misuki-jumpscare-mouth i:nth-child(1){left:18%}
-.misuki-jumpscare-mouth i:nth-child(2){left:38%}
-.misuki-jumpscare-mouth i:nth-child(3){right:38%}
-.misuki-jumpscare-mouth i:nth-child(4){right:18%}
+/* The jumpscare is the Misuki face itself; no artificial mouth overlay. */
+.misuki-jumpscare-mouth{display:none}
 
 #misuki-theme-layer.misuki-halloween-jumpscare-active .misuki-halloween-jumpscare{
     visibility:visible;
@@ -1250,4 +1208,26 @@ body.theme-halloween #misuki-theme-layer.misuki-halloween-jumpscare-active{
     32%{opacity:.18}
     43%{opacity:.78}
     100%{opacity:0}
+}
+
+@keyframes misuki-jumpscare-face{
+    0%{transform:scale(1.55)}
+    45%{transform:scale(1.78) translate3d(-1.5%,1%,0)}
+    70%{transform:scale(1.72) translate3d(1.5%,-1%,0)}
+    100%{transform:scale(1.72)}
+}
+
+/* Lower Halloween scenery follows the same viewport-safe envelope as Christmas. */
+body.theme-halloween .misuki-halloween-scene{
+    bottom:var(--misuki-scene-bottom,0px);
+    max-height:calc(var(--misuki-viewport-height,100vh) - var(--misuki-scene-bottom,0px));
+}
+
+/* On mobile, preserve the footer-safe gap while keeping the scene at the viewport bottom. */
+@media(max-width:700px){
+    body.theme-halloween .misuki-halloween-scene{
+        bottom:var(--misuki-scene-bottom,0px);
+        height:min(29vh,220px);
+        max-height:calc(var(--misuki-viewport-height,100vh) - var(--misuki-scene-bottom,0px));
+    }
 }
