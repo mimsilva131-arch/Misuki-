@@ -63,7 +63,7 @@ function createScene(){
             '<div class="misuki-halloween-ground"></div>'+
             '</div>'+
             '<div class="misuki-halloween-lightning" aria-hidden="true"></div>'+
-            '<div class="misuki-halloween-jumpscare" aria-hidden="true"><div class="misuki-halloween-jumpscare-inner"><img src="/assets/images/icon.png?v=5" alt=""><span class="misuki-jumpscare-mouth"><i></i><i></i><i></i><i></i></span></div></div>';
+            '<div class="misuki-halloween-jumpscare" aria-hidden="true"><div class="misuki-halloween-jumpscare-inner"><img src="/assets/images/icon.png?v=6" alt="Misuki"></div></div>';
 
         const rain=layer.querySelector(".misuki-halloween-rain");
         const rainCount=window.innerWidth<700?70:125;
@@ -120,6 +120,11 @@ function triggerHalloweenLightning(jumpscare){
     layer.classList.remove("misuki-halloween-flash","misuki-halloween-jumpscare-active");
     void layer.offsetWidth;
     layer.classList.add("misuki-halloween-flash");
+    // The lightning is temporary: after the flash the house must return
+    // to its pure silhouette instead of staying illuminated.
+    window.setTimeout(()=>{
+        layer.classList.remove("misuki-halloween-flash");
+    },820);
     if(jumpscare){
         window.setTimeout(()=>{
             if(currentTheme==="halloween"){
@@ -144,8 +149,21 @@ const THEME_CLASSES=["newyear","valentines","carnival","easter","saojoao","hallo
 function updateChristmasSceneBounds(){
     const layer=document.getElementById("misuki-theme-layer");
     if(!layer) return;
+
     const viewportHeight=(window.visualViewport&&window.visualViewport.height)||window.innerHeight;
     layer.style.setProperty("--misuki-viewport-height",Math.round(viewportHeight)+"px");
+
+    // Keep every lower decorative element anchored to the visible viewport,
+    // but never let the scene extend through the visible footer.
+    const footer=document.querySelector("footer");
+    let safeBottom=0;
+    if(footer){
+        const rect=footer.getBoundingClientRect();
+        if(rect.top < viewportHeight && rect.bottom > 0){
+            safeBottom=Math.max(0,Math.min(viewportHeight,viewportHeight-rect.top));
+        }
+    }
+    layer.style.setProperty("--misuki-scene-bottom",Math.round(safeBottom)+"px");
 }
 
 function applyTheme(theme){
