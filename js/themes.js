@@ -159,12 +159,23 @@ function updateFestiveBranding(){
     const file=FESTIVE_BRANDING[currentTheme]||"";
     const hero=document.querySelector(".hero-icon");
     if(hero){
-        hero.classList.remove("misuki-festive-logo");
-        hero.style.removeProperty("--misuki-festive-logo");
+        if(file){
+            hero.classList.add("misuki-festive-logo");
+            hero.style.setProperty("--misuki-festive-logo",'url("/assets/images/'+file+'?v=10")');
+        }else{
+            hero.classList.remove("misuki-festive-logo");
+            hero.style.removeProperty("--misuki-festive-logo");
+        }
         const image=hero.querySelector("img");
         if(image){
-            image.style.opacity="1";
-            image.src="/assets/images/festive-halloween.webp?v=10";
+            if(currentTheme==="halloween"){
+                image.src="/assets/images/festive-halloween.webp?v=10";
+                image.style.opacity="1";
+                image.style.visibility="visible";
+            }else{
+                image.style.opacity="0";
+                image.style.visibility="hidden";
+            }
         }
     }
 
@@ -173,16 +184,17 @@ function updateFestiveBranding(){
             link.dataset.misukiDefaultHref=link.getAttribute("href")||"";
         }
         const defaultHref=link.dataset.misukiDefaultHref;
-        if(file){
+        if(currentTheme==="halloween"){
             link.setAttribute("href","/assets/images/favicon-halloween.webp?v=10");
-            link.setAttribute("type","image/png");
+            link.setAttribute("type","image/webp");
+        }else if(file){
+            link.setAttribute("href","/assets/images/"+file+"?v=10");
+            link.setAttribute("type",file.endsWith(".webp")?"image/webp":"image/svg+xml");
         }else{
             link.setAttribute("href",defaultHref);
-            link.setAttribute("type","image/png");
         }
     });
 }
-
 function updateChristmasSceneBounds(){
     const layer=document.getElementById("misuki-theme-layer");
     if(!layer) return;
