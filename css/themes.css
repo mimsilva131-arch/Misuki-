@@ -715,11 +715,11 @@ body.theme-halloween #misuki-theme-layer::before{
 }
 
 @keyframes misuki-bat-fly{
-    0%{transform:translate3d(-12vw,0,0) scale(var(--bat-scale)) rotate(-4deg);opacity:0}
-    12%{opacity:.9}
-    50%{transform:translate3d(52vw,var(--bat-drift),0) scale(calc(var(--bat-scale) * 1.08)) rotate(4deg)}
-    88%{opacity:.8}
-    100%{transform:translate3d(118vw,calc(var(--bat-drift) * -1),0) scale(var(--bat-scale)) rotate(-3deg);opacity:0}
+    0%{transform:translate3d(-14vw,0,0) scale(var(--bat-scale)) rotate(90deg);opacity:0}
+    12%{opacity:.95}
+    50%{transform:translate3d(52vw,0,0) scale(calc(var(--bat-scale) * 1.08)) rotate(90deg)}
+    88%{opacity:.85}
+    100%{transform:translate3d(114vw,0,0) scale(var(--bat-scale)) rotate(90deg);opacity:0}
 }
 
 .misuki-halloween-scene{
@@ -728,8 +728,8 @@ body.theme-halloween #misuki-theme-layer::before{
     right:0;
     bottom:var(--misuki-scene-bottom,0px);
     height:min(34vh,300px);
-    max-height:calc(var(--misuki-viewport-height,100vh) - var(--misuki-scene-bottom,0px));
-    z-index:2;
+    max-height:min(34vh,300px);
+    z-index:1;
     pointer-events:none;
     overflow:hidden;
 }
@@ -749,7 +749,7 @@ body.theme-halloween #misuki-theme-layer::before{
 .misuki-halloween-house{
     position:absolute;
     left:50%;
-    bottom:48px;
+    bottom:8px;
     width:min(430px,48vw);
     height:min(190px,23vh);
     transform:translateX(-50%);
@@ -1166,8 +1166,9 @@ body.theme-halloween footer{
 
 /* Keep Halloween inside the same viewport envelope as Christmas. */
 body.theme-halloween #misuki-theme-layer{
-    height:var(--misuki-viewport-height,100vh);
-    max-height:var(--misuki-viewport-height,100vh);
+    height:var(--misuki-viewport-height,100dvh);
+    max-height:var(--misuki-viewport-height,100dvh);
+    z-index:1;
 }
 
 
@@ -1220,7 +1221,8 @@ body.theme-halloween #misuki-theme-layer.misuki-halloween-jumpscare-active{
 /* Lower Halloween scenery follows the same viewport-safe envelope as Christmas. */
 body.theme-halloween .misuki-halloween-scene{
     bottom:var(--misuki-scene-bottom,0px);
-    max-height:calc(var(--misuki-viewport-height,100vh) - var(--misuki-scene-bottom,0px));
+    height:min(34vh,300px);
+    max-height:min(34vh,300px);
 }
 
 /* On mobile, preserve the footer-safe gap while keeping the scene at the viewport bottom. */
@@ -1254,4 +1256,32 @@ body.theme-easter .hero-icon img,
 body.theme-halloween .hero-icon img,
 body.theme-christmas .hero-icon img{
     opacity:0;
+}
+
+/* Final Halloween stacking/viewport guard. Decorative scenery stays behind
+   page content and footer, while the flash/jumpscare can still cover the page. */
+body.theme-halloween main{
+    position:relative;
+    z-index:10;
+}
+body.theme-halloween footer{
+    position:relative;
+    z-index:11;
+}
+body.theme-halloween .misuki-halloween-house,
+body.theme-halloween .misuki-halloween-pumpkins,
+body.theme-halloween .misuki-halloween-ground,
+body.theme-halloween .misuki-halloween-fog{
+    max-height:100%;
+}
+body.theme-halloween .hero-icon img{
+    opacity:1 !important;
+    visibility:visible !important;
+}
+body.theme-halloween .misuki-halloween-jumpscare-inner img{
+    width:min(92vw,768px);
+    height:auto;
+    max-height:92vh;
+    object-fit:contain;
+    image-rendering:auto;
 }
