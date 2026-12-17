@@ -74,8 +74,8 @@ themes = app_commands.Group(
 )
 async def themes_set(
     interaction: discord.Interaction,
-    event: app_commands.Choice[str],
-    unit: app_commands.Choice[str],
+    event: str,
+    unit: str,
     duration: int,
 ):
     if not _is_owner(interaction):
@@ -85,8 +85,8 @@ async def themes_set(
         )
         return
 
-    event_value = event.value
-    unit_value = unit.value
+    event_value = event
+    unit_value = unit
     try:
         duration_value = int(duration)
     except (TypeError, ValueError):
