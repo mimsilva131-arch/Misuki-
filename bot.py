@@ -48,6 +48,34 @@ BOT_START_TIME = time.time()
 GATEWAY_CONNECTED = False
 BOT_INSTANCE_ID = uuid.uuid4().hex
 
+# Shared activity marker used to put database-heavy workers into low-power idle mode.
+# Discord Gateway stays connected; only optional/background database work sleeps.
+ACTIVITY_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "misuki_activity.json")
+LAST_ACTIVITY_AT = time.time()
+ACTIVITY_LOCK = threading.Lock()
+IDLE_AFTER_SECONDS = max(300, float(os.getenv("MISUKI_IDLE_AFTER", "900")))
+
+
+def mark_activity(source="discord"):
+    global LAST_ACTIVITY_AT
+    now = time.time()
+    with ACTIVITY_LOCK:
+        LAST_ACTIVITY_AT = now
+    try:
+        os.makedirs(os.path.dirname(ACTIVITY_FILE), exist_ok=True)
+        temporary_file = ACTIVITY_FILE + ".tmp"
+        with open(temporary_file, "w", encoding="utf-8") as file:
+            json.dump({"last_activity": now, "source": str(source)}, file)
+        os.replace(temporary_file, ACTIVITY_FILE)
+    except Exception as error:
+        print(f"⚠️ Could not write activity marker: {error}")
+
+
+def seconds_since_activity():
+    with ACTIVITY_LOCK:
+        return max(0.0, time.time() - LAST_ACTIVITY_AT)
+
+
 RUNTIME_STATUS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "bot_runtime_status.json")
 
 
@@ -652,6 +680,14 @@ async def statistics_loop():
     retry_delay = 600
     while not bot.is_closed():
         try:
+            idle_for = seconds_since_activity()
+            if idle_for >= IDLE_AFTER_SECONDS:
+                # No Discord/site activity: stop touching PostgreSQL. The
+                # worker checks again periodically, but performs no DB query.
+                print(f"💤 Database worker idle for {int(idle_for)}s; PostgreSQL activity paused.")
+                retry_delay = 300
+                await asyncio.sleep(retry_delay)
+                continue
             await update_stats_snapshot(raise_on_error=True)
             retry_delay = 600
         except asyncio.CancelledError:
@@ -685,6 +721,12 @@ async def _send_command_error_message(
         print(
             f"⚠️ Could not send command error response: {error}"
         )
+
+
+@bot.event
+async def on_interaction(interaction):
+    """Wake the low-power activity marker when Discord receives an interaction."""
+    mark_activity("discord_interaction")
 
 
 @bot.tree.error
