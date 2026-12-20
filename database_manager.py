@@ -874,7 +874,7 @@ def activate_emergency() -> bool:
 
 
 def check_primary() -> bool:
-    global _TEST_FAILURE_COUNT, _FORCE_BACKUP_A_DONE
+    global _TEST_FAILURE_COUNT, _FORCE_BACKUP_A_DONE, _NEXT_PRIMARY_PROBE_AT
     # In full controlled Test mode, the validator exclusively owns failover
     # state. This early guard also closes the startup race before its worker
     # has set _CONTROLLED_TEST_RUNNING.
@@ -920,7 +920,6 @@ def check_primary() -> bool:
                 cur.execute("SELECT 1")
                 cur.fetchone()
 
-        global _NEXT_PRIMARY_PROBE_AT
         with _lock:
             had_a = _state["a_ready"]
             active = _state["active"]
@@ -941,7 +940,6 @@ def check_primary() -> bool:
         return True
 
     except Exception as exc:
-        global _NEXT_PRIMARY_PROBE_AT
         with _lock:
             _state["consecutive_failures"] += 1
             _state["last_primary_failure"] = now
@@ -1127,6 +1125,7 @@ def try_recover_primary() -> bool:
 
 
 def get_connection(*, application_name: str = "misuki"):
+    global _NEXT_PRIMARY_PROBE_AT
     # During the Test-only deterministic validator, normal application
     # consumers must not independently probe Neon or start a second failover
     # cycle. Only the validator's explicitly named connections may access the
@@ -1154,12 +1153,10 @@ def get_connection(*, application_name: str = "misuki"):
 
     try:
         connection = _connect_managed(PRIMARY_URL, application_name)
-        global _NEXT_PRIMARY_PROBE_AT
         with _lock:
             _NEXT_PRIMARY_PROBE_AT = 0.0
         return connection
     except Exception as primary_error:
-        global _NEXT_PRIMARY_PROBE_AT
         print(f"⚠️ Primary database connection failed: {primary_error}")
         with _lock:
             _state["consecutive_failures"] += 1
