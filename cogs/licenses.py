@@ -997,8 +997,46 @@ class LicenseManager(commands.Cog):
             interaction.guild.id
         )
 
+        embed.add_field(
+            name="Plans & Benefits",
+            value=(
+                "🆓 **Misuki Free**\n"
+                "Core Misuki app\n"
+                "System monitoring\n"
+                "Music controls\n"
+                "Basic support access\n\n"
+                "⭐ **Misuki Plus**\n"
+                "Everything in Free\n"
+                "Advanced features\n"
+                "More customization\n"
+                "Priority support"
+            ),
+            inline=False
+        )
+
+        embed.add_field(
+            name="Don't have a license?",
+            value=(
+                "Checkout here: "
+                "[**Misuki License Plans**]"
+                "(https://misuki.onrender.com/app#settings)\n"
+                "Open the **Licenses** section to view plans and purchase/extend a license."
+            ),
+            inline=False
+        )
+
+        view = discord.ui.View(timeout=180)
+        view.add_item(
+            discord.ui.Button(
+                label="View Plans & Checkout",
+                style=discord.ButtonStyle.link,
+                url="https://misuki.onrender.com/app#settings"
+            )
+        )
+
         await interaction.response.send_message(
             embed=embed,
+            view=view,
             ephemeral=True
         )
 
