@@ -4,41 +4,59 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex,nofollow">
-    <title>Misuki — Maintenance</title>
+    <meta name="theme-color" content="#090a12">
+    <title>Misuki — Be right back</title>
     <style>
-        :root{color-scheme:dark}
+        :root{color-scheme:dark;--text:#f7f8ff;--muted:rgba(247,248,255,.62);--line:rgba(255,255,255,.10);--panel:rgba(255,255,255,.055)}
         *{box-sizing:border-box}
-        html,body{margin:0;min-height:100%;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-        body{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#090a0f;color:#f5f7fb}
-        main{width:min(700px,100%);text-align:center;padding:46px 30px;border:1px solid rgba(255,255,255,.10);border-radius:26px;background:rgba(255,255,255,.045);box-shadow:0 20px 70px rgba(0,0,0,.35)}
-        .mark{width:62px;height:62px;margin:0 auto 22px;border-radius:18px;display:grid;place-items:center;background:rgba(255,255,255,.08);font-size:29px}
-        h1{margin:0 0 12px;font-size:clamp(28px,5vw,42px);letter-spacing:-.04em}
-        .lead{margin:0 auto;color:rgba(245,247,251,.70);font-size:16px;line-height:1.65;max-width:560px}
-        .card{margin-top:28px;padding:20px;text-align:left;border:1px solid rgba(255,255,255,.08);border-radius:18px;background:rgba(255,255,255,.035)}
-        .row{display:flex;gap:14px;justify-content:space-between;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+        html,body{margin:0;min-height:100%;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+        body{min-height:100vh;overflow:hidden;display:grid;place-items:center;padding:24px;background:
+            radial-gradient(circle at 50% -10%,rgba(124,92,255,.30),transparent 38%),
+            radial-gradient(circle at 10% 100%,rgba(69,148,255,.14),transparent 34%),
+            #07080d;color:var(--text)}
+        body:before{content:"";position:fixed;inset:0;pointer-events:none;background-image:linear-gradient(rgba(255,255,255,.018) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.018) 1px,transparent 1px);background-size:42px 42px;mask-image:linear-gradient(to bottom,black,transparent 85%)}
+        main{position:relative;width:min(760px,100%);text-align:center;padding:54px 34px 38px;border:1px solid var(--line);border-radius:32px;background:linear-gradient(180deg,rgba(255,255,255,.075),rgba(255,255,255,.035));box-shadow:0 30px 100px rgba(0,0,0,.50),inset 0 1px rgba(255,255,255,.06);backdrop-filter:blur(18px);animation:rise .65s ease-out both}
+        .glow{position:absolute;width:150px;height:150px;left:50%;top:-90px;transform:translateX(-50%);background:rgba(124,92,255,.34);filter:blur(55px);pointer-events:none}
+        .brand{display:inline-flex;align-items:center;gap:10px;margin-bottom:28px;color:rgba(255,255,255,.82);font-weight:700;letter-spacing:.02em}
+        .brand-dot{width:9px;height:9px;border-radius:50%;background:#a78bfa;box-shadow:0 0 22px rgba(167,139,250,.9)}
+        .mark{width:76px;height:76px;margin:0 auto 24px;border-radius:24px;display:grid;place-items:center;background:linear-gradient(145deg,rgba(167,139,250,.18),rgba(96,165,250,.08));border:1px solid rgba(255,255,255,.12);box-shadow:0 14px 40px rgba(0,0,0,.28);font-size:34px}
+        h1{margin:0 0 14px;font-size:clamp(34px,6vw,52px);line-height:1.04;letter-spacing:-.055em}
+        .lead{margin:0 auto;color:var(--muted);font-size:17px;line-height:1.7;max-width:590px}
+        .status{display:inline-flex;align-items:center;gap:8px;margin:24px auto 0;padding:8px 13px;border:1px solid rgba(255,255,255,.09);border-radius:999px;background:rgba(255,255,255,.045);font-size:13px;color:rgba(255,255,255,.70)}
+        .status i{width:7px;height:7px;border-radius:50%;background:#fbbf24;box-shadow:0 0 14px rgba(251,191,36,.75)}
+        .card{margin-top:30px;padding:20px;text-align:left;border:1px solid var(--line);border-radius:22px;background:var(--panel)}
+        .row{display:flex;align-items:center;gap:18px;justify-content:space-between;padding:11px 2px;border-bottom:1px solid rgba(255,255,255,.065)}
         .row:last-child{border-bottom:0}
-        .label{color:rgba(245,247,251,.45)}
-        .value{font-weight:600;text-align:right;max-width:65%}
-        .changes{margin-top:22px;color:rgba(245,247,251,.72);line-height:1.6}
-        .staff{margin-top:24px;color:rgba(245,247,251,.48);font-size:14px}
-        @media(max-width:520px){main{padding:36px 20px}.row{display:block}.value{margin-top:4px;text-align:left;max-width:none}}
+        .label{color:rgba(247,248,255,.43);font-size:14px}
+        .value{font-weight:600;text-align:right;max-width:65%;color:rgba(247,248,255,.88)}
+        .changes{margin-top:24px;padding:17px 18px;border-radius:17px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.06);color:rgba(247,248,255,.66);line-height:1.65}
+        .changes strong{display:block;margin-bottom:3px;color:rgba(247,248,255,.9)}
+        .staff{margin-top:24px;color:rgba(247,248,255,.40);font-size:13px;line-height:1.6}
+        .footer{margin-top:18px;color:rgba(247,248,255,.25);font-size:12px}
+        @keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+        @media(max-width:520px){body{padding:14px}main{padding:40px 18px 30px;border-radius:26px}.card{padding:16px}.row{display:block}.value{margin-top:5px;text-align:left;max-width:none}h1{font-size:38px}}
+        @media(prefers-reduced-motion:reduce){main{animation:none}}
     </style>
 </head>
 <body>
 <main>
-    <div class="mark">🛠️</div>
-    <h1>Misuki is under maintenance</h1>
+    <div class="glow"></div>
+    <div class="brand"><span class="brand-dot"></span> Misuki</div>
+    <div class="mark">✦</div>
+    <h1>We'll be right back.</h1>
     <p class="lead">
-        We are currently updating Misuki. Some services are temporarily unavailable while the work is being completed.
+        Misuki is taking a short pause while we work behind the scenes.
+        Your data and configuration are being kept safe while the service is being updated.
     </p>
+    <div class="status"><i></i> Temporarily unavailable</div>
 
     <div class="card">
         <div class="row">
-            <span class="label">Estimated maintenance</span>
+            <span class="label">Estimated return</span>
             <span class="value">{{ estimated }}</span>
         </div>
         <div class="row">
-            <span class="label">Maintenance scope</span>
+            <span class="label">Service scope</span>
             <span class="value">{{ scope }}</span>
         </div>
         <div class="row">
@@ -52,13 +70,14 @@
     </div>
 
     <div class="changes">
-        <strong>What is being changed</strong><br>
+        <strong>What we're working on</strong>
         {{ changes }}
     </div>
 
     <div class="staff">
-        Our staff is already working on it. Thank you for your patience.
+        The Misuki team is already on it. Thanks for your patience 💜
     </div>
+    <div class="footer">Misuki · We'll be back soon</div>
 </main>
 </body>
 </html>
