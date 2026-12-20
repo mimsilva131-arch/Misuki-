@@ -66,6 +66,13 @@ _TEST_FAILURE_COUNT = 0
 _FORCE_BACKUP_A_DONE = False
 _CONTROLLED_TEST_RUNNING = False
 
+# After a failed Neon health probe, do not reconnect on every database request.
+# The service stays on the fallback path and only probes Neon again after this
+# cooldown. This prevents a quota-exceeded Neon from keeping the Render service
+# busy and repeatedly opening connections instead of becoming idle.
+_PRIMARY_RETRY_COOLDOWN = max(60.0, float(os.getenv("DATABASE_PRIMARY_RETRY_COOLDOWN", "900")))
+_NEXT_PRIMARY_PROBE_AT = 0.0
+
 _state = {
     "active": "primary",
     "consecutive_failures": 0,
@@ -882,6 +889,14 @@ def check_primary() -> bool:
             return _state["active"] == "primary"
     now = time.time()
 
+    # Circuit-break repeated Neon probes after a failed health check. A quota
+    # exceeded/error state must not cause a new PostgreSQL connection attempt
+    # every time the application asks for a database connection. We only probe
+    # again after the cooldown; a successful probe immediately clears it.
+    with _lock:
+        if _state["active"] == "primary" and now < _NEXT_PRIMARY_PROBE_AT:
+            return False
+
     # Controlled one-shot Backup A preparation for the isolated Test environment.
     if (os.getenv("MISUKI_FORCE_BACKUP_A") or "").strip().lower() in {"1", "true", "yes"} and not _FORCE_BACKUP_A_DONE:
         if _prepare_backup_a():
@@ -905,12 +920,14 @@ def check_primary() -> bool:
                 cur.execute("SELECT 1")
                 cur.fetchone()
 
+        global _NEXT_PRIMARY_PROBE_AT
         with _lock:
             had_a = _state["a_ready"]
             active = _state["active"]
             _state["consecutive_failures"] = 0
             _state["last_primary_ok"] = now
             _state["last_primary_failure"] = 0.0
+            _NEXT_PRIMARY_PROBE_AT = 0.0
 
         if active == "fallback":
             # Primary recovered after emergency mode: rebuild it from C and
@@ -924,10 +941,12 @@ def check_primary() -> bool:
         return True
 
     except Exception as exc:
+        global _NEXT_PRIMARY_PROBE_AT
         with _lock:
             _state["consecutive_failures"] += 1
             _state["last_primary_failure"] = now
             failures = _state["consecutive_failures"]
+            _NEXT_PRIMARY_PROBE_AT = now + _PRIMARY_RETRY_COOLDOWN
 
         print(
             "⚠️ Primary database health check failed "
