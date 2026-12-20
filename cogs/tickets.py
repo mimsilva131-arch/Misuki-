@@ -437,7 +437,7 @@ class TicketGroup(
         name="setup",
         description="Create the ticket panel."
     )
-    async def setup(
+    async def setup_ticket(
         self,
         interaction: discord.Interaction
     ):
@@ -1606,22 +1606,6 @@ class CloseTicket(
 
 
 # =========================================================
-# COG
-# =========================================================
-
-class Tickets(
-    commands.Cog
-):
-
-    def __init__(
-        self,
-        bot
-    ):
-
-        self.bot = bot
-
-
-# =========================================================
 # SETUP
 # =========================================================
 
@@ -1630,10 +1614,6 @@ async def setup(
 ):
 
     init_database()
-
-    await bot.add_cog(
-        Tickets(bot)
-    )
 
     # -----------------------------------------------------
     # REMOVE EXISTING TICKET COMMAND
