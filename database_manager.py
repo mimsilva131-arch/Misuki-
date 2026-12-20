@@ -1136,19 +1136,35 @@ def get_connection(*, application_name: str = "misuki"):
         and not application_name.startswith("misuki-failover-test")
     ):
         raise RuntimeError("Controlled failover test is running; normal database access is temporarily paused.")
+    now = time.time()
     with _lock:
         active = _state["active"]
+        next_primary_probe = _NEXT_PRIMARY_PROBE_AT
 
     if active == "fallback":
         return _connect_fallback(application_name)
 
+    # Do not let ordinary application traffic bypass the Neon circuit breaker.
+    # When Neon has reported quota exceeded/unavailable, fail fast until the
+    # next scheduled probe instead of opening another PostgreSQL connection.
+    if now < next_primary_probe:
+        raise RuntimeError(
+            "Primary database temporarily unavailable; Neon retry cooldown is active."
+        )
+
     try:
-        return _connect_managed(PRIMARY_URL, application_name)
+        connection = _connect_managed(PRIMARY_URL, application_name)
+        global _NEXT_PRIMARY_PROBE_AT
+        with _lock:
+            _NEXT_PRIMARY_PROBE_AT = 0.0
+        return connection
     except Exception as primary_error:
+        global _NEXT_PRIMARY_PROBE_AT
         print(f"⚠️ Primary database connection failed: {primary_error}")
         with _lock:
             _state["consecutive_failures"] += 1
             failures = _state["consecutive_failures"]
+            _NEXT_PRIMARY_PROBE_AT = now + _PRIMARY_RETRY_COOLDOWN
 
         # The first failure signal starts the emergency cycle immediately.
         # Do not retry Neon just to prepare A; seed A from the last reachable
