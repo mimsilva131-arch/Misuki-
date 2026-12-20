@@ -46,43 +46,6 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 APP_START_TIME = time.time()
 
-# Shared activity marker with the Discord bot. Meaningful site requests wake
-# the database worker; health/heartbeat endpoints do not count as user activity.
-ACTIVITY_FILE = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)),
-    "..",
-    "data",
-    "misuki_activity.json",
-)
-
-
-def mark_site_activity():
-    now = time.time()
-    try:
-        os.makedirs(os.path.dirname(ACTIVITY_FILE), exist_ok=True)
-        temporary_file = ACTIVITY_FILE + ".tmp"
-        with open(temporary_file, "w", encoding="utf-8") as file:
-            json.dump({"last_activity": now, "source": "site"}, file)
-        os.replace(temporary_file, ACTIVITY_FILE)
-    except Exception as error:
-        print(f"⚠️ Could not write site activity marker: {error}")
-
-
-@app.before_request
-def record_site_activity():
-    path = request.path
-    ignored = {
-        "/health",
-        "/api/health",
-        "/call",
-        "/api/bot-status",
-        "/manifest.json",
-        "/service-worker.js",
-        "/favicon.ico",
-        "/robots.txt",
-    }
-    if path not in ignored and not path.startswith("/static/"):
-        mark_site_activity()
 
 
 # =========================================================
@@ -297,6 +260,43 @@ app = Flask(
     template_folder=WEBSITE_DIR,
     static_folder=None
 )
+
+# Shared activity marker with the Discord bot. Meaningful site requests wake
+# the database worker; health/heartbeat endpoints do not count as user activity.
+ACTIVITY_FILE = os.path.join(
+    BASE_DIR,
+    "data",
+    "misuki_activity.json",
+)
+
+
+def mark_site_activity():
+    now = time.time()
+    try:
+        os.makedirs(os.path.dirname(ACTIVITY_FILE), exist_ok=True)
+        temporary_file = ACTIVITY_FILE + ".tmp"
+        with open(temporary_file, "w", encoding="utf-8") as file:
+            json.dump({"last_activity": now, "source": "site"}, file)
+        os.replace(temporary_file, ACTIVITY_FILE)
+    except Exception as error:
+        print(f"⚠️ Could not write site activity marker: {error}")
+
+
+@app.before_request
+def record_site_activity():
+    path = request.path
+    ignored = {
+        "/health",
+        "/api/health",
+        "/call",
+        "/api/bot-status",
+        "/manifest.json",
+        "/service-worker.js",
+        "/favicon.ico",
+        "/robots.txt",
+    }
+    if path not in ignored and not path.startswith("/static/"):
+        mark_site_activity()
 
 app.secret_key = SECRET_KEY
 
