@@ -1664,6 +1664,6 @@ async def setup(
     )
 
     print(
-        "🎫 Tickets cog loaded."
+        "🎫 Ticket system loaded."
     )
 
