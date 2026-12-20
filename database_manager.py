@@ -830,6 +830,19 @@ def _promote_backup_b():
         _repair_sequences(fallback, tables)
         fallback.commit()
 
+        # Integrity gate A -> B: B must exactly match the immutable safety
+        # snapshot A before the Emergency Journal begins accumulating writes.
+        # If any row was lost during promotion, keep A and abort recovery.
+        print("🛡️ Backup B validation: comparing B against immutable Backup A.", flush=True)
+        _validate_same_data(
+            fallback,
+            fallback,
+            tables,
+            left_schema="misuki_backup_a",
+            right_schema="public",
+        )
+        print("🛡️ Backup B validation passed: A == B.", flush=True)
+
         with fallback.cursor(cursor_factory=BaseCursor) as cur:
             cur.execute("TRUNCATE misuki_failover_journal")
         fallback.commit()
@@ -1024,6 +1037,19 @@ def _rebuild_primary_from_fallback():
             tables,
         )
         print("🧪 Recovery R3.6: Backup C snapshot committed.", flush=True)
+
+        # Integrity gate B + Emergency Journal -> C. Journaled writes are
+        # committed atomically with the application writes, so B already
+        # contains them. C must exactly match that complete state.
+        print("🛡️ Backup C validation: comparing complete B + Journal state against C.", flush=True)
+        _validate_same_data(
+            fallback_source,
+            fallback_source,
+            tables,
+            left_schema="public",
+            right_schema="misuki_backup_c",
+        )
+        print("🛡️ Backup C validation passed: B + Journal == C.", flush=True)
 
         # _public_tables() reads public only, so inspect the C schema directly.
         with fallback_source.cursor(cursor_factory=BaseCursor) as cur:
