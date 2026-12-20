@@ -73,7 +73,14 @@ def mark_activity(source="discord"):
 
 def seconds_since_activity():
     with ACTIVITY_LOCK:
-        return max(0.0, time.time() - LAST_ACTIVITY_AT)
+        latest = LAST_ACTIVITY_AT
+    try:
+        with open(ACTIVITY_FILE, "r", encoding="utf-8") as file:
+            marker = json.load(file)
+        latest = max(latest, float(marker.get("last_activity") or 0))
+    except Exception:
+        pass
+    return max(0.0, time.time() - latest)
 
 
 RUNTIME_STATUS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "bot_runtime_status.json")
