@@ -66,6 +66,13 @@ _TEST_FAILURE_COUNT = 0
 _FORCE_BACKUP_A_DONE = False
 _CONTROLLED_TEST_RUNNING = False
 
+# After a failed Neon health probe, do not reconnect on every database request.
+# The service stays on the fallback path and only probes Neon again after this
+# cooldown. This prevents a quota-exceeded Neon from keeping the Render service
+# busy and repeatedly opening connections instead of becoming idle.
+_PRIMARY_RETRY_COOLDOWN = max(60.0, float(os.getenv("DATABASE_PRIMARY_RETRY_COOLDOWN", "900")))
+_NEXT_PRIMARY_PROBE_AT = 0.0
+
 _state = {
     "active": "primary",
     "consecutive_failures": 0,
@@ -867,7 +874,7 @@ def activate_emergency() -> bool:
 
 
 def check_primary() -> bool:
-    global _TEST_FAILURE_COUNT, _FORCE_BACKUP_A_DONE
+    global _TEST_FAILURE_COUNT, _FORCE_BACKUP_A_DONE, _NEXT_PRIMARY_PROBE_AT
     # In full controlled Test mode, the validator exclusively owns failover
     # state. This early guard also closes the startup race before its worker
     # has set _CONTROLLED_TEST_RUNNING.
@@ -881,6 +888,14 @@ def check_primary() -> bool:
         if _CONTROLLED_TEST_RUNNING:
             return _state["active"] == "primary"
     now = time.time()
+
+    # Circuit-break repeated Neon probes after a failed health check. A quota
+    # exceeded/error state must not cause a new PostgreSQL connection attempt
+    # every time the application asks for a database connection. We only probe
+    # again after the cooldown; a successful probe immediately clears it.
+    with _lock:
+        if _state["active"] == "primary" and now < _NEXT_PRIMARY_PROBE_AT:
+            return False
 
     # Controlled one-shot Backup A preparation for the isolated Test environment.
     if (os.getenv("MISUKI_FORCE_BACKUP_A") or "").strip().lower() in {"1", "true", "yes"} and not _FORCE_BACKUP_A_DONE:
@@ -911,6 +926,7 @@ def check_primary() -> bool:
             _state["consecutive_failures"] = 0
             _state["last_primary_ok"] = now
             _state["last_primary_failure"] = 0.0
+            _NEXT_PRIMARY_PROBE_AT = 0.0
 
         if active == "fallback":
             # Primary recovered after emergency mode: rebuild it from C and
@@ -928,6 +944,7 @@ def check_primary() -> bool:
             _state["consecutive_failures"] += 1
             _state["last_primary_failure"] = now
             failures = _state["consecutive_failures"]
+            _NEXT_PRIMARY_PROBE_AT = now + _PRIMARY_RETRY_COOLDOWN
 
         print(
             "⚠️ Primary database health check failed "
@@ -1108,6 +1125,7 @@ def try_recover_primary() -> bool:
 
 
 def get_connection(*, application_name: str = "misuki"):
+    global _NEXT_PRIMARY_PROBE_AT
     # During the Test-only deterministic validator, normal application
     # consumers must not independently probe Neon or start a second failover
     # cycle. Only the validator's explicitly named connections may access the
@@ -1117,19 +1135,33 @@ def get_connection(*, application_name: str = "misuki"):
         and not application_name.startswith("misuki-failover-test")
     ):
         raise RuntimeError("Controlled failover test is running; normal database access is temporarily paused.")
+    now = time.time()
     with _lock:
         active = _state["active"]
+        next_primary_probe = _NEXT_PRIMARY_PROBE_AT
 
     if active == "fallback":
         return _connect_fallback(application_name)
 
+    # Do not let ordinary application traffic bypass the Neon circuit breaker.
+    # When Neon has reported quota exceeded/unavailable, fail fast until the
+    # next scheduled probe instead of opening another PostgreSQL connection.
+    if now < next_primary_probe:
+        raise RuntimeError(
+            "Primary database temporarily unavailable; Neon retry cooldown is active."
+        )
+
     try:
-        return _connect_managed(PRIMARY_URL, application_name)
+        connection = _connect_managed(PRIMARY_URL, application_name)
+        with _lock:
+            _NEXT_PRIMARY_PROBE_AT = 0.0
+        return connection
     except Exception as primary_error:
         print(f"⚠️ Primary database connection failed: {primary_error}")
         with _lock:
             _state["consecutive_failures"] += 1
             failures = _state["consecutive_failures"]
+            _NEXT_PRIMARY_PROBE_AT = now + _PRIMARY_RETRY_COOLDOWN
 
         # The first failure signal starts the emergency cycle immediately.
         # Do not retry Neon just to prepare A; seed A from the last reachable

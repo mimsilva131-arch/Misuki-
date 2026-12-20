@@ -1,0 +1,27 @@
+name: Misuki Test Emergency Failover
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "Switch Test custom-domain traffic"
+        required: true
+        default: emergency
+        type: choice
+        options: [emergency, primary]
+jobs:
+  switch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install requests
+      - name: Switch Test traffic
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.MISUKI_TEST_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ZONE_ID: ${{ secrets.MISUKI_TEST_CLOUDFLARE_ZONE_ID }}
+          CLOUDFLARE_DNS_RECORD_ID: ${{ secrets.MISUKI_TEST_CLOUDFLARE_DNS_RECORD_ID }}
+          CLOUDFLARE_DNS_RECORD_NAME: ${{ secrets.MISUKI_TEST_CLOUDFLARE_DNS_RECORD_NAME }}
+          MISUKI_PRIMARY_ORIGIN: ${{ secrets.MISUKI_TEST_PRIMARY_ORIGIN }}
+          MISUKI_EMERGENCY_ORIGIN: ${{ secrets.MISUKI_TEST_EMERGENCY_ORIGIN }}
+        run: python emergency/cloudflare_failover.py ${{ inputs.action }}

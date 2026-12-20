@@ -1,0 +1,30 @@
+name: Misuki Test Emergency Validation
+
+on:
+  push:
+    branches: [testing]
+    paths:
+      - "bot.py"
+      - "bot_leader.py"
+      - "database_manager.py"
+      - "backend/app.py"
+      - "emergency/**"
+      - ".github/workflows/misuki-test-emergency-validation.yml"
+  workflow_dispatch:
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile failover code
+        run: |
+          python -m py_compile bot.py bot_leader.py database_manager.py backend/app.py emergency/cloudflare_failover.py
+      - name: Check required emergency files
+        run: |
+          test -f emergency/Dockerfile
+          test -f emergency/README.md
+          test -f emergency/cloudflare_failover.py
