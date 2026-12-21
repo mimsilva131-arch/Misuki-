@@ -10,6 +10,7 @@ import time
 import uuid
 import math
 import contextlib
+import threading
 
 import discord
 from discord.ext import commands
@@ -1020,6 +1021,7 @@ EXTENSIONS = [
     "cogs.maintenance",
     "cogs.music",
     "cogs.games",
+    "cogs.chess",
     "cogs.bank",
     "cogs.theme",
 ]
