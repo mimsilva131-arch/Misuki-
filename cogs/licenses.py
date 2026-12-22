@@ -495,6 +495,33 @@ class LicenseManager(commands.Cog):
         return None
 
     # =====================================================
+    # TRIAL ELIGIBILITY
+    # =====================================================
+
+    async def get_trial_eligibility(self, guild_id, create_if_missing=True):
+        """Return the server's permanent one-time trial entitlement."""
+        if not self.database_ready():
+            try:
+                await self._recover_database()
+            except Exception:
+                return None
+        try:
+            guild_id = int(guild_id)
+        except (TypeError, ValueError):
+            return None
+        try:
+            async with self.pool.acquire() as connection:
+                row = await connection.fetchrow("SELECT guild_id, eligible_at, activated_at, expires_at FROM trial_eligibility WHERE guild_id = $1", guild_id)
+                if row is not None or not create_if_missing:
+                    return row
+                now = datetime.now(timezone.utc)
+                await connection.execute("INSERT INTO trial_eligibility (guild_id, eligible_at) VALUES ($1, $2) ON CONFLICT (guild_id) DO NOTHING", guild_id, now)
+                return await connection.fetchrow("SELECT guild_id, eligible_at, activated_at, expires_at FROM trial_eligibility WHERE guild_id = $1", guild_id)
+        except Exception as error:
+            print(f"⚠️ Could not read trial eligibility for {guild_id}: {error}")
+            return None
+
+    # =====================================================
     # ACTIVE LICENSE
     # =====================================================
 
@@ -880,188 +907,67 @@ class LicenseManager(commands.Cog):
     # LICENSE EMBED
     # =====================================================
 
-    async def build_license_embed(
-        self,
-        guild_id
-    ):
-
-        license_data = await self.get_license(
-            guild_id
-        )
+    async def build_license_embed(self, guild_id):
+        license_data = await self.get_license(guild_id)
+        trial_data = await self.get_trial_eligibility(guild_id, create_if_missing=True)
 
         if license_data is None:
-
-            embed = discord.Embed(
-                title="🔐 Misuki License",
-                description=(
-                    "This server does not have "
-                    "a license for Misuki."
-                ),
-                color=discord.Color.red()
-            )
-
-            embed.add_field(
-                name="Server ID",
-                value=f"`{guild_id}`",
-                inline=False
-            )
-
-            embed.set_footer(
-                text="Misuki • License System"
-            )
-
+            embed = discord.Embed(title="🔐 Misuki License", description="This server does not have a license for Misuki.", color=discord.Color.orange())
+            if trial_data is not None and trial_data["activated_at"] is None:
+                trial_text = "🆓 **30-day free trial available**\nThis server is entitled to one free trial. Use **/trial** to activate it."
+            else:
+                trial_text = "⚪ **30-day free trial already used**"
+            embed.add_field(name="Trial", value=trial_text, inline=False)
+            embed.add_field(name="Server ID", value=f"`{guild_id}`", inline=False)
+            embed.set_footer(text="Misuki • License System")
             return embed
 
         status = license_data["status"]
-
         expires_at = license_data["expires_at"]
-
         created_at = license_data["created_at"]
-
         license_key = license_data["license_key"]
         license_type = license_data["license_type"] or "paid"
 
-        # -------------------------------------------------
-        # CHECK EXPIRATION
-        # -------------------------------------------------
-
-        if (
-            status == "active"
-            and expires_at
-        ):
-
+        if status == "active" and expires_at:
             if expires_at.tzinfo is None:
-
-                expires_at = expires_at.replace(
-                    tzinfo=timezone.utc
-                )
-
-            now = datetime.now(
-                timezone.utc
-            )
-
-            if now >= expires_at:
-
-                await self.delete_expired_license(
-                guild_id
-            )
-
+                expires_at = expires_at.replace(tzinfo=timezone.utc)
+            if datetime.now(timezone.utc) >= expires_at:
+                await self.delete_expired_license(guild_id)
                 status = "expired"
 
-        # -------------------------------------------------
-        # STATUS
-        # -------------------------------------------------
-
         if status == "active":
-
-            status_text = "🟢 Active"
-
-            color = discord.Color.green()
-
+            status_text, color = "🟢 Active", discord.Color.green()
         elif status == "expired":
-
-            status_text = "🔴 Expired"
-
-            color = discord.Color.red()
-
+            status_text, color = "🔴 Expired", discord.Color.red()
         elif status == "revoked":
-
-            status_text = "⛔ Revoked"
-
-            color = discord.Color.red()
-
+            status_text, color = "⛔ Revoked", discord.Color.red()
         else:
+            status_text, color = f"⚪ {status.title()}", discord.Color.orange()
 
-            status_text = (
-                f"⚪ {status.title()}"
-            )
-
-            color = discord.Color.orange()
-
-        # -------------------------------------------------
-        # EXPIRATION
-        # -------------------------------------------------
-
-        if expires_at:
-
-            expiration_text = (
-                f"<t:{int(expires_at.timestamp())}:F>"
-            )
-
-        else:
-
-            expiration_text = "Never"
-
-        # -------------------------------------------------
-        # CREATED
-        # -------------------------------------------------
-
+        expiration_text = f"<t:{int(expires_at.timestamp())}:F>" if expires_at else "Never"
         if created_at:
-
             if created_at.tzinfo is None:
-
-                created_at = created_at.replace(
-                    tzinfo=timezone.utc
-                )
-
-            created_text = (
-                f"<t:{int(created_at.timestamp())}:F>"
-            )
-
+                created_at = created_at.replace(tzinfo=timezone.utc)
+            created_text = f"<t:{int(created_at.timestamp())}:F>"
         else:
-
             created_text = "Unknown"
 
-        # -------------------------------------------------
-        # EMBED
-        # -------------------------------------------------
-
-        embed = discord.Embed(
-            title="🔐 Misuki License",
-            color=color
-        )
-
+        embed = discord.Embed(title="🔐 Misuki License", color=color)
         if license_type == "trial":
-            embed.add_field(
-                name="Trial",
-                value="🆓 30-day free trial",
-                inline=True
-            )
-
-        embed.add_field(
-            name="Status",
-            value=status_text,
-            inline=True
-        )
-
-        embed.add_field(
-            name="Expires",
-            value=expiration_text,
-            inline=True
-        )
-
-        embed.add_field(
-            name="Server ID",
-            value=f"`{guild_id}`",
-            inline=False
-        )
-
-        embed.add_field(
-            name="License Key",
-            value=f"`{license_key}`",
-            inline=False
-        )
-
-        embed.add_field(
-            name="Created",
-            value=created_text,
-            inline=False
-        )
-
-        embed.set_footer(
-            text="Misuki • License System"
-        )
-
+            trial_text = "🆓 **30-day free trial — active**"
+        elif trial_data is not None and trial_data["activated_at"] is None:
+            trial_text = "🆓 **30-day free trial available** — use /trial to activate"
+        elif trial_data is not None:
+            trial_text = "⚪ **30-day free trial already used**"
+        else:
+            trial_text = "⚪ Trial status unavailable"
+        embed.add_field(name="Trial", value=trial_text, inline=False)
+        embed.add_field(name="Status", value=status_text, inline=True)
+        embed.add_field(name="Expires", value=expiration_text, inline=True)
+        embed.add_field(name="Server ID", value=f"`{guild_id}`", inline=False)
+        embed.add_field(name="License Key", value=f"`{license_key}`", inline=False)
+        embed.add_field(name="Created", value=created_text, inline=False)
+        embed.set_footer(text="Misuki • License System")
         return embed
 
     # =====================================================
