@@ -1319,12 +1319,6 @@ class Config(commands.Cog):
             )
 
             embed.add_field(
-                name="📚 Command directory",
-                value=command_directory or "No commands available.",
-                inline=False
-            )
-
-            embed.add_field(
                 name=text.get(
                     "tutorial_setup_title",
                     "Setup panel"
@@ -1353,18 +1347,62 @@ class Config(commands.Cog):
                 inline=False
             )
 
-            embed.set_footer(
-                text=text.get(
-                    "tutorial_footer",
-                    "Use the setup panel to configure Misuki."
+            # Split the tutorial into compact pages. Page 1 contains setup,
+            # permissions and the live checklist; following pages contain the
+            # command directory in manageable chunks.
+            pages = []
+
+            page_one = embed.copy()
+            pages.append(page_one)
+
+            command_lines = command_directory.split("\n") if command_directory else []
+            command_chunks = []
+            chunk = ""
+            for line in command_lines:
+                candidate = line if not chunk else f"{chunk}\n{line}"
+                if len(candidate) > 950:
+                    if chunk:
+                        command_chunks.append(chunk)
+                    chunk = line
+                else:
+                    chunk = candidate
+            if chunk:
+                command_chunks.append(chunk)
+
+            for number, chunk in enumerate(command_chunks, start=2):
+                command_page = discord.Embed(
+                    title=text.get(
+                        "tutorial_title",
+                        "Misuki setup tutorial"
+                    ) + f" · {number}",
+                    description="📚 Command directory",
+                    color=discord.Color.blurple()
                 )
-            )
+                command_page.add_field(
+                    name="Commands",
+                    value=chunk,
+                    inline=False
+                )
+                pages.append(command_page)
+
+            total_pages = len(pages)
+            for number, page in enumerate(pages, start=1):
+                page.set_footer(
+                    text=(
+                        text.get(
+                            "tutorial_footer",
+                            "Use the setup panel to configure Misuki."
+                        )
+                        + f" • Page {number}/{total_pages}"
+                    )
+                )
 
             await interaction.edit_original_response(
-                embed=embed,
+                embed=pages[0],
                 view=TutorialView(
                     self,
-                    interaction.user.id
+                    interaction.user.id,
+                    pages
                 )
             )
 
@@ -1446,14 +1484,62 @@ class TutorialSetupButton(discord.ui.Button):
 
 class TutorialView(discord.ui.View):
 
-    def __init__(self, config, user_id):
+    def __init__(self, config, user_id, pages):
         super().__init__(timeout=600)
-        self.add_item(
-            TutorialSetupButton(
-                config,
-                user_id
-            )
+        self.config = config
+        self.user_id = user_id
+        self.pages = pages
+        self.page = 0
+
+        self.previous_button = discord.ui.Button(
+            label="Previous",
+            emoji="◀️",
+            style=discord.ButtonStyle.secondary,
+            row=0
         )
+        self.next_button = discord.ui.Button(
+            label="Next",
+            emoji="▶️",
+            style=discord.ButtonStyle.secondary,
+            row=0
+        )
+
+        self.previous_button.callback = self.previous_page
+        self.next_button.callback = self.next_page
+
+        self.add_item(self.previous_button)
+        self.add_item(self.next_button)
+        self.add_item(TutorialSetupButton(config, user_id))
+
+        self._update_buttons()
+
+    def _update_buttons(self):
+        self.previous_button.disabled = self.page <= 0
+        self.next_button.disabled = self.page >= len(self.pages) - 1
+
+    async def _change_page(self, interaction, delta):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message(
+                get_translation(
+                    interaction.user.id,
+                    "tutorial_wrong_user"
+                ),
+                ephemeral=True
+            )
+            return
+
+        self.page = max(0, min(len(self.pages) - 1, self.page + delta))
+        self._update_buttons()
+        await interaction.response.edit_message(
+            embed=self.pages[self.page],
+            view=self
+        )
+
+    async def previous_page(self, interaction):
+        await self._change_page(interaction, -1)
+
+    async def next_page(self, interaction):
+        await self._change_page(interaction, 1)
 
 
 # =========================================================
