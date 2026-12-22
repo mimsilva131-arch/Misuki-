@@ -1241,7 +1241,7 @@ class Config(commands.Cog):
 
             # Live checklist: show which bot permissions are actually present
             # in this server, so administrators can immediately see what is ready.
-            checklist = get_bot_permission_checklist(interaction.guild)
+            checklist = get_bot_permission_checklist(interaction.guild, interaction.channel)
             checklist_lines = []
             feature_labels = BOT_FEATURE_TRANSLATIONS.get(
                 language,
