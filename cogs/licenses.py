@@ -113,7 +113,9 @@ class LicenseManager(commands.Cog):
 
                     expires_at TIMESTAMPTZ,
 
-                    created_at TIMESTAMPTZ NOT NULL
+                    created_at TIMESTAMPTZ NOT NULL,
+
+                    license_type TEXT NOT NULL DEFAULT 'paid'
 
                 )
             """)
@@ -156,6 +158,16 @@ class LicenseManager(commands.Cog):
                         "⚠️ Could not migrate expires_at:",
                         error
                     )
+
+            try:
+
+                await connection.execute("""
+                    ALTER TABLE licenses
+                    ADD COLUMN IF NOT EXISTS license_type TEXT NOT NULL DEFAULT 'paid'
+                """)
+
+            except Exception as error:
+                print("⚠️ Could not add license_type:", error)
 
             try:
 
@@ -390,7 +402,7 @@ class LicenseManager(commands.Cog):
                 async with self.pool.acquire() as connection:
                     return await connection.fetchrow(
                         """
-                        SELECT guild_id, license_key, status, expires_at, created_at
+                        SELECT guild_id, license_key, status, expires_at, created_at, license_type
                         FROM licenses
                         WHERE guild_id = $1
                         """,
@@ -506,7 +518,8 @@ class LicenseManager(commands.Cog):
     async def create_license(
         self,
         guild_id,
-        days
+        days,
+        license_type="paid"
     ):
 
         # -------------------------------------------------
@@ -532,6 +545,13 @@ class LicenseManager(commands.Cog):
             raise ValueError(
                 "guild_id e days têm de ser números inteiros."
             )
+
+        # -------------------------------------------------
+        # Validate license type
+        # -------------------------------------------------
+
+        if license_type not in ("paid", "trial"):
+            raise ValueError("Invalid license type.")
 
         # -------------------------------------------------
         # Validate duration
@@ -605,7 +625,8 @@ class LicenseManager(commands.Cog):
                     license_key,
                     status,
                     expires_at,
-                    created_at
+                    created_at,
+                    license_type
                 )
                 VALUES
                 (
@@ -613,14 +634,16 @@ class LicenseManager(commands.Cog):
                     $2,
                     $3,
                     $4,
-                    $5
+                    $5,
+                    $6
                 )
                 """,
                 guild_id,
                 license_key,
                 "active",
                 expires_at,
-                now
+                now,
+                license_type
             )
 
         await self.sync_verification_panel(guild_id, True)
@@ -820,6 +843,7 @@ class LicenseManager(commands.Cog):
         created_at = license_data["created_at"]
 
         license_key = license_data["license_key"]
+        license_type = license_data["license_type"] or "paid"
 
         # -------------------------------------------------
         # CHECK EXPIRATION
@@ -920,6 +944,13 @@ class LicenseManager(commands.Cog):
             title="🔐 Misuki License",
             color=color
         )
+
+        if license_type == "trial":
+            embed.add_field(
+                name="Trial",
+                value="🆓 30-day free trial",
+                inline=True
+            )
 
         embed.add_field(
             name="Status",

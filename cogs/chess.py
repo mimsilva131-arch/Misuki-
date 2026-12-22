@@ -38,10 +38,20 @@ class GameView(discord.ui.View):
 
     @discord.ui.button(label="Refresh", style=discord.ButtonStyle.secondary, emoji="🔄")
     async def refresh(self, interaction, button):
+        game = self.cog._game(self.game_id)
+        if not game:
+            return await interaction.response.send_message("❌ Game not found.", ephemeral=True)
+        if interaction.user.id not in {int(game["white_id"]), int(game["black_id"])}:
+            return await interaction.response.send_message("❌ You are not a player in this game.", ephemeral=True)
         await self.cog.render_game(interaction, self.game_id, edit=True)
 
     @discord.ui.button(label="Resign", style=discord.ButtonStyle.danger, emoji="🏳️")
     async def resign(self, interaction, button):
+        game = self.cog._game(self.game_id)
+        if not game or game["status"] != "active":
+            return await interaction.response.send_message("❌ This game is not active.", ephemeral=True)
+        if interaction.user.id not in {int(game["white_id"]), int(game["black_id"])}:
+            return await interaction.response.send_message("❌ You are not a player in this game.", ephemeral=True)
         await self.cog.resign_game(interaction, self.game_id)
 
 
@@ -52,6 +62,18 @@ class Chess(commands.GroupCog, group_name="chess", group_description="Play Chess
 
     def _connect(self):
         return _failover_get_connection(application_name="misuki-chess")
+
+    async def cog_app_command_error(self, interaction, error):
+        print(f"⚠️ Chess command error: {error}")
+        message = "❌ Chess command failed. Please try again."
+        if isinstance(error, app_commands.CommandOnCooldown):
+            message = "⏳ Please wait a moment and try again."
+        elif isinstance(error, app_commands.TransformerError):
+            message = "❌ Invalid argument. Select a real server member and use the correct value."
+        try:
+            await self._send(interaction, content=message, ephemeral=True)
+        except Exception as exc:
+            print(f"⚠️ Chess error response failed: {exc}")
 
     def _init_db(self):
         conn = None
@@ -241,7 +263,14 @@ class Chess(commands.GroupCog, group_name="chess", group_description="Play Chess
 
     @app_commands.command(name="challenge",description="Challenge another member to a chess game.")
     async def challenge(self,interaction,opponent:discord.Member):
-        if interaction.guild is None or opponent.bot or opponent.id==interaction.user.id: return await self._send(interaction,content="❌ Choose another human server member.",ephemeral=True)
+        if interaction.guild is None:
+            return await self._send(interaction,content="❌ This command can only be used in a server.",ephemeral=True)
+        if opponent.bot:
+            return await self._send(interaction,content="❌ Invalid opponent. Select a real human server member, not a bot.",ephemeral=True)
+        if opponent.id == interaction.user.id:
+            return await self._send(interaction,content="❌ You cannot challenge yourself. Select another real server member.",ephemeral=True)
+        if opponent not in interaction.guild.members:
+            return await self._send(interaction,content="❌ Select a real member of this server.",ephemeral=True)
         conn=self._connect()
         try:
             with conn.cursor() as cur:
@@ -262,6 +291,8 @@ class Chess(commands.GroupCog, group_name="chess", group_description="Play Chess
     @app_commands.command(name="move",description="Make a move in your active chess game.")
     @app_commands.describe(move="e2e4 or SAN such as Nf3",game_id="Optional game ID")
     async def move(self,interaction,move:str,game_id:int|None=None):
+        if interaction.guild is None:
+            return await self._send(interaction,content="❌ This command can only be used in a server.",ephemeral=True)
         if game_id is None:
             conn=self._connect()
             try:
@@ -274,6 +305,8 @@ class Chess(commands.GroupCog, group_name="chess", group_description="Play Chess
 
     @app_commands.command(name="resign",description="Resign from your active chess game.")
     async def resign(self,interaction,game_id:int|None=None):
+        if interaction.guild is None:
+            return await self._send(interaction,content="❌ This command can only be used in a server.",ephemeral=True)
         if game_id is None:
             conn=self._connect()
             try:
@@ -286,6 +319,8 @@ class Chess(commands.GroupCog, group_name="chess", group_description="Play Chess
 
     @app_commands.command(name="profile",description="View your Misuki Chess profile.")
     async def profile(self,interaction):
+        if interaction.guild is None:
+            return await self._send(interaction,content="❌ This command can only be used in a server.",ephemeral=True)
         p=self._player(interaction.guild.id,interaction.user.id)
         e=discord.Embed(title=f"♟️ {interaction.user.display_name} — Chess",color=discord.Color.blurple())
         e.add_field(name="Rating",value=f"**{p['rating']}**",inline=True); e.add_field(name="Record",value=f"{p['wins']}W · {p['draws']}D · {p['losses']}L",inline=True); e.add_field(name="Games",value=str(p["games"]),inline=True)
@@ -293,6 +328,8 @@ class Chess(commands.GroupCog, group_name="chess", group_description="Play Chess
 
     @app_commands.command(name="leaderboard",description="Show the server Chess leaderboard.")
     async def leaderboard(self,interaction):
+        if interaction.guild is None:
+            return await self._send(interaction,content="❌ This command can only be used in a server.",ephemeral=True)
         conn=self._connect()
         try:
             with conn.cursor() as cur:
@@ -305,6 +342,8 @@ class Chess(commands.GroupCog, group_name="chess", group_description="Play Chess
     @app_commands.describe(action="create, join, start or bracket",name="Tournament name",max_players="Maximum players",tournament_id="Tournament ID")
     @app_commands.choices(action=[app_commands.Choice(name="Create",value="create"),app_commands.Choice(name="Join",value="join"),app_commands.Choice(name="Start",value="start"),app_commands.Choice(name="Bracket",value="bracket")])
     async def tournament(self,interaction,action:str,name:str="Misuki Chess Cup",max_players:app_commands.Range[int,2,32]=8,tournament_id:int|None=None):
+        if interaction.guild is None:
+            return await self._send(interaction,content="❌ This command can only be used in a server.",ephemeral=True)
         if interaction.guild is None: return await self._send(interaction,content="❌ Server only.",ephemeral=True)
         if action=="create":
             conn=self._connect()

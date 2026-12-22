@@ -218,7 +218,8 @@ class Onboarding(commands.Cog):
 
         license_key = await license_manager.create_license(
             guild.id,
-            30
+            30,
+            license_type="trial"
         )
 
         if license_key is None:
