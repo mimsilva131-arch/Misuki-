@@ -102,7 +102,9 @@ def prepare_backup_a_if_requested() -> bool:
 
 
 def fallback_configured() -> bool:
-    return bool(FALLBACK_URL)
+    # The Supabase pooler is also a valid fallback route. Some deployments
+    # intentionally provide only SUPABASE_POOLER_URL + SUPABASE_PROJECT_REF.
+    return bool(FALLBACK_URL or POOLER_URL)
 
 
 def status() -> dict:
@@ -707,11 +709,11 @@ def _prepare_backup_a():
     with _lock:
         if _state["a_ready"]:
             return True
-    if not FALLBACK_URL or not PRIMARY_URL:
+    if not PRIMARY_URL or not _fallback_connection_urls():
         print(
             "⚠️ Backup A cannot start: "
             f"primary_configured={bool(PRIMARY_URL)} "
-            f"fallback_configured={bool(FALLBACK_URL)} "
+            f"fallback_configured={fallback_configured()} "
             f"pooler_configured={bool(POOLER_URL)}"
         )
         return False
@@ -753,7 +755,7 @@ def _seed_backup_a_from_fallback():
     with _lock:
         if _state["a_ready"]:
             return True
-    if not FALLBACK_URL:
+    if not _fallback_connection_urls():
         return False
 
     fallback = None
@@ -783,7 +785,7 @@ def _seed_backup_a_from_fallback():
 
 
 def _promote_backup_b():
-    if not FALLBACK_URL:
+    if not _fallback_connection_urls():
         return False
 
     fallback = None
