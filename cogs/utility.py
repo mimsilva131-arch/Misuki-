@@ -276,7 +276,7 @@ SERVER_TRANSLATIONS = {
     "en": {
         "command_check_failure": "⚠️ This command cannot be executed right now. Please check the required conditions and try again.",
         "command_error": "⚠️ An error occurred while executing this command. Misuki may be temporarily experiencing problems. Please try again shortly.",
-        "bot_missing_permissions": "❌ Misuki is missing the permissions required for this command: **{permissions}**.",
+        "bot_missing_permissions": "❌ Misuki is missing the permissions required for this command: **{permissions}**. Use **/tutorial** to see exactly which permissions are required and how to configure them.",
         "maintenance": "🛠️ Misuki is currently under maintenance. The bot is limited to essential activity while the update is being completed. Our staff is already working on it. Please try again later.",
         "premium_unavailable": "❌ Premium functionality is temporarily unavailable. Please try again later.",
         "license_verify_error": "❌ The license could not be verified. Please try again later.",
@@ -294,7 +294,7 @@ SERVER_TRANSLATIONS = {
     "pt": {
         "command_check_failure": "⚠️ Este comando não pode ser executado neste momento. Verifique as condições necessárias e tente novamente.",
         "command_error": "⚠️ Ocorreu um erro ao executar este comando. O Misuki pode estar temporariamente com problemas. Tente novamente daqui a pouco.",
-        "bot_missing_permissions": "❌ O Misuki não tem as permissões necessárias para este comando: **{permissions}**.",
+        "bot_missing_permissions": "❌ O Misuki não tem as permissões necessárias para este comando: **{permissions}**. Usa **/tutorial** para veres exatamente quais as permissões necessárias e como configurá-las.",
         "maintenance": "🛠️ O Misuki está atualmente em manutenção. O bot está limitado à atividade essencial enquanto a atualização é concluída. A nossa equipa já está a tratar do problema. Tente novamente mais tarde.",
         "premium_unavailable": "❌ As funcionalidades Premium estão temporariamente indisponíveis. Tente novamente mais tarde.",
         "license_verify_error": "❌ Não foi possível verificar a licença. Tente novamente mais tarde.",
@@ -312,7 +312,7 @@ SERVER_TRANSLATIONS = {
     "de": {
         "command_check_failure": "⚠️ Dieser Befehl kann derzeit nicht ausgeführt werden. Prüfen Sie die erforderlichen Bedingungen und versuchen Sie es erneut.",
         "command_error": "⚠️ Beim Ausführen dieses Befehls ist ein Fehler aufgetreten. Misuki hat möglicherweise vorübergehend Probleme. Versuchen Sie es gleich erneut.",
-        "bot_missing_permissions": "❌ Misuki fehlen die für diesen Befehl erforderlichen Berechtigungen: **{permissions}**.",
+        "bot_missing_permissions": "❌ Misuki fehlen die für diesen Befehl erforderlichen Berechtigungen: **{permissions}**. Verwenden Sie **/tutorial**, um die erforderlichen Berechtigungen und die Einrichtung zu sehen.",
         "maintenance": "🛠️ Misuki befindet sich derzeit in Wartung. Der Bot ist während der Aktualisierung auf wesentliche Aktivitäten beschränkt. Unser Team arbeitet bereits daran. Bitte versuchen Sie es später erneut.",
         "premium_unavailable": "❌ Premium-Funktionen sind vorübergehend nicht verfügbar. Bitte versuchen Sie es später erneut.",
         "license_verify_error": "❌ Die Lizenz konnte nicht überprüft werden. Bitte versuchen Sie es später erneut.",
@@ -330,7 +330,7 @@ SERVER_TRANSLATIONS = {
     "es": {
         "command_check_failure": "⚠️ Este comando no se puede ejecutar en este momento. Comprueba las condiciones necesarias e inténtalo de nuevo.",
         "command_error": "⚠️ Se produjo un error al ejecutar este comando. Es posible que Misuki tenga problemas temporalmente. Inténtalo de nuevo en unos instantes.",
-        "bot_missing_permissions": "❌ A Misuki le faltan los permisos necesarios para este comando: **{permissions}**.",
+        "bot_missing_permissions": "❌ A Misuki le faltan los permisos necesarios para este comando: **{permissions}**. Usa **/tutorial** para ver exactamente qué permisos se necesitan y cómo configurarlos.",
         "maintenance": "🛠️ Misuki está actualmente en mantenimiento. El bot está limitado a la actividad esencial mientras se completa la actualización. Nuestro equipo ya está trabajando en ello. Inténtalo de nuevo más tarde.",
         "premium_unavailable": "❌ Las funciones Premium no están disponibles temporalmente. Inténtalo de nuevo más tarde.",
         "license_verify_error": "❌ No se ha podido verificar la licencia. Inténtalo de nuevo más tarde.",
@@ -348,7 +348,7 @@ SERVER_TRANSLATIONS = {
     "fr": {
         "command_check_failure": "⚠️ Cette commande ne peut pas être exécutée pour le moment. Vérifiez les conditions requises et réessayez.",
         "command_error": "⚠️ Une erreur s'est produite lors de l'exécution de cette commande. Misuki rencontre peut-être des problèmes temporaires. Réessayez dans quelques instants.",
-        "bot_missing_permissions": "❌ Misuki ne dispose pas des permissions nécessaires pour cette commande : **{permissions}**.",
+        "bot_missing_permissions": "❌ Misuki ne dispose pas des permissions nécessaires pour cette commande : **{permissions}**. Utilisez **/tutorial** pour voir exactement les permissions requises et comment les configurer.",
         "maintenance": "🛠️ Misuki est actuellement en maintenance. Le bot est limité aux activités essentielles pendant la mise à jour. Notre équipe travaille déjà dessus. Veuillez réessayer plus tard.",
         "premium_unavailable": "❌ Les fonctionnalités Premium sont temporairement indisponibles. Veuillez réessayer plus tard.",
         "license_verify_error": "❌ La licence n'a pas pu être vérifiée. Veuillez réessayer plus tard.",
