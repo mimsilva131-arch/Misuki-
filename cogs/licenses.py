@@ -159,6 +159,15 @@ class LicenseManager(commands.Cog):
                         error
                     )
 
+            await connection.execute("""
+                CREATE TABLE IF NOT EXISTS trial_eligibility (
+                    guild_id BIGINT PRIMARY KEY,
+                    eligible_at TIMESTAMPTZ NOT NULL,
+                    activated_at TIMESTAMPTZ,
+                    expires_at TIMESTAMPTZ
+                )
+            """)
+
             try:
 
                 await connection.execute("""
@@ -376,6 +385,73 @@ class LicenseManager(commands.Cog):
             if result is None:
 
                 return key
+
+    # =====================================================
+    # ONE-TIME TRIAL
+    # =====================================================
+
+    async def activate_trial(self, guild_id):
+        """Activate the server's one-time 30-day free trial."""
+        if not self.database_ready():
+            try:
+                await self._recover_database()
+            except Exception:
+                return None
+
+        try:
+            guild_id = int(guild_id)
+        except (TypeError, ValueError):
+            return None
+
+        license_key = await self.generate_license_key()
+        now = datetime.now(timezone.utc)
+        expires_at = now + timedelta(days=30)
+
+        try:
+            async with self.pool.acquire() as connection:
+                async with connection.transaction():
+                    row = await connection.fetchrow(
+                        "SELECT activated_at FROM trial_eligibility WHERE guild_id = $1 FOR UPDATE",
+                        guild_id
+                    )
+                    if row is None:
+                        await connection.execute(
+                            "INSERT INTO trial_eligibility (guild_id, eligible_at) VALUES ($1, $2)",
+                            guild_id, now
+                        )
+                    else:
+                        if row["activated_at"] is not None:
+                            return None
+
+                    existing = await connection.fetchrow(
+                        "SELECT guild_id FROM licenses WHERE guild_id = $1",
+                        guild_id
+                    )
+                    if existing is not None:
+                        return None
+
+                    await connection.execute(
+                        """
+                        INSERT INTO licenses
+                        (guild_id, license_key, status, expires_at, created_at, license_type)
+                        VALUES ($1, $2, 'active', $3, $4, 'trial')
+                        """,
+                        guild_id, license_key, expires_at, now
+                    )
+                    await connection.execute(
+                        """
+                        UPDATE trial_eligibility
+                        SET activated_at = $1, expires_at = $2
+                        WHERE guild_id = $3
+                        """,
+                        now, expires_at, guild_id
+                    )
+        except Exception as error:
+            print(f"⚠️ Could not activate trial for {guild_id}: {error}")
+            return None
+
+        await self.sync_verification_panel(guild_id, True)
+        return license_key
 
     # =====================================================
     # GET LICENSE
@@ -1068,6 +1144,51 @@ class LicenseManager(commands.Cog):
         await interaction.response.send_message(
             embed=embed,
             view=view,
+            ephemeral=True
+        )
+
+    # =====================================================
+    # /TRIAL
+    # =====================================================
+
+    @app_commands.command(
+        name="trial",
+        description="Activate the server's one-time 30-day free trial."
+    )
+    @app_commands.default_permissions(administrator=True)
+    async def trial(self, interaction: discord.Interaction):
+        if interaction.guild is None:
+            await interaction.response.send_message(
+                "❌ This command can only be used in a server.", ephemeral=True
+            )
+            return
+        if not self.is_administrator(interaction):
+            await interaction.response.send_message(
+                "❌ You must be an administrator to activate the free trial.", ephemeral=True
+            )
+            return
+
+        await interaction.response.defer(ephemeral=True)
+        existing = await self.get_license(interaction.guild.id)
+        if existing is not None:
+            if (existing["license_type"] or "paid") == "trial" and existing["status"] == "active":
+                await interaction.followup.send("🆓 This server is already using its 30-day free trial.", ephemeral=True)
+            else:
+                await interaction.followup.send("❌ This server already has a license. The free trial cannot replace it.", ephemeral=True)
+            return
+
+        license_key = await self.activate_trial(interaction.guild.id)
+        if license_key is None:
+            await interaction.followup.send("❌ This server has already used its one-time free trial.", ephemeral=True)
+            return
+
+        license_data = await self.get_license(interaction.guild.id)
+        expiration = license_data["expires_at"] if license_data else None
+        expiration_text = f"<t:{int(expiration.timestamp())}:F>" if expiration else "30 days after activation"
+        await interaction.followup.send(
+            "🆓 **Your 30-day Misuki free trial is now active.**\\n\\n"
+            f"Expires: {expiration_text}\\n"
+            "This trial can only be used once for this server and will not renew automatically.",
             ephemeral=True
         )
 
