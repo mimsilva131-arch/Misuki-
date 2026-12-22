@@ -794,6 +794,33 @@ website_heartbeat_task = None
 COMMANDS_SYNCED_THIS_PROCESS = False
 
 
+def validate_command_tree():
+    """Validate the in-memory application-command tree before syncing it."""
+    duplicates = []
+
+    def check_group(group, prefix=""):
+        seen = set()
+        for command in group:
+            name = getattr(command, "name", None)
+            if not name:
+                continue
+            qualified = f"{prefix}{name}"
+            if name in seen:
+                duplicates.append(qualified)
+            seen.add(name)
+            children = getattr(command, "commands", None)
+            if children:
+                check_group(children, f"{qualified} ")
+
+    check_group(bot.tree.get_commands())
+    if duplicates:
+        raise RuntimeError(
+            "Duplicate application commands detected: " + ", ".join(sorted(set(duplicates)))
+        )
+
+    return True
+
+
 async def website_heartbeat_loop():
     """Publish Discord Gateway availability to the website without PostgreSQL."""
     await bot.wait_until_ready()
@@ -931,6 +958,7 @@ async def on_ready():
     global COMMANDS_SYNCED_THIS_PROCESS
     if not COMMANDS_SYNCED_THIS_PROCESS:
         try:
+            validate_command_tree()
             synced = await bot.tree.sync()
             registered_top_level_count = len(bot.tree.get_commands())
             synced_top_level_count = len(synced)
@@ -1020,8 +1048,8 @@ EXTENSIONS = [
     "cogs.impersonate",
     "cogs.maintenance",
     "cogs.music",
-    "cogs.games",
     "cogs.chess",
+    "cogs.games",
     "cogs.bank",
     "cogs.theme",
 ]
