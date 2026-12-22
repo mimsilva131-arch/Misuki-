@@ -16,6 +16,8 @@ import discord
 from discord.ext import commands
 from dotenv import load_dotenv
 
+from cogs.utility import get_server_translation, get_bot_permissions_for_interaction
+from database_manager import get_connection as _failover_get_connection
 from bot_leader import BotLeaderLease
 
 
@@ -1046,6 +1048,7 @@ EXTENSIONS = [
     "cogs.impersonate",
     "cogs.maintenance",
     "cogs.music",
+    "cogs.chess",
     "cogs.games",
     "cogs.bank",
     "cogs.theme",
