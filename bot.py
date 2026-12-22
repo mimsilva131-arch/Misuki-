@@ -152,10 +152,14 @@ async def global_license_check(interaction: discord.Interaction):
             )
             return False
 
-    # Bot permissions are checked independently from the user's permissions.
-    # This prevents commands from appearing to work when Discord has denied
-    # Misuki the permissions required to perform the action.
-    if interaction.guild is not None:
+    # Permission checks are command-specific. Safe diagnostic/setup commands
+    # must remain usable even when Misuki is missing permissions, otherwise the
+    # administrator cannot open /tutorial to discover what needs fixing.
+    permission_exempt_commands = {
+        "help", "ping", "setup", "tutorial", "license", "diagnose"
+    }
+
+    if interaction.guild is not None and command_name not in permission_exempt_commands:
         missing_permissions = get_bot_permissions_for_interaction(
             interaction,
             command_name
