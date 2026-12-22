@@ -134,10 +134,20 @@ async def global_license_check(interaction: discord.Interaction):
     """Apply maintenance restrictions before normal command/license checks."""
     command = getattr(interaction, "command", None)
     command_name = getattr(command, "qualified_name", None) or getattr(command, "name", None)
-    if command_name:
-        command_name = str(command_name).split()[-1].lower()
-    else:
-        command_name = ""
+
+    # Discord can occasionally leave interaction.command unset during
+    # application-command dispatch. Fall back to the raw interaction payload
+    # so diagnostic commands such as /tutorial are never mistaken for a normal
+    # permission-gated command.
+    if not command_name:
+        interaction_data = getattr(interaction, "data", None) or {}
+        command_name = (
+            interaction_data.get("name")
+            or interaction_data.get("command_name")
+            or ""
+        )
+
+    command_name = str(command_name).split()[-1].lower() if command_name else ""
 
     maintenance = bot.get_cog("Maintenance")
     if maintenance is not None and maintenance.is_active():
