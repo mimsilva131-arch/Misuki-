@@ -1225,32 +1225,19 @@ class Config(commands.Cog):
 
                 grouped_commands[category].append(line)
 
-            # Keep every category readable and within Discord's 1024-character
-            # field limit. Large categories are split into multiple fields.
-            command_fields = []
+            # Discord embeds are limited to 25 fields and 6000 total
+            # characters. The old tutorial created one field per command-category
+            # chunk, which could exceed those limits and make /tutorial fail even
+            # when the bot had every permission. Keep the command directory compact.
+            command_directory_lines = []
             for title, commands in grouped_commands.items():
                 if not commands:
                     continue
+                command_directory_lines.append(f"**{title}:** " + " • ".join(commands))
 
-                chunk = ""
-                part = 1
-
-                for line in commands:
-                    candidate = line if not chunk else f"{chunk}\n{line}"
-
-                    if len(candidate) > 1024:
-                        command_fields.append(
-                            (title if part == 1 else f"{title} · {part}", chunk)
-                        )
-                        chunk = line
-                        part += 1
-                    else:
-                        chunk = candidate
-
-                if chunk:
-                    command_fields.append(
-                        (title if part == 1 else f"{title} · {part}", chunk)
-                    )
+            command_directory = "\n".join(command_directory_lines)
+            if len(command_directory) > 1024:
+                command_directory = command_directory[:1000].rstrip() + "…"
 
             # Live checklist: show which bot permissions are actually present
             # in this server, so administrators can immediately see what is ready.
@@ -1331,13 +1318,11 @@ class Config(commands.Cog):
                 inline=False
             )
 
-            # Show every currently registered leaf command, grouped by category.
-            for category_title, category_commands in command_fields:
-                embed.add_field(
-                    name=category_title,
-                    value=category_commands[:1024],
-                    inline=False
-                )
+            embed.add_field(
+                name="📚 Command directory",
+                value=command_directory or "No commands available.",
+                inline=False
+            )
 
             embed.add_field(
                 name=text.get(
