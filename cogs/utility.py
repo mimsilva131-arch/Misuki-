@@ -172,12 +172,19 @@ def get_bot_permission_checklist(guild):
         return []
 
     permissions = guild.me.guild_permissions
+
+    # Administrator is a separate Discord permission bit. It does not
+    # necessarily make every individual flag true in the raw Permissions
+    # object, so checking only manage_roles/manage_channels/etc. can
+    # incorrectly report missing permissions.
+    is_administrator = bool(getattr(permissions, "administrator", False))
+
     checklist = []
     for feature, required in BOT_FEATURE_PERMISSIONS.items():
         missing = [
             BOT_PERMISSION_LABELS.get(permission, permission)
             for permission in sorted(required)
-            if not getattr(permissions, permission, False)
+            if not is_administrator and not getattr(permissions, permission, False)
         ]
         checklist.append((feature, missing))
     return checklist
