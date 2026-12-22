@@ -166,18 +166,15 @@ def get_bot_permissions_for_interaction(interaction, command_name=None):
     return missing
 
 
-def get_bot_permission_checklist(guild, channel=None):
+def get_bot_permission_checklist(guild):
     """Return the permissions the bot can actually use for /tutorial."""
     if guild is None or guild.me is None:
         return []
 
-    # Use effective channel permissions when a channel is available. This
-    # includes role permissions, Administrator, and channel overwrites.
-    permissions = (
-        channel.permissions_for(guild.me)
-        if channel is not None
-        else guild.me.guild_permissions
-    )
+    # This checklist is for the server-wide bot role. Channel overrides are
+    # checked separately by get_bot_permissions_for_interaction() when a
+    # specific command is actually executed.
+    permissions = guild.me.guild_permissions
 
     # Administrator is a separate Discord permission bit. It does not
     # necessarily make every individual flag true in the raw Permissions
