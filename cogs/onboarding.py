@@ -216,11 +216,8 @@ class Onboarding(commands.Cog):
             )
             return
 
-        license_key = await license_manager.create_license(
-            guild.id,
-            30,
-            license_type="trial"
-        )
+        # Every server receives one 30-day trial, tracked permanently.
+        license_key = await license_manager.activate_trial(guild.id)
 
         if license_key is None:
             print(
