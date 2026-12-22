@@ -1284,15 +1284,35 @@ class Config(commands.Cog):
                 inline=False
             )
 
+            permission_lines = []
+            permission_labels = {
+                "view_channel": "View Channels",
+                "send_messages": "Send Messages",
+                "embed_links": "Embed Links",
+                "read_message_history": "Read Message History",
+                "manage_channels": "Manage Channels",
+                "manage_roles": "Manage Roles",
+                "manage_messages": "Manage Messages",
+                "moderate_members": "Moderate Members",
+                "kick_members": "Kick Members",
+                "ban_members": "Ban Members",
+                "manage_webhooks": "Manage Webhooks",
+                "view_audit_log": "View Audit Log",
+            }
+            for feature, required in BOT_FEATURE_PERMISSIONS.items():
+                feature_label = feature_labels.get(feature, feature)
+                names = [permission_labels.get(p, p) for p in sorted(required)]
+                suffix = " (optional)" if feature == "Installer detection (optional)" else ""
+                permission_lines.append(
+                    f"**{feature_label}{suffix}:** " + ", ".join(names)
+                )
+
             embed.add_field(
                 name=text.get(
                     "tutorial_permissions_title",
                     "Required permissions"
                 ),
-                value=text.get(
-                    "tutorial_permissions",
-                    "Misuki needs the permissions required by the features you enable."
-                ),
+                value="\\n".join(permission_lines),
                 inline=False
             )
 
