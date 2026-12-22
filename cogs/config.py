@@ -6,7 +6,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from cogs.utility import SettingsView, LanguageView, TimezoneModal, get_user_preferences, TRANSLATIONS, DEFAULT_LANGUAGE, DEFAULT_TIMEZONE, get_bot_permission_checklist, BOT_FEATURE_TRANSLATIONS
+from cogs.utility import SettingsView, LanguageView, TimezoneModal, get_user_preferences, TRANSLATIONS, DEFAULT_LANGUAGE, DEFAULT_TIMEZONE, get_bot_permission_checklist, BOT_FEATURE_TRANSLATIONS, BOT_FEATURE_PERMISSIONS
 
 
 # =========================================================
@@ -1312,7 +1312,7 @@ class Config(commands.Cog):
                     "tutorial_permissions_title",
                     "Required permissions"
                 ),
-                value="\\n".join(permission_lines),
+                value="\n".join(permission_lines),
                 inline=False
             )
 
