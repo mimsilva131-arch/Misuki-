@@ -3,7 +3,7 @@ const APP_SHELL = [
     "/manifest.json?v=31",
     "/assets/images/pwa-icon-192.png?v=3",
     "/assets/images/pwa-icon-512.png?v=3",
-    "/assets/images/favicon.png?v=13",
+    "/assets/images/favicon.png?v=16",
     "/assets/images/festive-christmas.svg?v=13",
     "/assets/images/festive-halloween.svg?v=13",
     "/assets/images/festive-carnival.svg?v=13",
@@ -80,7 +80,7 @@ self.addEventListener("push", function (event) {
         silent: false,
         vibrate: [200, 100, 200],
         timestamp: Date.now(),
-        icon: "/assets/images/favicon.png?v=8",
+        icon: "/assets/images/favicon.png?v=16",
         data: {
             url: data.url || "/app"
         }
