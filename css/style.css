@@ -1277,8 +1277,8 @@ body.menu-open .hamburger {
 }
 
 .language-button:focus-visible {
-    outline: 2px solid rgba(255, 255, 255, 0.35);
-    outline-offset: 2px;
+    outline: none !important;
+    box-shadow: none !important;
 }
 
 .language-button > span {
@@ -1399,8 +1399,8 @@ body.menu-open .hamburger {
 }
 
 .language-dropdown button:focus-visible {
-    outline: 2px solid rgba(255, 255, 255, 0.25);
-    outline-offset: -2px;
+    outline: none !important;
+    box-shadow: none !important;
 }
 
 .language-dropdown button.active {
@@ -2644,8 +2644,8 @@ a:focus-visible,
 .language-dropdown button:focus-visible,
 .hamburger:focus-visible,
 .menu-close:focus-visible {
-    outline: 2px solid rgba(255,255,255,.28);
-    outline-offset: 2px;
+    outline: none !important;
+    box-shadow: none !important;
 }
 
 ::selection {
