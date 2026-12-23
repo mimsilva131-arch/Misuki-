@@ -175,6 +175,10 @@ async def global_license_check(interaction: discord.Interaction):
             command_name
         )
         if missing_permissions:
+            print(
+                f"⚠️ Permission check blocked /{command_name}: " + ", ".join(missing_permissions),
+                flush=True
+            )
             await interaction.response.send_message(
                 get_server_translation(
                     interaction.guild,
@@ -777,6 +781,10 @@ async def on_app_command_error(
         original_error,
         discord.app_commands.CheckFailure
     ):
+        print(
+            f"⚠️ Application command check failed: {original_error}",
+            flush=True
+        )
         if not interaction.response.is_done():
             await _send_command_error_message(
                 interaction,
