@@ -184,7 +184,7 @@ const FESTIVE_BRANDING={
 function updateFestiveBranding(){
     const file=FESTIVE_BRANDING[currentTheme]||"";
     const hero=document.querySelector(".hero-icon");
-    const version="v=16";
+    const version="v=17";
 
     if(hero){
         const image=hero.querySelector("img");
@@ -202,7 +202,7 @@ function updateFestiveBranding(){
             hero.classList.remove("misuki-festive-logo");
             hero.style.removeProperty("--misuki-festive-logo");
             if(image){
-                image.src="/assets/images/icon.png?v=16";
+                image.src="/assets/images/icon.png?v=17";
                 image.removeAttribute("srcset");
                 image.style.opacity="1";
                 image.style.visibility="visible";
@@ -218,7 +218,7 @@ function updateFestiveBranding(){
     );
     // Point the favicon directly at the exact asset for the active theme.
     // This avoids browsers choosing a stale /favicon.ico or shortcut-icon entry.
-    const faviconHref = "/assets/images/" + faviconFile + "?v=16";
+    const faviconHref = "/assets/images/" + faviconFile + "?v=17";
 
     let iconLinks = document.querySelectorAll('link[rel="icon"],link[rel="shortcut icon"]');
     if(!iconLinks.length){
