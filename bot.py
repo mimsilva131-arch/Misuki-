@@ -1056,6 +1056,7 @@ async def on_ready():
 
 
 EXTENSIONS = [
+    "cogs.welcome",
     "cogs.config",
     "cogs.tickets",
     "cogs.stats",
