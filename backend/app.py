@@ -905,9 +905,19 @@ def handle_internal_server_error(error):
 
 @app.errorhandler(503)
 def handle_service_unavailable(error):
+    # A generic 503 must never be shown while a usable database is serving
+    # Misuki. Database-specific handlers below/above are responsible for
+    # genuine database outages.
+    if _database_is_available():
+        return _availability_error_response(
+            "⚠️ Something Went Wrong",
+            "Misuki encountered a temporary server error. Please try again in a few moments.",
+            500
+        )
+
     return _availability_error_response(
-        "🔧 Misuki Temporarily Unavailable",
-        "The service is temporarily unavailable. Our staff is already working on it. Please try again in a few minutes.",
+        "🗄️ Misuki Database Unavailable",
+        "Misuki has no available database serving the application right now. Our staff is already working on it.",
         503
     )
 
