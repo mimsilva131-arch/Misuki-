@@ -4,13 +4,16 @@
 
 #misuki-theme-layer{
     position:fixed;
-    inset:0;
+    top:0;
+    left:0;
+    right:0;
+    bottom:auto;
     pointer-events:none;
     overflow:hidden;
     z-index:50;
     opacity:0;
     visibility:hidden;
-    transition:opacity .45s ease;
+    transition:opacity .45s ease, height .12s linear;
 }
 
 /* Festive artwork belongs to the page background and favicon only.
@@ -182,11 +185,12 @@ body.theme-christmas .hero-icon::after{
     left:-13px;
     top:-48px;
     width:150px;
-    height:62px;
+    height:48px;
     background:#334c5e;
     clip-path:polygon(50% 0,100% 100%,0 100%);
     border-bottom:6px solid #e8f4fa;
     filter:drop-shadow(0 3px 3px rgba(0,0,0,.22));
+    z-index:-1;
 }
 
 .misuki-christmas-house::after{
