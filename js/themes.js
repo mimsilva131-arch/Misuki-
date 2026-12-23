@@ -185,25 +185,13 @@ function updateFestiveBranding(){
         }
     }
 
-    // Keep the conventional /favicon.ico route and the HTML favicon link
-    // aligned with the same festive artwork.
-    const faviconFile = currentTheme==="halloween" ? "favicon-halloween.webp" : file;
-    const faviconType = faviconFile
-        ? (faviconFile.endsWith(".webp") ? "image/webp" : "image/svg+xml")
-        : "image/png";
-
+    // Festive themes may decorate the in-page Misuki logo, but the
+    // browser favicon must always remain the original Misuki icon.
+    // Keeping this independent prevents Carnival/Halloween/Christmas artwork
+    // from leaking into the browser tab, PWA shell, or installed app.
     document.querySelectorAll('link[rel="icon"],link[rel="shortcut icon"]').forEach(link=>{
-        if(!link.dataset.misukiDefaultHref){
-            link.dataset.misukiDefaultHref=link.getAttribute("href")||"";
-        }
-        const defaultHref=link.dataset.misukiDefaultHref;
-        if(faviconFile){
-            link.setAttribute("href","/assets/images/"+faviconFile+"?"+version);
-            link.setAttribute("type",faviconType);
-        }else{
-            link.setAttribute("href",defaultHref);
-            link.setAttribute("type","image/png");
-        }
+        link.setAttribute("href","/assets/images/favicon.png?v=8");
+        link.setAttribute("type","image/png");
     });
 }
 function updateChristmasSceneBounds(){
