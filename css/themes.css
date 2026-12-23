@@ -13,12 +13,20 @@
     transition:opacity .45s ease;
 }
 
-body.theme-christmas #misuki-theme-layer{
+/* Festive artwork belongs to the page background and favicon only.
+   The central .hero-icon always remains the original Misuki icon. */
+
+body.theme-christmas #misuki-theme-layer,
+body.theme-newyear #misuki-theme-layer,
+body.theme-valentines #misuki-theme-layer,
+body.theme-carnival #misuki-theme-layer,
+body.theme-easter #misuki-theme-layer,
+body.theme-saojoao #misuki-theme-layer,
+body.theme-halloween #misuki-theme-layer{
     opacity:1;
     visibility:visible;
 }
 
-/* Keep the normal star field, but replace its visual role with snow. */
 body.theme-christmas #misuki-stars{
     opacity:0;
 }
@@ -69,33 +77,11 @@ body.theme-christmas .logo::before{
     z-index:2;
 }
 
-body.theme-christmas .hero-icon{
-    position:relative;
-}
-
+/* Never decorate/replace the central hero icon. */
+body.theme-christmas .hero-icon::before,
 body.theme-christmas .hero-icon::after{
-    content:"";
-    position:absolute;
-    width:34px;
-    height:18px;
-    right:-5px;
-    top:-8px;
-    background:#d92f3d;
-    border-radius:20px 20px 4px 4px;
-    transform:rotate(14deg);
-    box-shadow:0 2px 0 #fff;
-}
-
-body.theme-christmas .hero-icon::before{
-    content:"";
-    position:absolute;
-    width:9px;
-    height:9px;
-    right:-10px;
-    top:-13px;
-    background:#fff;
-    border-radius:50%;
-    z-index:3;
+    content:none !important;
+    display:none !important;
 }
 
 .misuki-christmas-lights{
@@ -347,13 +333,6 @@ body.theme-christmas .hero-icon::before{
     .misuki-christmas-light{animation:none}
 }
 
-
-/* ---------------------------------------------------------
-   Christmas layering and composition
-   Keep the decorative layer above the page background, but
-   keep real site chrome readable and visually in front of it.
---------------------------------------------------------- */
-
 body.theme-christmas main,
 body.theme-christmas footer{
     position:relative;
@@ -361,12 +340,7 @@ body.theme-christmas footer{
 }
 
 body.theme-christmas footer{
-    background:
-        linear-gradient(
-            to bottom,
-            rgba(7,16,25,.94),
-            rgba(5,12,19,.98)
-        );
+    background:linear-gradient(to bottom,rgba(7,16,25,.94),rgba(5,12,19,.98));
     border-top-color:rgba(220,240,255,.16);
     box-shadow:0 -18px 45px rgba(0,0,0,.24);
     backdrop-filter:blur(8px);
@@ -380,29 +354,13 @@ body.theme-christmas footer a{
     text-shadow:0 1px 2px rgba(0,0,0,.35);
 }
 
-body.theme-christmas footer a:hover{
-    color:#ffffff;
-}
+body.theme-christmas footer a:hover{color:#ffffff}
 
-.misuki-christmas-scene{
-    z-index:1;
-    pointer-events:none;
-}
+.misuki-christmas-scene{z-index:1;pointer-events:none}
+.misuki-christmas-house{z-index:2}
+.misuki-christmas-snowman{z-index:3}
+.misuki-christmas-ground{z-index:1}
 
-.misuki-christmas-house{
-    z-index:2;
-}
-
-.misuki-christmas-snowman{
-    z-index:3;
-}
-
-.misuki-christmas-ground{
-    z-index:1;
-}
-
-/* A single subtle cable makes the individual lights read as one
-   coherent decoration instead of a floating row of objects. */
 .misuki-christmas-lights::before{
     content:"";
     position:absolute;
@@ -415,48 +373,16 @@ body.theme-christmas footer a:hover{
     box-shadow:0 1px 0 rgba(255,255,255,.08);
 }
 
-.misuki-christmas-light{
-    z-index:1;
-}
+.misuki-christmas-light{z-index:1}
 
-/* Keep the scene anchored to the bottom edge and leave a safe gap
-   so it cannot visually fight with the footer. */
 @media(max-width:700px){
-    .misuki-christmas-scene{
-        height:min(29vh,220px,var(--misuki-scene-height,100vh));
-    }
-
-    .misuki-christmas-house{
-        bottom:28px;
-    }
-
-    .misuki-christmas-snowman{
-        bottom:27px;
-    }
+    .misuki-christmas-scene{height:min(29vh,220px,var(--misuki-scene-height,100vh))}
+    .misuki-christmas-house{bottom:28px}
+    .misuki-christmas-snowman{bottom:27px}
 }
 
 @media(prefers-reduced-motion:reduce){
-    body.theme-christmas footer{
-        backdrop-filter:none;
-        -webkit-backdrop-filter:none;
-    }
-}
-
-
-/* =========================================================
-   Non-Christmas festive themes
-   Each theme owns its colours and decorative layer so a previous
-   theme can never leak into the selected one.
-   ========================================================= */
-
-body.theme-newyear #misuki-theme-layer,
-body.theme-valentines #misuki-theme-layer,
-body.theme-carnival #misuki-theme-layer,
-body.theme-easter #misuki-theme-layer,
-body.theme-saojoao #misuki-theme-layer,
-body.theme-halloween #misuki-theme-layer{
-    opacity:1;
-    visibility:visible;
+    body.theme-christmas footer{backdrop-filter:none;-webkit-backdrop-filter:none}
 }
 
 body.theme-newyear #misuki-stars,
@@ -466,107 +392,40 @@ body.theme-easter #misuki-stars,
 body.theme-saojoao #misuki-stars,
 body.theme-halloween #misuki-stars{opacity:.15}
 
-body.theme-newyear{
-    --background:#050814;--background-light:#0c1327;--blue:#8ca7ff;--blue-light:#e9edff;--blue-bright:#ffd166;
-}
-body.theme-newyear::before{
-    background:radial-gradient(circle at 50% 20%,rgba(255,209,102,.18),transparent 38%),linear-gradient(to bottom,rgba(4,8,20,.1),rgba(4,7,16,.72));
-}
+body.theme-newyear{--background:#050814;--background-light:#0c1327;--blue:#8ca7ff;--blue-light:#e9edff;--blue-bright:#ffd166}
+body.theme-newyear::before{background:radial-gradient(circle at 50% 20%,rgba(255,209,102,.18),transparent 38%),linear-gradient(to bottom,rgba(4,8,20,.1),rgba(4,7,16,.72))}
+body.theme-valentines{--background:#170812;--background-light:#2a101c;--blue:#ff6b9a;--blue-light:#ffe7ef;--blue-bright:#ff9fba}
+body.theme-valentines::before{background:radial-gradient(circle at 50% 25%,rgba(255,91,135,.18),transparent 42%),linear-gradient(to bottom,rgba(20,5,12,.1),rgba(14,4,9,.72))}
+body.theme-carnival{--background:#10091d;--background-light:#201238;--blue:#e85d9e;--blue-light:#f6e8ff;--blue-bright:#f5c542}
+body.theme-carnival::before{background:radial-gradient(circle at 25% 25%,rgba(108,92,231,.22),transparent 35%),radial-gradient(circle at 75% 30%,rgba(232,93,158,.18),transparent 35%),linear-gradient(to bottom,rgba(10,5,18,.05),rgba(8,4,14,.74))}
+body.theme-easter{--background:#0d1715;--background-light:#172923;--blue:#9bd6c3;--blue-light:#f4eaff;--blue-bright:#ffd166}
+body.theme-easter::before{background:radial-gradient(circle at 50% 20%,rgba(155,214,195,.18),transparent 42%),linear-gradient(to bottom,rgba(7,15,13,.08),rgba(5,12,10,.72))}
+body.theme-saojoao{--background:#071517;--background-light:#0d2422;--blue:#43c6ac;--blue-light:#e6fff8;--blue-bright:#f5c542}
+body.theme-saojoao::before{background:radial-gradient(circle at 30% 20%,rgba(245,197,66,.17),transparent 35%),radial-gradient(circle at 75% 35%,rgba(67,198,172,.16),transparent 35%),linear-gradient(to bottom,rgba(4,12,13,.08),rgba(3,10,11,.74))}
+body.theme-halloween{--background:#0c0710;--background-light:#1b0e22;--blue:#f47b20;--blue-light:#ffe6cc;--blue-bright:#ffb347}
+body.theme-halloween::before{background:radial-gradient(circle at 50% 20%,rgba(244,123,32,.16),transparent 40%),linear-gradient(to bottom,rgba(7,3,10,.08),rgba(6,2,9,.78))}
 
-body.theme-valentines{
-    --background:#170812;--background-light:#2a101c;--blue:#ff6b9a;--blue-light:#ffe7ef;--blue-bright:#ff9fba;
-}
-body.theme-valentines::before{
-    background:radial-gradient(circle at 50% 25%,rgba(255,91,135,.18),transparent 42%),linear-gradient(to bottom,rgba(20,5,12,.1),rgba(14,4,9,.72));
-}
-
-body.theme-carnival{
-    --background:#10091d;--background-light:#201238;--blue:#e85d9e;--blue-light:#f6e8ff;--blue-bright:#f5c542;
-}
-body.theme-carnival::before{
-    background:radial-gradient(circle at 25% 25%,rgba(108,92,231,.22),transparent 35%),radial-gradient(circle at 75% 30%,rgba(232,93,158,.18),transparent 35%),linear-gradient(to bottom,rgba(10,5,18,.05),rgba(8,4,14,.74));
-}
-
-body.theme-easter{
-    --background:#0d1715;--background-light:#172923;--blue:#9bd6c3;--blue-light:#f4eaff;--blue-bright:#ffd166;
-}
-body.theme-easter::before{
-    background:radial-gradient(circle at 50% 20%,rgba(155,214,195,.18),transparent 42%),linear-gradient(to bottom,rgba(7,15,13,.08),rgba(5,12,10,.72));
-}
-
-body.theme-saojoao{
-    --background:#071517;--background-light:#0d2422;--blue:#43c6ac;--blue-light:#e6fff8;--blue-bright:#f5c542;
-}
-body.theme-saojoao::before{
-    background:radial-gradient(circle at 30% 20%,rgba(245,197,66,.17),transparent 35%),radial-gradient(circle at 75% 35%,rgba(67,198,172,.16),transparent 35%),linear-gradient(to bottom,rgba(4,12,13,.08),rgba(3,10,11,.74));
-}
-
-body.theme-halloween{
-    --background:#0c0710;--background-light:#1b0e22;--blue:#f47b20;--blue-light:#ffe6cc;--blue-bright:#ffb347;
-}
-body.theme-halloween::before{
-    background:radial-gradient(circle at 50% 20%,rgba(244,123,32,.16),transparent 40%),linear-gradient(to bottom,rgba(7,3,10,.08),rgba(6,2,9,.78));
-}
-
-.misuki-theme-particles{
-    position:absolute;
-    inset:0;
-    z-index:2;
-}
-.misuki-theme-particle{
-    position:absolute;
-    font-size:clamp(14px,2vw,25px);
-    opacity:.72;
-    text-shadow:0 0 12px currentColor;
-    animation:misuki-theme-float var(--particle-duration) ease-in-out var(--particle-delay) infinite alternate;
-}
-@keyframes misuki-theme-float{
-    from{transform:translate3d(0,0,0) rotate(-5deg);opacity:.35}
-    to{transform:translate3d(var(--particle-drift),-18px,0) rotate(8deg);opacity:.9}
-}
-
-.misuki-theme-scene{
-    position:absolute;
-    left:0;right:0;bottom:0;
-    height:min(25vh,220px);
-    z-index:1;
-}
-.misuki-theme-ground{
-    position:absolute;
-    left:-5%;right:-5%;bottom:-35px;
-    height:95px;
-    border-radius:50% 50% 0 0;
-    opacity:.48;
-}
-.misuki-theme-orb{
-    position:absolute;
-    width:120px;height:120px;
-    right:10%;bottom:35px;
-    border-radius:50%;
-    opacity:.13;
-    box-shadow:0 0 70px 25px currentColor;
-}
-
+.misuki-theme-particles{position:absolute;inset:0;z-index:2}
+.misuki-theme-particle{position:absolute;font-size:clamp(14px,2vw,25px);opacity:.72;text-shadow:0 0 12px currentColor;animation:misuki-theme-float var(--particle-duration) ease-in-out var(--particle-delay) infinite alternate}
+@keyframes misuki-theme-float{from{transform:translate3d(0,0,0) rotate(-5deg);opacity:.35}to{transform:translate3d(var(--particle-drift),-18px,0) rotate(8deg);opacity:.9}}
+.misuki-theme-scene{position:absolute;left:0;right:0;bottom:0;height:min(25vh,220px);z-index:1}
+.misuki-theme-ground{position:absolute;left:-5%;right:-5%;bottom:-35px;height:95px;border-radius:50% 50% 0 0;opacity:.48}
+.misuki-theme-orb{position:absolute;width:120px;height:120px;right:10%;bottom:35px;border-radius:50%;opacity:.13;box-shadow:0 0 70px 25px currentColor}
 body.theme-newyear .misuki-theme-particle{color:#ffd166}
 body.theme-newyear .misuki-theme-ground{background:linear-gradient(#17254b,#080d1e)}
 body.theme-newyear .misuki-theme-orb{background:#ffd166;color:#ffd166}
-
 body.theme-valentines .misuki-theme-particle{color:#ff7da7}
 body.theme-valentines .misuki-theme-ground{background:linear-gradient(#4a1529,#140710)}
 body.theme-valentines .misuki-theme-orb{background:#ff6b9a;color:#ff6b9a}
-
 body.theme-carnival .misuki-theme-particle{color:#f5c542}
 body.theme-carnival .misuki-theme-ground{background:linear-gradient(#38205b,#10071d)}
 body.theme-carnival .misuki-theme-orb{background:#e85d9e;color:#e85d9e}
-
 body.theme-easter .misuki-theme-particle{color:#d6a5ff}
 body.theme-easter .misuki-theme-ground{background:linear-gradient(#244b40,#0c1713)}
 body.theme-easter .misuki-theme-orb{background:#9bd6c3;color:#9bd6c3}
-
 body.theme-saojoao .misuki-theme-particle{color:#f5c542}
 body.theme-saojoao .misuki-theme-ground{background:linear-gradient(#173c38,#071313)}
 body.theme-saojoao .misuki-theme-orb{background:#43c6ac;color:#43c6ac}
-
 body.theme-halloween .misuki-theme-particle{color:#f47b20}
 body.theme-halloween .misuki-theme-ground{background:linear-gradient(#32112d,#0c0610)}
 body.theme-halloween .misuki-theme-orb{background:#f47b20;color:#f47b20}
@@ -581,6 +440,4 @@ body.theme-halloween main,body.theme-halloween footer{
     z-index:60;
 }
 
-@media(prefers-reduced-motion:reduce){
-    .misuki-theme-particle{animation:none}
-}
+@media(prefers-reduced-motion:reduce){.misuki-theme-particle{animation:none}}
