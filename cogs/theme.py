@@ -17,6 +17,7 @@ class Theme(commands.Cog):
         app_commands.Choice(name="🎭 Carnival", value="carnival"),
         app_commands.Choice(name="🐣 Easter", value="easter"),
         app_commands.Choice(name="🎆 New Year", value="newyear"),
+        app_commands.Choice(name="💖 Valentine’s", value="valentines"),
         app_commands.Choice(name="🎉 São João", value="saojoao"),
         app_commands.Choice(name="❌ Off — disable any active theme", value="off"),
     ]
