@@ -184,7 +184,7 @@ const FESTIVE_BRANDING={
 function updateFestiveBranding(){
     const file=FESTIVE_BRANDING[currentTheme]||"";
     const hero=document.querySelector(".hero-icon");
-    const version="v=15";
+    const version="v=16";
 
     if(hero){
         const image=hero.querySelector("img");
@@ -202,7 +202,7 @@ function updateFestiveBranding(){
             hero.classList.remove("misuki-festive-logo");
             hero.style.removeProperty("--misuki-festive-logo");
             if(image){
-                image.src="/assets/images/icon.png?v=15";
+                image.src="/assets/images/icon.png?v=16";
                 image.removeAttribute("srcset");
                 image.style.opacity="1";
                 image.style.visibility="visible";
@@ -216,10 +216,9 @@ function updateFestiveBranding(){
     const faviconType = faviconFile.endsWith(".webp") ? "image/webp" : (
         faviconFile.endsWith(".svg") ? "image/svg+xml" : "image/png"
     );
-    // Use the dynamic /favicon.ico endpoint so browsers and installed PWAs
-    // receive the same active theme favicon. The theme query prevents stale
-    // browser favicon caching when switching themes.
-    const faviconHref = "/favicon.ico?theme=" + encodeURIComponent(currentTheme) + "&v=15";
+    // Point the favicon directly at the exact asset for the active theme.
+    // This avoids browsers choosing a stale /favicon.ico or shortcut-icon entry.
+    const faviconHref = "/assets/images/" + faviconFile + "?v=16";
 
     let iconLinks = document.querySelectorAll('link[rel="icon"],link[rel="shortcut icon"]');
     if(!iconLinks.length){
