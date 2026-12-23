@@ -1264,11 +1264,32 @@ class Config(commands.Cog):
                     )
 
             embed.add_field(
-                name=text.get(
-                    "tutorial_checklist_title",
-                    "Live permission checklist"
-                ),
-                value="\n".join(checklist_lines) or "No permission data available.",
+                name="🤖 Bot permissions — server-wide",
+                value="\n".join(checklist_lines) or "No server-wide permission data available.",
+                inline=False
+            )
+
+            # Discord channel overwrites can deny permissions even when the bot
+            # has them at server level. Keep this separate so the tutorial never
+            # ambiguously says only "permissions are missing".
+            if current_channel_missing:
+                channel_value = (
+                    "🔴 **Missing in this channel:** "
+                    + ", ".join(current_channel_missing)
+                    + "\n\n"
+                    "These are channel-level/effective permissions. "
+                    "The bot may have the same permissions server-wide but "
+                    "a channel overwrite can still block them."
+                )
+            else:
+                channel_value = (
+                    "🟢 **All core permissions required here are available.**\n\n"
+                    "No channel-level permission issue was detected for /tutorial."
+                )
+
+            embed.add_field(
+                name="📍 Channel permissions — current channel",
+                value=channel_value,
                 inline=False
             )
 
@@ -1296,19 +1317,15 @@ class Config(commands.Cog):
                 )
 
             embed.add_field(
-                name=text.get(
-                    "tutorial_permissions_title",
-                    "Required permissions"
-                ),
+                name="📋 Required permissions — bot",
+                
                 value="\n".join(permission_lines),
                 inline=False
             )
 
             embed.add_field(
-                name=text.get(
-                    "tutorial_steps_title",
-                    "Steps"
-                ),
+                name="🧭 What to do next",
+                
                 value=text.get(
                     "tutorial_steps",
                     "Open {setup} to configure Misuki."
@@ -1320,10 +1337,8 @@ class Config(commands.Cog):
             )
 
             embed.add_field(
-                name=text.get(
-                    "tutorial_setup_title",
-                    "Setup panel"
-                ),
+                name="⚙️ Setup panel",
+                
                 value=text.get(
                     "tutorial_setup",
                     "Open {setup} to configure the server."
@@ -1334,10 +1349,8 @@ class Config(commands.Cog):
             )
 
             embed.add_field(
-                name=text.get(
-                    "tutorial_configuration_title",
-                    "Recommended order"
-                ),
+                name="✅ Recommended setup order",
+                
                 value=text.get(
                     "tutorial_configuration",
                     "Configure Personal Settings, Roles, Channels and the features you want to use."
