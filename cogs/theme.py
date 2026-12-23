@@ -5,11 +5,22 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from theme_manager import set_theme
+from theme_manager import get_theme, set_theme
 
 
 class Theme(commands.Cog):
     """Owner-controlled temporary website themes."""
+
+    themes = app_commands.Group(
+        name="themes",
+        description="Manage Misuki's global festive website themes."
+    )
+
+    christmas = app_commands.Group(
+        name="christmas",
+        description="Manage the Christmas theme.",
+        parent=themes
+    )
 
     def __init__(self, bot):
         self.bot = bot
@@ -20,22 +31,67 @@ class Theme(commands.Cog):
 
     async def cog_check(self, interaction: discord.Interaction):
         if interaction.user.id != self.owner_id:
-            raise app_commands.CheckFailure("Only the Misuki owner can change the global website theme.")
+            raise app_commands.CheckFailure(
+                "Only the Misuki owner can change the global website theme."
+            )
         return True
 
-    @app_commands.command(
-        name="christmas",
-        description="Temporarily switch the Misuki website to Christmas mode."
+    @themes.command(
+        name="status",
+        description="Show the active Misuki website theme and its remaining duration."
+    )
+    async def themes_status(self, interaction: discord.Interaction):
+        state = get_theme()
+        theme = str(state.get("theme") or "default").lower()
+        remaining = self._format_remaining(state.get("expires_at"))
+
+        embed = discord.Embed(
+            title="🎨 Misuki Themes",
+            description=(
+                "Control the festive appearance of the Misuki website.\n\n"
+                "Available themes:\n"
+                "🎄 Christmas — /themes christmas on\n"
+                "❌ Christmas off — /themes christmas off"
+            ),
+            color=discord.Color.blurple()
+        )
+        embed.add_field(name="Current theme", value=f"**{theme.title()}**", inline=True)
+        embed.add_field(name="Duration", value=remaining, inline=True)
+
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+
+    @christmas.command(
+        name="on",
+        description="Activate the Christmas theme for a chosen duration."
     )
     @app_commands.describe(
-        duration="How long Christmas mode should stay active (for example 1h, 6h, 24h or 7d)."
+        duration="How many units the Christmas theme should remain active.",
+        unit="The duration unit."
     )
-    async def christmas(self, interaction: discord.Interaction, duration: str = "24h"):
-        seconds = self._parse_duration(duration)
-        if seconds is None:
+    @app_commands.choices(
+        unit=[
+            app_commands.Choice(name="Minutes", value="minutes"),
+            app_commands.Choice(name="Hours", value="hours"),
+            app_commands.Choice(name="Days", value="days"),
+        ]
+    )
+    async def christmas_on(
+        self,
+        interaction: discord.Interaction,
+        duration: app_commands.Range[int, 1, 43200],
+        unit: app_commands.Choice[str],
+    ):
+        multipliers = {
+            "minutes": 60,
+            "hours": 3600,
+            "days": 86400,
+        }
+        seconds = int(duration) * multipliers[unit.value]
+
+        if seconds > 30 * 86400:
             await interaction.response.send_message(
-                "Invalid duration. Use values such as 1h, 6h, 24h or 7d.",
-                ephemeral=True
+                "❌ The maximum theme duration is 30 days.",
+                ephemeral=True,
             )
             return
 
@@ -43,35 +99,28 @@ class Theme(commands.Cog):
         remaining = self._format_remaining(state.get("expires_at"))
 
         await interaction.response.send_message(
-            f"Christmas mode is now active on the Misuki website for {remaining}. "
-            "The seasonal interface will automatically return to normal afterwards.",
-            ephemeral=True
+            f"🎄 Christmas theme activated.\n"
+            f"Duration: {duration} {unit.name.lower()}\n"
+            f"Automatic reset: {remaining}.",
+            ephemeral=True,
         )
 
-    @christmas.error
-    async def christmas_error(self, interaction: discord.Interaction, error):
-        if isinstance(error, app_commands.CheckFailure):
-            message = "Only the Misuki owner can change the global website theme."
-            if not interaction.response.is_done():
-                await interaction.response.send_message(message, ephemeral=True)
-            else:
-                await interaction.followup.send(message, ephemeral=True)
-            return
-        raise error
-
-    @app_commands.command(
-        name="christmas_off",
-        description="Turn off the temporary Christmas website theme."
+    @christmas.command(
+        name="off",
+        description="Turn off the Christmas theme immediately."
     )
     async def christmas_off(self, interaction: discord.Interaction):
         set_theme("default")
         await interaction.response.send_message(
-            "Christmas mode has been turned off. The Misuki website is back to its normal interface.",
-            ephemeral=True
+            "🎄 Christmas theme has been turned off. "
+            "Misuki is back to the original theme.",
+            ephemeral=True,
         )
 
+    @themes_status.error
+    @christmas_on.error
     @christmas_off.error
-    async def christmas_off_error(self, interaction, error):
+    async def theme_command_error(self, interaction: discord.Interaction, error):
         if isinstance(error, app_commands.CheckFailure):
             message = "Only the Misuki owner can change the global website theme."
             if not interaction.response.is_done():
@@ -82,35 +131,23 @@ class Theme(commands.Cog):
         raise error
 
     @staticmethod
-    def _parse_duration(value):
-        raw = str(value or "").strip().lower()
-        if not raw:
-            return None
-
-        units = {"m": 60, "h": 3600, "d": 86400}
-        number = raw[:-1]
-        unit = raw[-1]
-        try:
-            amount = float(number)
-        except ValueError:
-            return None
-
-        if amount <= 0 or unit not in units:
-            return None
-
-        return min(amount * units[unit], 30 * 86400)
-
-    @staticmethod
     def _format_remaining(expires_at):
         if not expires_at:
-            return "until disabled"
+            return "Until disabled"
 
         seconds = max(0, int(float(expires_at) - time.time()))
+        if seconds <= 0:
+            return "Expired"
+
         if seconds >= 86400:
-            return f"{seconds // 86400}d"
+            days = seconds // 86400
+            return f"{days} day" + ("s" if days != 1 else "")
         if seconds >= 3600:
-            return f"{seconds // 3600}h"
-        return f"{max(1, seconds // 60)}m"
+            hours = seconds // 3600
+            return f"{hours} hour" + ("s" if hours != 1 else "")
+
+        minutes = max(1, seconds // 60)
+        return f"{minutes} minute" + ("s" if minutes != 1 else "")
 
 
 async def setup(bot):
