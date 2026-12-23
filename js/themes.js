@@ -47,6 +47,31 @@ function createScene(){
         return;
     }
 
+    if(["newyear","valentines","carnival","easter","saojoao"].includes(currentTheme)){
+        const symbols={
+            newyear:["✦","✧","★","🎆"],
+            valentines:["♥","♡","❤","✦"],
+            carnival:["🎭","✦","◆","✧"],
+            easter:["🥚","✿","🐣","✦"],
+            saojoao:["🎈","✦","🏮","✧"]
+        }[currentTheme];
+        layer.innerHTML='<div class="misuki-theme-particles" aria-hidden="true"></div><div class="misuki-theme-scene" aria-hidden="true"><div class="misuki-theme-orb"></div><div class="misuki-theme-ground"></div></div>';
+        const particles=layer.querySelector(".misuki-theme-particles");
+        const count=window.innerWidth<700?18:32;
+        for(let i=0;i<count;i++){
+            const item=document.createElement("span");
+            item.className="misuki-theme-particle";
+            item.textContent=symbols[i%symbols.length];
+            item.style.left=(Math.random()*100)+"%";
+            item.style.top=(Math.random()*78+5)+"%";
+            item.style.setProperty("--particle-delay",(Math.random()*-8)+"s");
+            item.style.setProperty("--particle-duration",(Math.random()*5+6)+"s");
+            item.style.setProperty("--particle-drift",(Math.random()*80-40)+"px");
+            particles.appendChild(item);
+        }
+        return;
+    }
+
     if(currentTheme==="halloween"){
         layer.innerHTML=
             '<div class="misuki-halloween-rain" aria-hidden="true"></div>'+
@@ -151,7 +176,7 @@ const FESTIVE_BRANDING={
     valentines:"festive-valentines.svg",
     carnival:"festive-carnival.svg",
     easter:"festive-easter.svg",
-    halloween:"festive-halloween.webp",
+    halloween:"festive-halloween.svg",
     christmas:"festive-christmas.svg",
     saojoao:"festive-saojoao.svg"
 };
