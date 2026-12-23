@@ -4,16 +4,13 @@
 
 #misuki-theme-layer{
     position:fixed;
-    top:0;
-    left:0;
-    right:0;
-    bottom:auto;
+    inset:0;
     pointer-events:none;
     overflow:hidden;
     z-index:50;
     opacity:0;
     visibility:hidden;
-    transition:opacity .45s ease, height .12s linear;
+    transition:opacity .45s ease;
 }
 
 /* Festive artwork belongs to the page background and favicon only.
