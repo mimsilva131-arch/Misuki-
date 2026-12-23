@@ -1152,6 +1152,49 @@ def try_recover_primary() -> bool:
                 _state["recovery_in_progress"] = False
 
 
+def any_database_available(*, application_name: str = "misuki-availability") -> bool:
+    """Return True when either the primary or a usable fallback database can serve Misuki."""
+    with _lock:
+        active = _state["active"]
+        next_primary_probe = _NEXT_PRIMARY_PROBE_AT
+
+    # If failover is already active, the fallback is the authoritative store.
+    if active == "fallback":
+        try:
+            with _connect_fallback(application_name) as conn:
+                with conn.cursor(cursor_factory=BaseCursor) as cur:
+                    cur.execute("SELECT 1")
+                    cur.fetchone()
+            return True
+        except Exception as exc:
+            print(f"⚠️ Fallback database availability check failed: {exc}")
+            return False
+
+    # Respect the Neon cooldown. A failed primary must not make the whole
+    # service look unavailable when Supabase is still serving the application.
+    if time.time() >= next_primary_probe:
+        try:
+            with _connect_managed(PRIMARY_URL, application_name) as conn:
+                with conn.cursor(cursor_factory=BaseCursor) as cur:
+                    cur.execute("SELECT 1")
+                    cur.fetchone()
+            return True
+        except Exception as exc:
+            print(f"⚠️ Primary database availability check failed: {exc}")
+
+    if fallback_configured():
+        try:
+            with _connect_fallback(application_name) as conn:
+                with conn.cursor(cursor_factory=BaseCursor) as cur:
+                    cur.execute("SELECT 1")
+                    cur.fetchone()
+            return True
+        except Exception as exc:
+            print(f"⚠️ Fallback database availability check failed: {exc}")
+
+    return False
+
+
 def get_connection(*, application_name: str = "misuki"):
     global _NEXT_PRIMARY_PROBE_AT
     # During the Test-only deterministic validator, normal application
