@@ -7,6 +7,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from cogs.utility import SettingsView, LanguageView, TimezoneModal, get_user_preferences, TRANSLATIONS, DEFAULT_LANGUAGE, DEFAULT_TIMEZONE, get_bot_permission_checklist, get_bot_permissions_for_interaction, BOT_FEATURE_TRANSLATIONS, BOT_FEATURE_PERMISSIONS
+from cogs.welcome import WelcomeSetupView, get_settings as get_welcome_settings
 
 
 # =========================================================
@@ -1153,6 +1154,7 @@ class Config(commands.Cog):
             # This keeps /tutorial complete whenever new commands are added,
             # while still presenting them in useful categories.
             command_categories = [
+                ("👋 Welcome", {"welcome", "welcome-test"}),
                 ("🚀 Getting Started", {"help", "ping", "setup", "tutorial"}),
                 ("⚙️ Server Configuration", {"announce", "trigger"}),
                 ("🎫 Tickets", {"ticket"}),
