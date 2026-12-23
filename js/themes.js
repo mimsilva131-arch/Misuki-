@@ -7,9 +7,6 @@ let currentTheme="default";
 function createScene(){
     const layer=document.getElementById("misuki-theme-layer");
     if(!layer) return;
-
-    // Build only the scene belonging to the active theme.
-    // This prevents Christmas assets from ever being part of Halloween.
     layer.innerHTML="";
     layer.dataset.ready="1";
 
@@ -119,6 +116,7 @@ function createScene(){
         }
     }
 }
+
 let halloweenTimer=0;
 let halloweenStarted=false;
 
@@ -128,9 +126,7 @@ function startHalloweenEffects(){
         const wait=first ? (Math.random()*700+700) : (Math.random()*2200+1800);
         halloweenTimer=window.setTimeout(()=>{
             halloweenTimer=0;
-            if(currentTheme!=="halloween"){
-                return;
-            }
+            if(currentTheme!=="halloween") return;
             halloweenStarted=true;
             triggerHalloweenLightning(Math.random()<0.65);
             scheduleLightning();
@@ -145,11 +141,7 @@ function triggerHalloweenLightning(jumpscare){
     layer.classList.remove("misuki-halloween-flash","misuki-halloween-jumpscare-active");
     void layer.offsetWidth;
     layer.classList.add("misuki-halloween-flash");
-    // The lightning is temporary: after the flash the house must return
-    // to its pure silhouette instead of staying illuminated.
-    window.setTimeout(()=>{
-        layer.classList.remove("misuki-halloween-flash");
-    },820);
+    window.setTimeout(()=>layer.classList.remove("misuki-halloween-flash"),820);
     if(jumpscare){
         window.setTimeout(()=>{
             if(currentTheme==="halloween"){
@@ -182,45 +174,26 @@ const FESTIVE_BRANDING={
 };
 
 function updateFestiveBranding(){
-    const file=FESTIVE_BRANDING[currentTheme]||"";
+    // The central Misuki logo is NEVER replaced by festive artwork.
+    // Festive artwork belongs exclusively to the browser favicon.
     const hero=document.querySelector(".hero-icon");
-    const version="v=17";
-
     if(hero){
+        hero.classList.remove("misuki-festive-logo");
+        hero.style.removeProperty("--misuki-festive-logo");
         const image=hero.querySelector("img");
-        if(file){
-            const asset="/assets/images/"+file+"?"+version;
-            hero.classList.add("misuki-festive-logo");
-            hero.style.setProperty("--misuki-festive-logo",'url("'+asset+'")');
-            if(image){
-                image.src=asset;
-                image.removeAttribute("srcset");
-                image.style.opacity="1";
-                image.style.visibility="visible";
-            }
-        }else{
-            hero.classList.remove("misuki-festive-logo");
-            hero.style.removeProperty("--misuki-festive-logo");
-            if(image){
-                image.src="/assets/images/icon.png?v=17";
-                image.removeAttribute("srcset");
-                image.style.opacity="1";
-                image.style.visibility="visible";
-            }
+        if(image){
+            image.src="/assets/images/icon.png?v=18";
+            image.removeAttribute("srcset");
+            image.style.opacity="1";
+            image.style.visibility="visible";
         }
     }
 
-    // The favicon follows the ACTIVE festive theme.
-    // When no festive theme is active, always return to the original Misuki icon.
-    const faviconFile = FESTIVE_BRANDING[currentTheme] || "favicon.png";
-    const faviconType = faviconFile.endsWith(".webp") ? "image/webp" : (
-        faviconFile.endsWith(".svg") ? "image/svg+xml" : "image/png"
-    );
-    // Point the favicon directly at the exact asset for the active theme.
-    // This avoids browsers choosing a stale /favicon.ico or shortcut-icon entry.
-    const faviconHref = "/assets/images/" + faviconFile + "?v=17";
+    const faviconFile=FESTIVE_BRANDING[currentTheme]||"favicon.png";
+    const faviconType=faviconFile.endsWith(".svg")?"image/svg+xml":"image/png";
+    const faviconHref="/assets/images/"+faviconFile+"?v=18";
 
-    let iconLinks = document.querySelectorAll('link[rel="icon"],link[rel="shortcut icon"]');
+    let iconLinks=document.querySelectorAll('link[rel="icon"],link[rel="shortcut icon"]');
     if(!iconLinks.length){
         const link=document.createElement("link");
         link.rel="icon";
@@ -228,26 +201,21 @@ function updateFestiveBranding(){
         iconLinks=document.querySelectorAll('link[rel="icon"]');
     }
     iconLinks.forEach(link=>{
-        link.setAttribute("href", faviconHref);
-        link.setAttribute("type", faviconType);
+        link.setAttribute("href",faviconHref);
+        link.setAttribute("type",faviconType);
     });
 }
+
 function updateChristmasSceneBounds(){
     const layer=document.getElementById("misuki-theme-layer");
     if(!layer) return;
-
-    const viewportHeight=(window.visualViewport&&window.visualViewport.height)||window.innerHeight;
-    // The decorative layer must occupy only the visible viewport area
-    // above the footer. Never let a fixed theme scene render underneath it.
     const visualOffsetTop=(window.visualViewport&&window.visualViewport.offsetTop)||0;
     const visibleHeight=(window.visualViewport&&window.visualViewport.height)||window.innerHeight;
     const footer=document.querySelector("footer");
     let footerTop=visibleHeight;
     if(footer){
         const rect=footer.getBoundingClientRect();
-        if(rect.top > visualOffsetTop && rect.top < visualOffsetTop+visibleHeight){
-            footerTop=rect.top-visualOffsetTop;
-        }
+        if(rect.top>visualOffsetTop && rect.top<visualOffsetTop+visibleHeight) footerTop=rect.top-visualOffsetTop;
     }
     const sceneHeight=Math.max(0,Math.min(visibleHeight,footerTop));
     layer.style.top="0px";
@@ -266,18 +234,11 @@ function applyTheme(theme){
         window.clearTimeout(halloweenTimer);
         halloweenTimer=0;
     }
-    for(const name of THEME_CLASSES){
-        document.body.classList.toggle("theme-"+name,normalized===name);
-    }
+    for(const name of THEME_CLASSES) document.body.classList.toggle("theme-"+name,normalized===name);
     updateFestiveBranding();
-    // Always rebuild/clear the decorative layer after a theme refresh.
-    // This is important when a festive theme changes back to default:
-    // no old Christmas/Halloween DOM or effects may remain on the site.
     createScene();
     updateChristmasSceneBounds();
-    if(normalized==="halloween"){
-        startHalloweenEffects();
-    }
+    if(normalized==="halloween") startHalloweenEffects();
 }
 
 async function refreshTheme(){
