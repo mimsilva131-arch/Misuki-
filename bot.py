@@ -189,6 +189,12 @@ async def global_license_check(interaction: discord.Interaction):
             )
             return False
 
+    # The bot owner is never blocked by license or server permission gates.
+    # Maintenance is intentionally different: even the owner uses only
+    # essential commands while maintenance is active.
+    if OWNER_ID and interaction.user.id == OWNER_ID:
+        return True
+
     if interaction.guild is None:
         return True
 
