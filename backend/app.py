@@ -983,13 +983,29 @@ def static_js(filename):
 
 @app.route("/favicon.ico")
 def favicon():
-    # Keep the browser's conventional favicon path working even when the
-    # browser ignores the HTML link or has an old cached favicon URL.
-    return send_from_directory(
-        os.path.join(ASSETS_DIR, "images"),
-        "favicon.png",
-        mimetype="image/png"
+    # Always serve the favicon belonging to the currently active website theme.
+    # This also covers browsers/PWAs that ignore the HTML <link rel="icon">.
+    theme = get_theme().get("theme", "default")
+    favicon_files = {
+        "newyear": ("festive-newyear.svg", "image/svg+xml"),
+        "valentines": ("festive-valentines.svg", "image/svg+xml"),
+        "carnival": ("festive-carnival.svg", "image/svg+xml"),
+        "easter": ("festive-easter.svg", "image/svg+xml"),
+        "saojoao": ("festive-saojoao.svg", "image/svg+xml"),
+        "halloween": ("festive-halloween.svg", "image/svg+xml"),
+        "christmas": ("festive-christmas.svg", "image/svg+xml"),
+    }
+    filename, mimetype = favicon_files.get(
+        theme,
+        ("favicon.png", "image/png"),
     )
+    response = send_from_directory(
+        os.path.join(ASSETS_DIR, "images"),
+        filename,
+        mimetype=mimetype,
+    )
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
 
 
 @app.route("/assets/<path:filename>")
