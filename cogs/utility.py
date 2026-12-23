@@ -166,15 +166,13 @@ def get_bot_permissions_for_interaction(interaction, command_name=None):
     return missing
 
 
-def get_bot_permission_checklist(guild, channel=None):
+def get_bot_permission_checklist(guild):
     """Return the permissions the bot can actually use for /tutorial."""
     if guild is None or guild.me is None:
         return []
 
-    # The tutorial checklist is server-wide. ``channel`` is accepted for
-    # backward compatibility with older deployed config.py versions, but is
-    # intentionally ignored here. Channel-specific permission checks are
-    # handled by get_bot_permissions_for_interaction().
+    # The tutorial checklist is server-wide. Channel-specific permission
+    # checks are handled by get_bot_permissions_for_interaction().
     permissions = guild.me.guild_permissions
 
     # Administrator is a separate Discord permission bit. It does not
