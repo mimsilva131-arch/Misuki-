@@ -6,7 +6,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from cogs.utility import SettingsView, LanguageView, TimezoneModal, get_user_preferences, TRANSLATIONS, DEFAULT_LANGUAGE, DEFAULT_TIMEZONE, get_bot_permission_checklist, get_bot_permissions_for_interaction, BOT_FEATURE_TRANSLATIONS, BOT_FEATURE_PERMISSIONS
+from cogs.utility import SettingsView, LanguageView, TimezoneModal, get_user_preferences, TRANSLATIONS, DEFAULT_LANGUAGE, DEFAULT_TIMEZONE, get_bot_permission_checklist, get_bot_permissions_for_interaction, BOT_FEATURE_TRANSLATIONS, BOT_FEATURE_PERMISSIONS\nfrom cogs.welcome import WelcomeSetupView, get_settings as get_welcome_settings
 
 
 # =========================================================
@@ -1606,7 +1606,7 @@ class MainSetupView(discord.ui.View):
             ("jail", text["setup_jail"], "⛓️", discord.ButtonStyle.secondary, 3),
             ("stats", text["setup_stats"], "📊", discord.ButtonStyle.secondary, 3),
             ("games", "Games", "🎮", discord.ButtonStyle.success, 3),
-            ("announcements", text["setup_announcements"], "📢", discord.ButtonStyle.secondary, 3),
+            ("announcements", text["setup_announcements"], "📢", discord.ButtonStyle.secondary, 3),\n            ("welcome", "Welcome", "👋", discord.ButtonStyle.success, 3),
         ]
 
         for key, label, emoji, style, row in category_options:
@@ -2473,6 +2473,36 @@ class SimpleCategoryButton(discord.ui.Button):
         # -------------------------------------------------
         # TICKETS
         # -------------------------------------------------
+
+        if self.category == "welcome":
+            guild = interaction.guild
+            settings = get_welcome_settings(guild.id)
+            channel = f"<#{settings["channel_id"]}>" if settings["channel_id"] else "Not configured"
+            embed = discord.Embed(
+                title="👋 Welcome",
+                description=(
+                    "Configure the welcome system for new members.\n\n"
+                    f"**Status:** {"Enabled" if settings["enabled"] else "Disabled"}\n"
+                    f"**Channel:** {channel}\n"
+                    f"**Embed:** {"Enabled" if settings["embed_enabled"] else "Disabled"}\n"
+                    f"**Avatar:** {"Shown" if settings["thumbnail_enabled"] else "Hidden"}\n\n"
+                    "Use /welcome for the full welcome configuration panel."
+                ),
+                color=discord.Color.blurple(),
+            )
+            welcome_cog = self.config.bot.get_cog("Welcome")
+            if welcome_cog is None:
+                await interaction.response.send_message(
+                    "❌ The Welcome module is not loaded yet. Please try again.",
+                    ephemeral=True,
+                )
+                return
+            welcome_cog._guild_id = guild.id
+            await interaction.response.edit_message(
+                embed=embed,
+                view=WelcomeSetupView(welcome_cog, interaction.user.id),
+            )
+            return
 
         if self.category == "games":
             guild = interaction.guild
