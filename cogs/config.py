@@ -1154,6 +1154,7 @@ class Config(commands.Cog):
             # while still presenting them in useful categories.
             command_categories = [
                 ("🚀 Getting Started", {"help", "ping", "setup", "tutorial"}),
+                ("👋 Welcome", {"welcome", "welcome-test"}),
                 ("⚙️ Server Configuration", {"announce", "trigger"}),
                 ("🎫 Tickets", {"ticket"}),
                 ("🛡️ Moderation", {
