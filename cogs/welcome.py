@@ -1,13 +1,6 @@
-import os
-import sqlite3
-
 import discord
 from discord import app_commands
 from discord.ext import commands
-
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DATA_DIR = os.path.join(BASE_DIR, "data")
-DATABASE = os.path.join(DATA_DIR, "misuki.db")
 
 DEFAULT_MESSAGE = "Welcome {user} to **{server}**! 🎉\nYou are member **#{member_count}**."
 DEFAULT_TITLE = "Welcome to {server}!"
@@ -16,60 +9,54 @@ DEFAULT_COLOR = 0x5865F2
 
 
 def ensure_database():
-    os.makedirs(DATA_DIR, exist_ok=True)
-    connection = sqlite3.connect(DATABASE)
-    cursor = connection.cursor()
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS guild_config (
-            guild_id INTEGER PRIMARY KEY,
-            welcome_channel_id INTEGER
-        )
-    """)
-    migrations = {
-        "welcome_channel_id": "INTEGER",
-        "welcome_enabled": "INTEGER NOT NULL DEFAULT 0",
-        "welcome_message": "TEXT",
-        "welcome_embed_enabled": "INTEGER NOT NULL DEFAULT 1",
-        "welcome_title": "TEXT",
-        "welcome_description": "TEXT",
-        "welcome_color": "TEXT",
-        "welcome_image_url": "TEXT",
-        "welcome_thumbnail_enabled": "INTEGER NOT NULL DEFAULT 1",
-        "welcome_footer": "TEXT",
-    }
-    cursor.execute("PRAGMA table_info(guild_config)")
-    columns = {row[1] for row in cursor.fetchall()}
-    for name, definition in migrations.items():
-        if name not in columns:
-            cursor.execute(f"ALTER TABLE guild_config ADD COLUMN {name} {definition}")
-    connection.commit()
-    connection.close()
+    from database_manager import connection
+    with connection(application_name="misuki-welcome-schema") as conn:
+        with conn.cursor() as cursor:
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS guild_welcome_config (
+                    guild_id BIGINT PRIMARY KEY,
+                    welcome_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+                    welcome_channel_id BIGINT,
+                    welcome_message TEXT,
+                    welcome_embed_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+                    welcome_title TEXT,
+                    welcome_description TEXT,
+                    welcome_color TEXT,
+                    welcome_image_url TEXT,
+                    welcome_thumbnail_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+                    welcome_footer TEXT
+                )
+            """)
+        conn.commit()
 
 
 def ensure_guild(guild_id):
-    ensure_database()
-    connection = sqlite3.connect(DATABASE)
-    cursor = connection.cursor()
-    cursor.execute("INSERT OR IGNORE INTO guild_config (guild_id) VALUES (?)", (guild_id,))
-    connection.commit()
-    connection.close()
+    from database_manager import connection
+    with connection(application_name="misuki-welcome") as conn:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO guild_welcome_config (guild_id) VALUES (%s) ON CONFLICT (guild_id) DO NOTHING",
+                (guild_id,),
+            )
+        conn.commit()
 
 
 def get_settings(guild_id):
+    ensure_database()
     ensure_guild(guild_id)
-    connection = sqlite3.connect(DATABASE)
-    cursor = connection.cursor()
-    cursor.execute("""
-        SELECT welcome_enabled, welcome_channel_id, welcome_message,
-               welcome_embed_enabled, welcome_title, welcome_description,
-               welcome_color, welcome_image_url, welcome_thumbnail_enabled,
-               welcome_footer
-        FROM guild_config WHERE guild_id = ?
-    """, (guild_id,))
-    row = cursor.fetchone()
-    connection.close()
+    from database_manager import connection
+    with connection(application_name="misuki-welcome") as conn:
+        with conn.cursor() as cursor:
+            cursor.execute("""
+                SELECT welcome_enabled, welcome_channel_id, welcome_message,
+                       welcome_embed_enabled, welcome_title, welcome_description,
+                       welcome_color, welcome_image_url, welcome_thumbnail_enabled,
+                       welcome_footer
+                FROM guild_welcome_config WHERE guild_id = %s
+            """, (guild_id,))
+            row = cursor.fetchone()
     if not row:
-        row = (0, None, None, 1, None, None, None, None, 1, None)
+        row = (False, None, None, True, None, None, None, None, True, None)
     return {
         "enabled": bool(row[0]),
         "channel_id": row[1],
@@ -85,6 +72,7 @@ def get_settings(guild_id):
 
 
 def save_settings(guild_id, **changes):
+    ensure_database()
     ensure_guild(guild_id)
     mapping = {
         "enabled": "welcome_enabled",
@@ -101,22 +89,20 @@ def save_settings(guild_id, **changes):
     changes = {k: v for k, v in changes.items() if k in mapping}
     if not changes:
         return
-    connection = sqlite3.connect(DATABASE)
-    cursor = connection.cursor()
+    from database_manager import connection
     assignments = []
     values = []
     for key, value in changes.items():
-        assignments.append(f"{mapping[key]} = ?")
+        assignments.append(f"{mapping[key]} = %s")
         values.append(value)
     values.append(guild_id)
-    cursor.execute(
-        f"UPDATE guild_config SET {', '.join(assignments)} WHERE guild_id = ?",
-        values,
-    )
-    connection.commit()
-    connection.close()
-
-
+    with connection(application_name="misuki-welcome") as conn:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                f"UPDATE guild_welcome_config SET {', '.join(assignments)} WHERE guild_id = %s",
+                values,
+            )
+        conn.commit()
 def replace_variables(value, member):
     result = str(value or "")
     replacements = {
