@@ -55,7 +55,7 @@ def get_theme():
 
 def set_theme(theme, duration_seconds=None):
     theme = str(theme or "default").strip().lower()
-    if theme not in {"default", "christmas"}:
+    if theme not in {"default", "newyear", "valentines", "carnival", "easter", "saojoao", "halloween", "christmas"}:
         raise ValueError("Unsupported theme.")
 
     expires_at = None
