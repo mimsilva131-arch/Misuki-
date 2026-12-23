@@ -817,9 +817,28 @@ def _promote_backup_b():
 
         _ensure_public_from_snapshot(fallback, tables)
 
-        # Restore the operational public tables from A. This makes the
-        # promotion deterministic and leaves A untouched as the safety copy.
+        # Freeze the public tables for the entire A -> B promotion. The old
+        # implementation restored A and committed before validating it, which
+        # left a window where an existing application session could modify
+        # public.bot_statistics (or another table) between the restore and the
+        # digest comparison. That produced a false "Content mismatch" even
+        # though the copy itself was correct.
+        #
+        # ACCESS EXCLUSIVE locks block concurrent readers and writers and are
+        # held until this transaction commits/rolls back. Acquire them in the
+        # deterministic table order so concurrent maintenance cannot deadlock.
         with fallback.cursor(cursor_factory=BaseCursor) as cur:
+            for table in tables:
+                print(f"🛡️ Backup B promotion: locking public.{table}.", flush=True)
+                cur.execute(
+                    sql.SQL("LOCK TABLE public.{} IN ACCESS EXCLUSIVE MODE").format(
+                        sql.Identifier(table)
+                    )
+                )
+
+            # Restore and validate A -> B in the SAME transaction. No other
+            # session can change the public tables while the integrity gate is
+            # running, so the digest comparison is meaningful.
             for table in tables:
                 cur.execute(
                     sql.SQL("TRUNCATE TABLE public.{} CASCADE").format(sql.Identifier(table))
@@ -829,12 +848,9 @@ def _promote_backup_b():
                         sql.Identifier(table), sql.Identifier(table)
                     )
                 )
-        _repair_sequences(fallback, tables)
-        fallback.commit()
 
-        # Integrity gate A -> B: B must exactly match the immutable safety
-        # snapshot A before the Emergency Journal begins accumulating writes.
-        # If any row was lost during promotion, keep A and abort recovery.
+        _repair_sequences(fallback, tables)
+
         print("🛡️ Backup B validation: comparing B against immutable Backup A.", flush=True)
         _validate_same_data(
             fallback,
@@ -847,6 +863,10 @@ def _promote_backup_b():
 
         with fallback.cursor(cursor_factory=BaseCursor) as cur:
             cur.execute("TRUNCATE misuki_failover_journal")
+
+        # Only now is the promotion transaction committed. If anything above
+        # fails, the whole A -> B restore is rolled back and Backup A remains
+        # untouched, exactly as required by the failover safety cycle.
         fallback.commit()
 
         with _lock:
