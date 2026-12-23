@@ -550,7 +550,7 @@ def _maintenance_response(state):
         started_at=state.get("started_at") or 0,
         bot_version=state.get("bot_version") or "Unspecified",
         site_version=state.get("site_version") or "Unspecified",
-    ), 503
+    ), 200
 
 
 @app.route("/maintenance")
