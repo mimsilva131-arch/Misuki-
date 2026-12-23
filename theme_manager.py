@@ -1,7 +1,8 @@
 """Shared temporary website theme state for Misuki.
 
-The state is intentionally temporary: it expires automatically and is stored in
-a small local JSON file so the Discord bot and Flask website can share it.
+The state is temporary: it expires automatically. PostgreSQL is the shared
+source of truth so separate bot and website services see the same theme.
+The local JSON file remains only as an offline/development fallback.
 """
 
 import json
@@ -9,12 +10,17 @@ import os
 import threading
 import time
 
+try:
+    from database_manager import connection as database_connection
+except Exception:
+    database_connection = None
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATE_FILE = os.path.join(BASE_DIR, "data", "site_theme.json")
 _LOCK = threading.RLock()
 
 
-def _read():
+def _read_file():
     with _LOCK:
         try:
             with open(STATE_FILE, "r", encoding="utf-8") as file:
@@ -26,12 +32,64 @@ def _read():
             return {"theme": "default", "expires_at": None}
 
 
-def _write(state):
+def _write_file(state):
     os.makedirs(os.path.dirname(STATE_FILE), exist_ok=True)
     temporary = STATE_FILE + ".tmp"
     with open(temporary, "w", encoding="utf-8") as file:
         json.dump(state, file, ensure_ascii=False)
     os.replace(temporary, STATE_FILE)
+
+
+def _read():
+    if database_connection is not None:
+        try:
+            with database_connection(application_name="misuki-theme-state") as conn:
+                with conn.cursor() as cur:
+                    cur.execute("""
+                        CREATE TABLE IF NOT EXISTS misuki_site_theme (
+                            id SMALLINT PRIMARY KEY DEFAULT 1,
+                            theme TEXT NOT NULL DEFAULT 'default',
+                            expires_at DOUBLE PRECISION
+                        )
+                    """)
+                    cur.execute(
+                        "SELECT theme, expires_at FROM misuki_site_theme WHERE id = 1"
+                    )
+                    row = cur.fetchone()
+                    if row:
+                        return {"theme": row[0], "expires_at": row[1]}
+                    cur.execute(
+                        "INSERT INTO misuki_site_theme "
+                        "(id, theme, expires_at) VALUES (1, 'default', NULL)"
+                    )
+                    return {"theme": "default", "expires_at": None}
+        except Exception as exc:
+            print(f"⚠️ Shared theme database read failed; using local fallback: {exc}")
+    return _read_file()
+
+
+def _write(state):
+    if database_connection is not None:
+        try:
+            with database_connection(application_name="misuki-theme-state") as conn:
+                with conn.cursor() as cur:
+                    cur.execute("""
+                        CREATE TABLE IF NOT EXISTS misuki_site_theme (
+                            id SMALLINT PRIMARY KEY DEFAULT 1,
+                            theme TEXT NOT NULL DEFAULT 'default',
+                            expires_at DOUBLE PRECISION
+                        )
+                    """)
+                    cur.execute("""
+                        INSERT INTO misuki_site_theme (id, theme, expires_at)
+                        VALUES (1, %s, %s)
+                        ON CONFLICT (id) DO UPDATE
+                        SET theme = EXCLUDED.theme, expires_at = EXCLUDED.expires_at
+                    """, (state.get("theme", "default"), state.get("expires_at")))
+                    return
+        except Exception as exc:
+            print(f"⚠️ Shared theme database write failed; using local fallback: {exc}")
+    _write_file(state)
 
 
 def get_theme():
