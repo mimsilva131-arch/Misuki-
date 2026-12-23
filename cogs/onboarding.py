@@ -216,31 +216,22 @@ class Onboarding(commands.Cog):
             )
             return
 
-        # Every server receives one 30-day trial, tracked permanently.
-        license_key = await license_manager.activate_trial(guild.id)
-
-        if license_key is None:
+        # The free trial is entitlement-only at onboarding.
+        # It must NOT be activated automatically. The server can activate its
+        # one-time 30-day trial explicitly with /trial.
+        trial_data = await license_manager.get_trial_eligibility(guild.id, create_if_missing=True)
+        if trial_data is not None and trial_data["activated_at"] is None:
             print(
-                f"No new free license created for {guild.name} ({guild.id}); "
-                "the server already has a license."
+                f"30-day free trial is available for {guild.name} ({guild.id}); "
+                "it remains inactive until /trial is used."
             )
-            return
-
-        license_data = await license_manager.get_license(guild.id)
-
-        if license_data is None:
+        else:
             print(
-                f"Free license was created but could not be read for "
+                f"No unactivated free trial is available for "
                 f"{guild.name} ({guild.id})."
             )
-            return
 
-        await self.send_welcome_dm(
-            guild,
-            installer,
-            license_key,
-            license_data["expires_at"]
-        )
+        return
 
 
 async def setup(bot):
