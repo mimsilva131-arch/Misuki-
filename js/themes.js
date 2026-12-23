@@ -238,20 +238,25 @@ function updateChristmasSceneBounds(){
     if(!layer) return;
 
     const viewportHeight=(window.visualViewport&&window.visualViewport.height)||window.innerHeight;
-    layer.style.setProperty("--misuki-viewport-height",Math.round(viewportHeight)+"px");
-
-    // Keep every lower decorative element anchored to the visible viewport,
-    // but never let the scene extend through the visible footer.
+    // The decorative layer must occupy only the visible viewport area
+    // above the footer. Never let a fixed theme scene render underneath it.
+    const visualOffsetTop=(window.visualViewport&&window.visualViewport.offsetTop)||0;
+    const visibleHeight=(window.visualViewport&&window.visualViewport.height)||window.innerHeight;
     const footer=document.querySelector("footer");
-    let safeBottom=0;
+    let footerTop=visibleHeight;
     if(footer){
         const rect=footer.getBoundingClientRect();
-        if(rect.top < viewportHeight && rect.bottom > 0){
-            safeBottom=Math.max(0,Math.min(viewportHeight,viewportHeight-rect.top));
+        if(rect.top > visualOffsetTop && rect.top < visualOffsetTop+visibleHeight){
+            footerTop=rect.top-visualOffsetTop;
         }
     }
-    layer.style.setProperty("--misuki-scene-bottom",Math.round(safeBottom)+"px");
-    layer.style.setProperty("--misuki-scene-height",Math.max(0,Math.round(viewportHeight-safeBottom))+"px");
+    const sceneHeight=Math.max(0,Math.min(visibleHeight,footerTop));
+    layer.style.top="0px";
+    layer.style.bottom="auto";
+    layer.style.height=Math.round(sceneHeight)+"px";
+    layer.style.setProperty("--misuki-viewport-height",Math.round(visibleHeight)+"px");
+    layer.style.setProperty("--misuki-scene-bottom","0px");
+    layer.style.setProperty("--misuki-scene-height",Math.round(sceneHeight)+"px");
 }
 
 function applyTheme(theme){
