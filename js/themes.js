@@ -182,7 +182,7 @@ function updateFestiveBranding(){
         hero.style.removeProperty("--misuki-festive-logo");
         const image=hero.querySelector("img");
         if(image){
-            image.src="/assets/images/icon.png?v=18";
+            image.src="/assets/images/icon.png?v=19";
             image.removeAttribute("srcset");
             image.style.opacity="1";
             image.style.visibility="visible";
@@ -191,19 +191,22 @@ function updateFestiveBranding(){
 
     const faviconFile=FESTIVE_BRANDING[currentTheme]||"favicon.png";
     const faviconType=faviconFile.endsWith(".svg")?"image/svg+xml":"image/png";
-    const faviconHref="/assets/images/"+faviconFile+"?v=18";
+    const faviconHref="/assets/images/"+faviconFile+"?theme="+encodeURIComponent(currentTheme)+"&v=19";
 
-    let iconLinks=document.querySelectorAll('link[rel="icon"],link[rel="shortcut icon"]');
-    if(!iconLinks.length){
-        const link=document.createElement("link");
-        link.rel="icon";
-        document.head.appendChild(link);
-        iconLinks=document.querySelectorAll('link[rel="icon"]');
-    }
-    iconLinks.forEach(link=>{
-        link.setAttribute("href",faviconHref);
-        link.setAttribute("type",faviconType);
-    });
+    // Browsers aggressively cache favicons and may ignore a simple href update.
+    // Replace the favicon elements entirely so every theme gets its own fresh icon.
+    document.querySelectorAll('link[rel="icon"],link[rel="shortcut icon"]').forEach(link=>link.remove());
+    const icon=document.createElement("link");
+    icon.rel="icon";
+    icon.type=faviconType;
+    icon.href=faviconHref;
+    document.head.appendChild(icon);
+
+    const shortcut=document.createElement("link");
+    shortcut.rel="shortcut icon";
+    shortcut.type=faviconType;
+    shortcut.href=faviconHref;
+    document.head.appendChild(shortcut);
 }
 
 function updateChristmasSceneBounds(){
