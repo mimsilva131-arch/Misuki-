@@ -1229,15 +1229,23 @@ class Config(commands.Cog):
             # characters. The old tutorial created one field per command-category
             # chunk, which could exceed those limits and make /tutorial fail even
             # when the bot had every permission. Keep the command directory compact.
+            # Build the directory without ever truncating the full list.
+            # Discord limits an embed field to 1024 characters, so pagination
+            # happens below, before any field is created. Every live command
+            # remains visible and no artificial "..." is inserted.
             command_directory_lines = []
             for title, commands in grouped_commands.items():
                 if not commands:
                     continue
-                command_directory_lines.append(f"**{title}:** " + " • ".join(commands))
+                command_directory_lines.append(
+                    f"**{title}:**"
+                )
+                command_directory_lines.extend(
+                    f"• {command_line}"
+                    for command_line in commands
+                )
 
             command_directory = "\n".join(command_directory_lines)
-            if len(command_directory) > 1024:
-                command_directory = command_directory[:1000].rstrip() + "…"
 
             # Live checklist: show which bot permissions are actually present
             # in this server, so administrators can immediately see what is ready.
@@ -1371,17 +1379,23 @@ class Config(commands.Cog):
 
             command_lines = command_directory.split("\n") if command_directory else []
             command_chunks = []
-            chunk = ""
+            chunk_lines = []
+            chunk_length = 0
+
             for line in command_lines:
-                candidate = line if not chunk else f"{chunk}\n{line}"
-                if len(candidate) > 950:
-                    if chunk:
-                        command_chunks.append(chunk)
-                    chunk = line
-                else:
-                    chunk = candidate
-            if chunk:
-                command_chunks.append(chunk)
+                # Keep every complete command line intact. Command descriptions
+                # are already bounded by Discord; 950 leaves room for the field.
+                extra_length = len(line) + (1 if chunk_lines else 0)
+                if chunk_lines and chunk_length + extra_length > 950:
+                    command_chunks.append("\n".join(chunk_lines))
+                    chunk_lines = []
+                    chunk_length = 0
+
+                chunk_lines.append(line)
+                chunk_length += len(line) + (1 if len(chunk_lines) > 1 else 0)
+
+            if chunk_lines:
+                command_chunks.append("\n".join(chunk_lines))
 
             for number, chunk in enumerate(command_chunks, start=2):
                 command_page = discord.Embed(
@@ -1605,7 +1619,7 @@ class MainSetupView(discord.ui.View):
             ("verification", text["setup_verification"], "🔐", discord.ButtonStyle.secondary, 2),
             ("jail", text["setup_jail"], "⛓️", discord.ButtonStyle.secondary, 3),
             ("stats", text["setup_stats"], "📊", discord.ButtonStyle.secondary, 3),
-            ("games", "Games", "🎮", discord.ButtonStyle.success, 3),
+            ("games", text["setup_games"], "🎮", discord.ButtonStyle.success, 3),
             ("announcements", text["setup_announcements"], "📢", discord.ButtonStyle.secondary, 3),
         ]
 
@@ -2465,10 +2479,31 @@ class SimpleCategoryButton(discord.ui.Button):
             row=row
         )
 
+    def _channel_value(self, guild, channel_id):
+        if not channel_id:
+            return "Not configured"
+        channel = guild.get_channel(int(channel_id))
+        return channel.mention if channel is not None else "Configured channel unavailable"
+
+    def _role_value(self, guild, setting):
+        role_ids = self.config.get_roles(guild.id, setting)
+        if not role_ids:
+            return "Not configured"
+        roles = [guild.get_role(int(role_id)) for role_id in role_ids]
+        mentions = [role.mention for role in roles if role is not None]
+        return ", ".join(mentions) if mentions else "Configured role unavailable"
+
     async def callback(
         self,
         interaction
     ):
+        guild = interaction.guild
+        if guild is None:
+            await interaction.response.send_message(
+                "❌ This setup panel can only be used inside a server.",
+                ephemeral=True
+            )
+            return
 
         # -------------------------------------------------
         # TICKETS
