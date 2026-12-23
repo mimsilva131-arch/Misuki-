@@ -11,16 +11,21 @@ from theme_manager import get_theme, set_theme
 class Theme(commands.Cog):
     """Owner-controlled temporary website themes."""
 
-    themes = app_commands.Group(
-        name="themes",
-        description="Manage Misuki's global festive website themes."
-    )
+    THEME_CHOICES = [
+        app_commands.Choice(name="🎄 Christmas", value="christmas"),
+        app_commands.Choice(name="🎃 Halloween", value="halloween"),
+        app_commands.Choice(name="🎭 Carnival", value="carnival"),
+        app_commands.Choice(name="🐣 Easter", value="easter"),
+        app_commands.Choice(name="🎆 New Year", value="newyear"),
+        app_commands.Choice(name="🎉 São João", value="saojoao"),
+        app_commands.Choice(name="❌ Off — disable any active theme", value="off"),
+    ]
 
-    christmas = app_commands.Group(
-        name="christmas",
-        description="Manage the Christmas theme.",
-        parent=themes
-    )
+    UNIT_CHOICES = [
+        app_commands.Choice(name="Minutes", value="minutes"),
+        app_commands.Choice(name="Hours", value="hours"),
+        app_commands.Choice(name="Days", value="days"),
+    ]
 
     def __init__(self, bot):
         self.bot = bot
@@ -36,51 +41,39 @@ class Theme(commands.Cog):
             )
         return True
 
-    @themes.command(
-        name="status",
-        description="Show the active Misuki website theme and its remaining duration."
-    )
-    async def themes_status(self, interaction: discord.Interaction):
-        state = get_theme()
-        theme = str(state.get("theme") or "default").lower()
-        remaining = self._format_remaining(state.get("expires_at"))
-
-        embed = discord.Embed(
-            title="🎨 Misuki Themes",
-            description=(
-                "Control the festive appearance of the Misuki website.\n\n"
-                "Available themes:\n"
-                "🎄 Christmas — /themes christmas on\n"
-                "❌ Christmas off — /themes christmas off"
-            ),
-            color=discord.Color.blurple()
-        )
-        embed.add_field(name="Current theme", value=f"**{theme.title()}**", inline=True)
-        embed.add_field(name="Duration", value=remaining, inline=True)
-
-        await interaction.response.send_message(embed=embed, ephemeral=True)
-
-    @christmas.command(
-        name="on",
-        description="Activate the Christmas theme for a chosen duration."
+    @app_commands.command(
+        name="themes",
+        description="Choose a festive theme, duration and unit, or turn the active theme off."
     )
     @app_commands.describe(
-        duration="How many units the Christmas theme should remain active.",
-        unit="The duration unit."
+        theme="The festive theme to activate, or Off to disable the current theme.",
+        duration="How many units the selected theme should remain active.",
+        unit="The duration unit: minutes, hours or days."
     )
-    @app_commands.choices(
-        unit=[
-            app_commands.Choice(name="Minutes", value="minutes"),
-            app_commands.Choice(name="Hours", value="hours"),
-            app_commands.Choice(name="Days", value="days"),
-        ]
-    )
-    async def christmas_on(
+    @app_commands.choices(theme=THEME_CHOICES, unit=UNIT_CHOICES)
+    async def themes(
         self,
         interaction: discord.Interaction,
-        duration: app_commands.Range[int, 1, 43200],
-        unit: app_commands.Choice[str],
+        theme: app_commands.Choice[str],
+        duration: app_commands.Range[int, 1, 43200] | None = None,
+        unit: app_commands.Choice[str] | None = None,
     ):
+        if theme.value == "off":
+            set_theme("default")
+            await interaction.response.send_message(
+                "🎨 The active festive theme has been turned off. "
+                "Misuki is back to the original theme.",
+                ephemeral=True,
+            )
+            return
+
+        if duration is None or unit is None:
+            await interaction.response.send_message(
+                "❌ Choose a duration and unit as well (Minutes, Hours or Days).",
+                ephemeral=True,
+            )
+            return
+
         multipliers = {
             "minutes": 60,
             "hours": 3600,
@@ -95,40 +88,16 @@ class Theme(commands.Cog):
             )
             return
 
-        state = set_theme("christmas", seconds)
+        state = set_theme(theme.value, seconds)
         remaining = self._format_remaining(state.get("expires_at"))
+        theme_name = theme.name
 
         await interaction.response.send_message(
-            f"🎄 Christmas theme activated.\n"
-            f"Duration: {duration} {unit.name.lower()}\n"
-            f"Automatic reset: {remaining}.",
+            f"🎨 **{theme_name} theme activated.**\n"
+            f"Duration: **{duration} {unit.name.lower()}**\n"
+            f"Automatic reset: **{remaining}**.",
             ephemeral=True,
         )
-
-    @christmas.command(
-        name="off",
-        description="Turn off the Christmas theme immediately."
-    )
-    async def christmas_off(self, interaction: discord.Interaction):
-        set_theme("default")
-        await interaction.response.send_message(
-            "🎄 Christmas theme has been turned off. "
-            "Misuki is back to the original theme.",
-            ephemeral=True,
-        )
-
-    @themes_status.error
-    @christmas_on.error
-    @christmas_off.error
-    async def theme_command_error(self, interaction: discord.Interaction, error):
-        if isinstance(error, app_commands.CheckFailure):
-            message = "Only the Misuki owner can change the global website theme."
-            if not interaction.response.is_done():
-                await interaction.response.send_message(message, ephemeral=True)
-            else:
-                await interaction.followup.send(message, ephemeral=True)
-            return
-        raise error
 
     @staticmethod
     def _format_remaining(expires_at):
@@ -148,6 +117,17 @@ class Theme(commands.Cog):
 
         minutes = max(1, seconds // 60)
         return f"{minutes} minute" + ("s" if minutes != 1 else "")
+
+    @themes.error
+    async def theme_command_error(self, interaction: discord.Interaction, error):
+        if isinstance(error, app_commands.CheckFailure):
+            message = "Only the Misuki owner can change the global website theme."
+            if not interaction.response.is_done():
+                await interaction.response.send_message(message, ephemeral=True)
+            else:
+                await interaction.followup.send(message, ephemeral=True)
+            return
+        raise error
 
 
 async def setup(bot):
