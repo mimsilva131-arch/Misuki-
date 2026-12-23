@@ -216,9 +216,19 @@ function updateFestiveBranding(){
     const faviconType = faviconFile.endsWith(".webp") ? "image/webp" : (
         faviconFile.endsWith(".svg") ? "image/svg+xml" : "image/png"
     );
-    const faviconHref = "/assets/images/" + faviconFile + "?v=13";
+    // Use the dynamic /favicon.ico endpoint so browsers and installed PWAs
+    // receive the same active theme favicon. The theme query prevents stale
+    // browser favicon caching when switching themes.
+    const faviconHref = "/favicon.ico?theme=" + encodeURIComponent(currentTheme) + "&v=14";
 
-    document.querySelectorAll('link[rel="icon"],link[rel="shortcut icon"]').forEach(link=>{
+    let iconLinks = document.querySelectorAll('link[rel="icon"],link[rel="shortcut icon"]');
+    if(!iconLinks.length){
+        const link=document.createElement("link");
+        link.rel="icon";
+        document.head.appendChild(link);
+        iconLinks=document.querySelectorAll('link[rel="icon"]');
+    }
+    iconLinks.forEach(link=>{
         link.setAttribute("href", faviconHref);
         link.setAttribute("type", faviconType);
     });
