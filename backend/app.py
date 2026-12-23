@@ -21,7 +21,7 @@ from pywebpush import webpush, WebPushException
 import psycopg2
 import psycopg2.extras
 from psycopg2.pool import ThreadedConnectionPool
-from database_manager import check_primary, get_connection as managed_database_connection, status as database_failover_status, prepare_backup_a_if_requested
+from database_manager import check_primary, get_connection as managed_database_connection, any_database_available, status as database_failover_status, prepare_backup_a_if_requested
 from theme_manager import get_theme
 
 # Controlled one-shot failover snapshot for Test/maintenance validation.
@@ -663,7 +663,7 @@ _database_availability_cache = {
 
 
 def _database_is_available():
-    """Check the database that Misuki can actually use, including failover."""
+    """Check whether any database route can actually serve Misuki."""
     now = time.time()
 
     if (
@@ -675,16 +675,11 @@ def _database_is_available():
     available = False
 
     try:
-        # Never judge availability from DATABASE_URL alone. The failover
-        # manager is the source of truth and may currently be serving the
-        # application from the emergency database.
-        with managed_database_connection(
+        # Ask the failover coordinator directly. It knows whether Neon is in
+        # cooldown and can independently verify the Supabase fallback.
+        available = any_database_available(
             application_name="misuki-availability"
-        ) as connection:
-            with connection.cursor() as cursor:
-                cursor.execute("SELECT 1")
-                cursor.fetchone()
-        available = True
+        )
     except Exception as error:
         print(f"⚠️ Database availability check failed: {error}")
         available = False
