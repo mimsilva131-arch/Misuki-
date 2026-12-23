@@ -844,10 +844,15 @@ def installed_app():
 
 @app.route("/database-error")
 def database_error_page():
-    """Standalone availability page; deliberately independent from PostgreSQL."""
+    """Show the database error page only when no usable database is serving Misuki."""
+    if _database_is_available():
+        # A primary outage must not expose a 503 page when the failover
+        # database is healthy and actively serving the application.
+        return redirect("/", code=302)
+
     return _availability_error_response(
         "Misuki Temporarily Unavailable",
-        "Misuki's database is temporarily unavailable. Our staff is already working on it. The service will resume responding as soon as the connection is restored.",
+        "Misuki has no available database serving the application right now. Our staff is already working on it. The service will resume responding as soon as the connection is restored.",
         503
     )
 
