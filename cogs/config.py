@@ -2477,15 +2477,15 @@ class SimpleCategoryButton(discord.ui.Button):
         if self.category == "welcome":
             guild = interaction.guild
             settings = get_welcome_settings(guild.id)
-            channel = f"<#{settings["channel_id"]}>" if settings["channel_id"] else "Not configured"
+            channel = f"<#{settings['channel_id']}>" if settings["channel_id"] else "Not configured"
             embed = discord.Embed(
                 title="👋 Welcome",
                 description=(
                     "Configure the welcome system for new members.\n\n"
-                    f"**Status:** {"Enabled" if settings["enabled"] else "Disabled"}\n"
+                    f"**Status:** {'Enabled' if settings['enabled'] else 'Disabled'}\n"
                     f"**Channel:** {channel}\n"
-                    f"**Embed:** {"Enabled" if settings["embed_enabled"] else "Disabled"}\n"
-                    f"**Avatar:** {"Shown" if settings["thumbnail_enabled"] else "Hidden"}\n\n"
+                    f"**Embed:** {'Enabled' if settings['embed_enabled'] else 'Disabled'}\n"
+                    f"**Avatar:** {'Shown' if settings['thumbnail_enabled'] else 'Hidden'}\n\n"
                     "Use /welcome for the full welcome configuration panel."
                 ),
                 color=discord.Color.blurple(),
