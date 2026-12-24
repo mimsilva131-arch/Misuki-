@@ -249,24 +249,38 @@ function updateFestiveBranding(){
         .catch(()=>setFavicon(faviconHref,"image/svg+xml"));
 }
 
+let viewportBoundsFrame=0;
 function updateChristmasSceneBounds(){
-    const layer=document.getElementById("misuki-theme-layer");
-    if(!layer) return;
-    const visualOffsetTop=(window.visualViewport&&window.visualViewport.offsetTop)||0;
-    const visibleHeight=(window.visualViewport&&window.visualViewport.height)||window.innerHeight;
-    const footer=document.querySelector("footer");
-    let footerTop=visibleHeight;
-    if(footer){
-        const rect=footer.getBoundingClientRect();
-        if(rect.top>visualOffsetTop && rect.top<visualOffsetTop+visibleHeight) footerTop=rect.top-visualOffsetTop;
-    }
-    const sceneHeight=Math.max(0,Math.min(visibleHeight,footerTop));
-    layer.style.top="0px";
-    layer.style.bottom="auto";
-    layer.style.height=Math.round(sceneHeight)+"px";
-    layer.style.setProperty("--misuki-viewport-height",Math.round(visibleHeight)+"px");
-    layer.style.setProperty("--misuki-scene-bottom","0px");
-    layer.style.setProperty("--misuki-scene-height",Math.round(sceneHeight)+"px");
+    if(viewportBoundsFrame) return;
+    viewportBoundsFrame=window.requestAnimationFrame(()=>{
+        viewportBoundsFrame=0;
+        const layer=document.getElementById("misuki-theme-layer");
+        if(!layer) return;
+
+        const visualViewport=window.visualViewport;
+        const visualOffsetTop=visualViewport ? visualViewport.offsetTop : 0;
+        const visibleHeight=visualViewport ? visualViewport.height : window.innerHeight;
+        const footer=document.querySelector("footer");
+
+        let footerTop=visibleHeight;
+        if(footer){
+            const rect=footer.getBoundingClientRect();
+            if(rect.top>visualOffsetTop && rect.top<visualOffsetTop+visibleHeight){
+                footerTop=rect.top-visualOffsetTop;
+            }
+        }
+
+        const sceneHeight=Math.max(0,Math.min(visibleHeight,footerTop));
+        const roundedHeight=Math.round(sceneHeight*10)/10;
+        const roundedViewport=Math.round(visibleHeight*10)/10;
+
+        layer.style.top="0px";
+        layer.style.bottom="auto";
+        layer.style.height=roundedHeight+"px";
+        layer.style.setProperty("--misuki-viewport-height",roundedViewport+"px");
+        layer.style.setProperty("--misuki-scene-bottom","0px");
+        layer.style.setProperty("--misuki-scene-height",roundedHeight+"px");
+    });
 }
 function applyTheme(theme){
     const normalized=String(theme||"default").toLowerCase();
