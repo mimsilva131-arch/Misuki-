@@ -190,23 +190,63 @@ function updateFestiveBranding(){
     }
 
     const faviconFile=FESTIVE_BRANDING[currentTheme]||"favicon.png";
-    const faviconType=faviconFile.endsWith(".svg")?"image/svg+xml":"image/png";
-    const faviconHref="/assets/images/"+faviconFile+"?theme="+encodeURIComponent(currentTheme)+"&v=19";
+    const faviconHref="/assets/images/"+faviconFile+"?theme="+encodeURIComponent(currentTheme)+"&v=20";
 
-    // Browsers aggressively cache favicons and may ignore a simple href update.
-    // Replace the favicon elements entirely so every theme gets its own fresh icon.
-    document.querySelectorAll('link[rel="icon"],link[rel="shortcut icon"]').forEach(link=>link.remove());
-    const icon=document.createElement("link");
-    icon.rel="icon";
-    icon.type=faviconType;
-    icon.href=faviconHref;
-    document.head.appendChild(icon);
+    // Render the festive SVG into a real PNG data URL before assigning it.
+    // This avoids browser favicon caching/SVG-favicon inconsistencies and
+    // guarantees that the actual Misuki icon + the active decoration are shown.
+    const setFavicon=(href,type="image/png")=>{
+        document.querySelectorAll('link[rel="icon"],link[rel="shortcut icon"]').forEach(link=>link.remove());
 
-    const shortcut=document.createElement("link");
-    shortcut.rel="shortcut icon";
-    shortcut.type=faviconType;
-    shortcut.href=faviconHref;
-    document.head.appendChild(shortcut);
+        const icon=document.createElement("link");
+        icon.rel="icon";
+        icon.type=type;
+        icon.href=href;
+        document.head.appendChild(icon);
+
+        const shortcut=document.createElement("link");
+        shortcut.rel="shortcut icon";
+        shortcut.type=type;
+        shortcut.href=href;
+        document.head.appendChild(shortcut);
+    };
+
+    if(currentTheme==="default"){
+        setFavicon("/assets/images/favicon.png?v=20","image/png");
+        return;
+    }
+
+    fetch(faviconHref,{cache:"no-store"})
+        .then(response=>{
+            if(!response.ok) throw new Error("favicon fetch failed");
+            return response.blob();
+        })
+        .then(blob=>new Promise((resolve,reject)=>{
+            const url=URL.createObjectURL(blob);
+            const image=new Image();
+            image.onload=()=>{
+                try{
+                    const canvas=document.createElement("canvas");
+                    canvas.width=128;
+                    canvas.height=128;
+                    const ctx=canvas.getContext("2d");
+                    ctx.clearRect(0,0,128,128);
+                    ctx.drawImage(image,0,0,128,128);
+                    URL.revokeObjectURL(url);
+                    resolve(canvas.toDataURL("image/png"));
+                }catch(error){
+                    URL.revokeObjectURL(url);
+                    reject(error);
+                }
+            };
+            image.onerror=()=>{
+                URL.revokeObjectURL(url);
+                reject(new Error("favicon image decode failed"));
+            };
+            image.src=url;
+        }))
+        .then(dataUrl=>setFavicon(dataUrl,"image/png"))
+        .catch(()=>setFavicon(faviconHref,"image/svg+xml"));
 }
 
 function updateChristmasSceneBounds(){
