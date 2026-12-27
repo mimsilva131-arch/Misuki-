@@ -3,9 +3,10 @@
     let installButton = null;
     let reasonElement = null;
     let installInProgress = false;
+    let installationCompleted = false;
     let installabilityChecked = false;
 
-    const INSTALL_STATE_KEY = "misuki_pwa_installed_v3";
+    const INSTALL_STATE_KEY = "misuki_pwa_installed_v4";
 
     const isStandalone = () =>
         window.matchMedia("(display-mode: standalone)").matches ||
@@ -115,10 +116,13 @@
             try {
                 const promptEvent = deferredPrompt;
                 deferredPrompt = null;
+                installationCompleted = false;
                 await promptEvent.prompt();
                 const choice = await promptEvent.userChoice;
 
                 if (choice && choice.outcome === "accepted") {
+                    installButton.innerHTML = "<span>Installing…</span>";
+                    installButton.setAttribute("aria-label", "Installing Misuki");
                     showReason("Misuki is being installed. Please wait a moment…");
                 } else {
                     showReason("Installation was cancelled. Tap Install Misuki to try again.");
@@ -151,8 +155,14 @@
 
     window.addEventListener("appinstalled", () => {
         deferredPrompt = null;
+        installationCompleted = true;
         markInstalled();
-        showAlreadyInstalled();
+
+        // Keep the visible state as “Installing…” while the browser finishes
+        // closing the install flow. Only then switch to “Already installed”.
+        window.setTimeout(() => {
+            if (installationCompleted) showAlreadyInstalled();
+        }, 1200);
     });
 
     const serviceWorkerReady = ("serviceWorker" in navigator)
