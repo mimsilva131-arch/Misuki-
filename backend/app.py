@@ -338,7 +338,7 @@ def pwa_icon(size):
     if size not in (192, 512):
         return jsonify({"error": "Unsupported PWA icon size."}), 404
     try:
-        source_path = os.path.join(BASE_DIR, "static", "assets", "images", "icon.png")
+        source_path = os.path.join(ASSETS_DIR, "images", "icon.png")
         with Image.open(source_path) as source:
             image = source.convert("RGBA")
             image.thumbnail((size, size), Image.Resampling.LANCZOS)
@@ -350,7 +350,7 @@ def pwa_icon(size):
             canvas.save(output, format="PNG", optimize=True)
         response = make_response(output.getvalue())
         response.headers["Content-Type"] = "image/png"
-        response.headers["Cache-Control"] = "public, max-age=86400"
+        response.headers["Cache-Control"] = "no-store, max-age=0"
         return response
     except Exception as error:
         print(f"❌ Could not generate PWA icon {size}x{size}: {type(error).__name__}: {error}")
