@@ -442,3 +442,78 @@ body.theme-halloween main,body.theme-halloween footer{
 }
 
 @media(prefers-reduced-motion:reduce){.misuki-theme-particle{animation:none}}
+
+/* New Year 2027 — dedicated festive scene */
+body.theme-newyear .misuki-newyear-sky{
+    position:absolute;inset:0;
+    background:
+        radial-gradient(circle at 50% 12%,rgba(255,209,102,.14),transparent 25%),
+        radial-gradient(circle at 18% 24%,rgba(93,126,255,.13),transparent 22%),
+        radial-gradient(circle at 82% 30%,rgba(255,255,255,.08),transparent 24%);
+}
+.misuki-newyear-fireworks,.misuki-newyear-confetti{position:absolute;inset:0}
+.misuki-newyear-burst{
+    position:absolute;width:4px;height:4px;border-radius:50%;
+    color:#ffd166;
+    box-shadow:
+      0 -34px 0 #ffd166, 17px -29px 0 #79a7ff,
+      29px -17px 0 #ff6b8a, 34px 0 0 #ffd166,
+      29px 17px 0 #79a7ff, 17px 29px 0 #ff6b8a,
+      0 34px 0 #ffd166, -17px 29px 0 #79a7ff,
+      -29px 17px 0 #ff6b8a, -34px 0 0 #ffd166,
+      -29px -17px 0 #79a7ff, -17px -29px 0 #ff6b8a;
+    animation:misuki-newyear-burst var(--burst-duration) ease-out var(--burst-delay) infinite;
+    transform:scale(var(--burst-scale));
+    opacity:0;
+}
+@keyframes misuki-newyear-burst{
+    0%{opacity:0;transform:scale(.25)}
+    12%{opacity:1}
+    62%{opacity:.9}
+    100%{opacity:0;transform:scale(1.05)}
+}
+.misuki-newyear-confetti-piece{
+    position:absolute;
+    font-size:clamp(10px,1.5vw,19px);
+    color:#ffd166;
+    text-shadow:0 0 8px currentColor;
+    animation:misuki-newyear-confetti var(--confetti-duration) linear var(--confetti-delay) infinite;
+}
+.misuki-newyear-confetti-piece:nth-child(3n){color:#79a7ff}
+.misuki-newyear-confetti-piece:nth-child(4n){color:#ff6b8a}
+@keyframes misuki-newyear-confetti{
+    0%{transform:translate3d(0,-8vh,0) rotate(0deg);opacity:0}
+    8%{opacity:.85}
+    92%{opacity:.8}
+    100%{transform:translate3d(var(--confetti-drift),115vh,0) rotate(var(--confetti-rotate));opacity:0}
+}
+.misuki-newyear-scene{
+    position:absolute;left:0;right:0;bottom:0;
+    height:min(30vh,250px,var(--misuki-scene-height,100vh));
+    z-index:1;
+}
+.misuki-newyear-glow{
+    position:absolute;right:10%;bottom:25px;width:150px;height:150px;
+    border-radius:50%;background:#ffd166;opacity:.1;
+    box-shadow:0 0 80px 30px #ffd166;
+}
+.misuki-newyear-year{
+    position:absolute;left:50%;bottom:32px;transform:translateX(-50%);
+    font-size:clamp(58px,11vw,120px);font-weight:900;letter-spacing:.08em;
+    color:rgba(255,255,255,.12);
+    -webkit-text-stroke:2px rgba(255,209,102,.34);
+    text-shadow:0 0 28px rgba(255,209,102,.18);
+}
+.misuki-newyear-ground{
+    position:absolute;left:-5%;right:-5%;bottom:-38px;height:90px;
+    border-radius:50% 50% 0 0;
+    background:linear-gradient(#182653,#080d1e);
+    opacity:.8;box-shadow:0 -12px 35px rgba(121,167,255,.12);
+}
+@media(max-width:700px){
+    .misuki-newyear-scene{height:min(25vh,200px,var(--misuki-scene-height,100vh))}
+    .misuki-newyear-year{bottom:24px}
+}
+@media(prefers-reduced-motion:reduce){
+    .misuki-newyear-burst,.misuki-newyear-confetti-piece{animation:none}
+}
