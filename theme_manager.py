@@ -57,7 +57,24 @@ def _read():
                     )
                     row = cur.fetchone()
                     if row:
-                        return {"theme": row[0], "expires_at": row[1]}
+                        state = {"theme": row[0], "expires_at": row[1]}
+                        # Keep a local persistent cache in sync. This matters when
+                        # Neon is unavailable and the emergency Supabase database
+                        # has an older/default theme state.
+                        cached = _read_file()
+                        if (
+                            state.get("theme") == "default"
+                            and cached.get("theme") not in (None, "", "default")
+                        ):
+                            cached_expires = cached.get("expires_at")
+                            if cached_expires is None or time.time() < float(cached_expires):
+                                print(
+                                    f"🎨 Shared theme DB is default; using local active theme: "
+                                    f"{cached.get('theme')}",
+                                    flush=True,
+                                )
+                                return cached
+                        return state
                     cur.execute(
                         "INSERT INTO misuki_site_theme "
                         "(id, theme, expires_at) VALUES (1, 'default', NULL)"
@@ -86,6 +103,10 @@ def _write(state):
                         ON CONFLICT (id) DO UPDATE
                         SET theme = EXCLUDED.theme, expires_at = EXCLUDED.expires_at
                     """, (state.get("theme", "default"), state.get("expires_at")))
+                    # Always persist locally too. The local cache survives normal
+                    # WispByte restarts and bridges the gap when the active DB
+                    # changes from Neon to the emergency Supabase route.
+                    _write_file(state)
                     return
         except Exception as exc:
             print(f"⚠️ Shared theme database write failed; using local fallback: {exc}")
