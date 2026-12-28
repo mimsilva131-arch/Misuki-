@@ -63,11 +63,37 @@ function createScene(){
             burst.style.left=(10+Math.random()*80)+"%";
             burst.style.top=(8+Math.random()*42)+"%";
             burst.style.setProperty("--burst-delay",(Math.random()*4-4)+"s");
-            burst.style.setProperty("--burst-duration",(Math.random()*1.4+4.2)+"s");
+            burst.style.setProperty("--burst-duration",(Math.random()*1.15+4.7)+"s");
             const launchTravel=window.innerWidth<700 ? (0.50+Math.random()*0.10) : (0.52+Math.random()*0.10);
             burst.style.setProperty("--launch-travel",launchTravel.toFixed(3));
             burst.style.setProperty("--launch-trail-factor",Math.max(0.82,launchTravel-0.02).toFixed(3));
-            burst.style.setProperty("--burst-scale",(Math.random()*.55+.75).toFixed(2));
+
+            // A real firework is made of many independent burning stars:
+            // each ray gets its own angle, length, colour and slight fall.
+            const rayCount=window.innerWidth<700 ? 18 : 28;
+            const huePalette=["#ffd45e","#8eb2ff","#ff718e","#fff1b0"];
+            for(let r=0;r<rayCount;r++){
+                const ray=document.createElement("span");
+                ray.className="misuki-newyear-ray";
+                const angle=(360/rayCount)*r+(Math.random()*5-2.5);
+                const length=(window.innerWidth<700?34:48)+Math.random()*(window.innerWidth<700?34:62);
+                const radians=angle*Math.PI/180;
+                const dx=Math.sin(radians)*length;
+                const dy=-Math.cos(radians)*length;
+                const dx2=dx*1.12;
+                const dy2=dy+Math.max(7,length*.18);
+                ray.style.setProperty("--ray-angle",angle.toFixed(2)+"deg");
+                ray.style.setProperty("--ray-length",length.toFixed(1)+"px");
+                ray.style.setProperty("--ray-width",(Math.random()<.78?2:3)+"px");
+                ray.style.setProperty("--spark-size",(Math.random()*2.2+3).toFixed(1)+"px");
+                ray.style.setProperty("--ray-color",huePalette[Math.floor(Math.random()*huePalette.length)]);
+                ray.style.setProperty("--dx",dx.toFixed(1)+"px");
+                ray.style.setProperty("--dy",dy.toFixed(1)+"px");
+                ray.style.setProperty("--dx2",dx2.toFixed(1)+"px");
+                ray.style.setProperty("--dy2",dy2.toFixed(1)+"px");
+                ray.style.setProperty("--ray-delay",(Math.random()*.035).toFixed(3)+"s");
+                burst.appendChild(ray);
+            }
             fireworks.appendChild(burst);
         }
 
