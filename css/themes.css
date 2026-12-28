@@ -526,7 +526,7 @@ body.theme-newyear .misuki-newyear-sky{
     box-shadow:0 0 4px var(--ray-color),0 0 9px rgba(255,226,137,.3);
     opacity:0;
     filter:drop-shadow(0 0 2px var(--ray-color));
-    animation:misuki-newyear-ray var(--burst-duration) cubic-bezier(.12,.75,.22,1) var(--burst-delay) infinite;
+    animation:misuki-newyear-ray var(--burst-duration) cubic-bezier(.12,.75,.22,1) calc(var(--burst-delay) + var(--ray-delay,0s)) infinite;
 }
 .misuki-newyear-ray::after{
     content:"";
@@ -583,11 +583,11 @@ body.theme-newyear .misuki-newyear-sky{
 }
 @keyframes misuki-newyear-ray{
     0%,39%{opacity:0;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,55px) * -1)) scaleY(.04)}
-    44%{opacity:1;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,55px) * -.92)) scaleY(.42)}
-    55%{opacity:.98;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,55px) * -.7)) scaleY(.88)}
-    70%{opacity:.68;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,55px) * -.38)) scaleY(1)}
-    88%{opacity:.26;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,55px) * -.12)) scaleY(.92)}
-    100%{opacity:0;transform:rotate(var(--ray-angle)) translateY(0) scaleY(.7)}
+    44%{opacity:1;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,55px) * -1)) scaleY(.42)}
+    55%{opacity:.98;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,55px) * -1)) scaleY(.9)}
+    70%{opacity:.68;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,55px) * -1)) scaleY(1)}
+    88%{opacity:.26;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,55px) * -1)) scaleY(.92)}
+    100%{opacity:0;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,55px) * -1)) scaleY(.72)}
 }
 .misuki-newyear-confetti-piece{
     position:absolute;
