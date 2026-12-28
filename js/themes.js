@@ -252,6 +252,7 @@ function updateFestiveBranding(){
 }
 
 let viewportBoundsFrame=0;
+let lastThemeViewportHeight=-1;
 function updateThemeViewport(){
     if(viewportBoundsFrame) return;
     viewportBoundsFrame=window.requestAnimationFrame(()=>{
@@ -267,18 +268,24 @@ function updateThemeViewport(){
         let footerTop=visibleHeight;
         if(footer){
             const rect=footer.getBoundingClientRect();
-            if(rect.top>visualOffsetTop && rect.top<visualOffsetTop+visibleHeight){
-                footerTop=rect.top-visualOffsetTop;
+            const candidate=rect.top-visualOffsetTop;
+            if(candidate>=0 && candidate<=visibleHeight){
+                footerTop=candidate;
             }
         }
 
+        // The theme layer is clipped exactly at the visible footer edge.
+        // Never add a visual gap and never let festive artwork enter the footer.
         const sceneHeight=Math.max(0,Math.min(visibleHeight,footerTop));
-        const roundedHeight=Math.round(sceneHeight*10)/10;
-        const roundedViewport=Math.round(visibleHeight*10)/10;
+        const roundedHeight=Math.max(0,Math.round(sceneHeight*10)/10);
+        const roundedViewport=Math.max(0,Math.round(visibleHeight*10)/10);
 
+        if(Math.abs(roundedHeight-lastThemeViewportHeight)>0.05){
+            lastThemeViewportHeight=roundedHeight;
+            layer.style.height=roundedHeight+"px";
+        }
         layer.style.top="0px";
         layer.style.bottom="auto";
-        layer.style.height=roundedHeight+"px";
         layer.style.setProperty("--misuki-viewport-height",roundedViewport+"px");
         layer.style.setProperty("--misuki-scene-bottom","0px");
         layer.style.setProperty("--misuki-scene-height",roundedHeight+"px");
