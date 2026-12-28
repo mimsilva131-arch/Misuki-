@@ -604,7 +604,31 @@ body.theme-newyear .misuki-newyear-sky{
     92%{opacity:.8}
     100%{transform:translate3d(var(--confetti-drift),115vh,0) rotate(var(--confetti-rotate));opacity:0}
 }
-.misuki-newyear-scene{
+
+.misuki-newyear-crowd{position:absolute;inset:0;z-index:5;overflow:hidden}
+.misuki-newyear-sea{position:absolute;left:-5%;right:-5%;bottom:-18px;height:82px;background:linear-gradient(to bottom,#071b2d,#020b16);opacity:.95}
+.misuki-newyear-sea::after{content:"";position:absolute;left:0;right:0;top:17px;height:2px;background:rgba(126,232,250,.16);box-shadow:0 12px rgba(126,232,250,.08),0 25px rgba(126,232,250,.05)}
+.misuki-newyear-boats{position:absolute;left:0;right:0;bottom:42px;height:38px;opacity:.72}
+.misuki-newyear-boats i{position:absolute;bottom:0;width:58px;height:12px;background:#02050a;border-radius:4px 4px 18px 18px;box-shadow:0 0 8px rgba(255,209,102,.1)}
+.misuki-newyear-boats i::before{content:"";position:absolute;left:50%;bottom:10px;width:2px;height:20px;background:#101820}
+.misuki-newyear-boats i:nth-child(1){left:18%;transform:scale(.7)}.misuki-newyear-boats i:nth-child(2){left:52%;transform:scale(1.05)}.misuki-newyear-boats i:nth-child(3){left:78%;transform:scale(.55)}
+.misuki-newyear-railing{position:absolute;left:-2%;right:-2%;bottom:66px;height:72px;z-index:8}
+.misuki-newyear-railing::before{content:"";position:absolute;left:0;right:0;bottom:7px;height:5px;border-radius:4px;background:#101820;box-shadow:0 -1px 5px rgba(255,255,255,.08)}
+.misuki-newyear-railing span{position:absolute;bottom:0;width:4px;height:66px;background:#0d141b;border-radius:3px}.misuki-newyear-railing span:nth-child(1){left:5%}.misuki-newyear-railing span:nth-child(2){left:23%}.misuki-newyear-railing span:nth-child(3){left:41%}.misuki-newyear-railing span:nth-child(4){left:59%}.misuki-newyear-railing span:nth-child(5){left:77%}.misuki-newyear-railing span:nth-child(6){left:95%}
+.misuki-newyear-people{position:absolute;left:0;right:0;bottom:0;height:150px;z-index:10}
+.misuki-newyear-person{position:absolute;bottom:8px;width:58px;height:140px;transform:scale(var(--person-scale));transform-origin:bottom center;filter:drop-shadow(0 0 5px rgba(255,209,102,.14))}
+.misuki-newyear-person .person-head{position:absolute;left:21px;top:8px;width:18px;height:18px;border-radius:50%;background:#05070a;box-shadow:0 0 12px rgba(255,209,102,.18)}
+.misuki-newyear-person .person-body{position:absolute;left:12px;top:29px;width:36px;height:82px;border-radius:45% 45% 15% 15%;background:#040608;box-shadow:inset 7px 0 rgba(255,209,102,.035)}
+.misuki-newyear-person .person-arm{position:absolute;top:36px;width:10px;height:62px;border-radius:10px;background:#040608;transform-origin:top center}
+.misuki-newyear-person .person-arm.left{left:7px;transform:rotate(18deg)}.misuki-newyear-person .person-arm.right{right:7px;transform:rotate(-18deg)}
+.misuki-newyear-person .person-object{position:absolute;z-index:2;display:none}.misuki-newyear-person .person-object.phone{display:block;right:0;top:28px;width:5px;height:16px;border-radius:2px;background:#ffd166;box-shadow:0 0 8px 2px rgba(255,209,102,.55)}
+.misuki-newyear-person .person-object.bottle{display:block;right:1px;top:63px;width:7px;height:18px;border-radius:2px;background:#2c3640}.misuki-newyear-person .person-object.flag{display:block;right:-1px;top:6px;width:3px;height:50px;background:#171d25}.misuki-newyear-person .person-object.flag::after{content:"";position:absolute;left:2px;top:0;width:22px;height:14px;background:#ff6b8a;clip-path:polygon(0 0,100% 25%,0 50%)}
+.misuki-newyear-person .person-object.cup{display:block;right:0;top:48px;width:10px;height:8px;border-radius:2px;background:#ffd166}
+.misuki-newyear-person:nth-child(3n) .person-arm.left{transform:rotate(-52deg)}.misuki-newyear-person:nth-child(3n) .person-arm.right{transform:rotate(58deg)}.misuki-newyear-person:nth-child(4n) .person-arm.right{transform:rotate(-78deg)}.misuki-newyear-person:nth-child(5n) .person-arm.left{transform:rotate(70deg)}.misuki-newyear-person:nth-child(6n) .person-body{transform:rotate(-5deg)}
+.misuki-newyear-burst{transform:scale(calc(.72 + var(--burst-scale,1) * .32));}
+.misuki-newyear-ray{animation-duration:calc(var(--burst-duration) * var(--ray-fade,1));}
+@media(max-width:700px){.misuki-newyear-people{height:118px}.misuki-newyear-person{width:45px;height:112px}.misuki-newyear-person .person-head{left:16px;width:15px;height:15px}.misuki-newyear-person .person-body{left:9px;top:25px;width:28px;height:67px}.misuki-newyear-person .person-arm{top:31px;height:52px}}
+\n.misuki-newyear-scene{
     position:absolute;
     left:0;
     right:0;
