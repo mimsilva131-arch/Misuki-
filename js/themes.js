@@ -190,7 +190,7 @@ function updateFestiveBranding(){
     }
 
     const faviconFile=FESTIVE_BRANDING[currentTheme]||"favicon.png";
-    const faviconHref="/assets/images/"+faviconFile+"?theme="+encodeURIComponent(currentTheme)+"&v=20";
+    const faviconHref="/assets/images/"+faviconFile+"?theme="+encodeURIComponent(currentTheme)+"&v=21";
 
     // Render the festive SVG into a real PNG data URL before assigning it.
     // This avoids browser favicon caching/SVG-favicon inconsistencies and
