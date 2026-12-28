@@ -309,22 +309,24 @@ function updateThemeViewport(){
         if(!layer) return;
 
         const vv=window.visualViewport;
-        const viewportTop=vv ? vv.offsetTop : 0;
         const viewportHeight=vv ? vv.height : window.innerHeight;
         const footer=document.querySelector("footer");
 
-        let sceneHeight=viewportHeight;
+        // getBoundingClientRect() is already relative to the visible viewport.
+        // Do not mix it with visualViewport.offsetTop: doing so can double-count
+        // the mobile browser's visual-viewport offset and make the scene jump.
+        let footerTop=Infinity;
         if(footer){
             const rect=footer.getBoundingClientRect();
-            const footerTop=rect.top-viewportTop;
-            if(Number.isFinite(footerTop)){
-                sceneHeight=Math.min(sceneHeight,Math.max(0,footerTop));
-            }
+            if(Number.isFinite(rect.top)) footerTop=rect.top;
         }
 
-        // Clamp to the actual visible viewport. The layer itself is the hard
-        // clipping boundary, so artwork can never enter the footer.
-        sceneHeight=Math.max(0,Math.min(viewportHeight,sceneHeight));
+        // The theme layer is a fixed, hard clipping boundary. Its bottom is
+        // exactly the footer's visible top whenever the footer is on-screen;
+        // otherwise it fills the whole visible viewport.
+        let sceneHeight=Math.min(viewportHeight,footerTop);
+        sceneHeight=Math.max(0,sceneHeight);
+
         const roundedHeight=Math.round(sceneHeight*10)/10;
         const roundedViewport=Math.round(viewportHeight*10)/10;
 
@@ -335,6 +337,8 @@ function updateThemeViewport(){
         layer.style.top="0px";
         layer.style.bottom="auto";
         layer.style.setProperty("--misuki-viewport-height",roundedViewport+"px");
+        layer.style.setProperty("--misuki-scene-height",roundedHeight+"px");
+        layer.style.setProperty("--misuki-scene-height-px",roundedHeight+"px");
         layer.style.setProperty("--misuki-scene-height",roundedHeight+"px");
         layer.style.setProperty("--misuki-scene-height-px",roundedHeight+"px");
     });
