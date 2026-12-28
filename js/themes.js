@@ -56,61 +56,70 @@ function createScene(){
             '</div>';
 
         const fireworks=layer.querySelector(".misuki-newyear-fireworks");
-        const bursts=window.innerWidth<700?5:8;
+        const mobile=window.innerWidth<700;
+        const bursts=mobile?6:10;
+        const huePalette=["#ffd45e","#8eb2ff","#ff718e","#fff1b0","#7ee8fa"];
+
         for(let i=0;i<bursts;i++){
             const burst=document.createElement("span");
             burst.className="misuki-newyear-burst";
-            burst.style.left=(10+Math.random()*80)+"%";
-            burst.style.top=(8+Math.random()*42)+"%";
-            burst.style.setProperty("--burst-delay",(Math.random()*4-4)+"s");
-            burst.style.setProperty("--burst-duration",(Math.random()*1.15+4.7)+"s");
-            const launchTravel=window.innerWidth<700 ? (0.50+Math.random()*0.10) : (0.52+Math.random()*0.10);
-            burst.style.setProperty("--launch-travel",launchTravel.toFixed(3));
-            burst.style.setProperty("--launch-trail-factor",Math.max(0.82,launchTravel-0.02).toFixed(3));
+            burst.style.left=(8+Math.random()*84)+"%";
+            burst.style.top=(10+Math.random()*45)+"%";
+            burst.style.setProperty("--burst-delay",(Math.random()*4.8-4.8).toFixed(2)+"s");
+            burst.style.setProperty("--burst-duration",(Math.random()*1.8+5.4).toFixed(2)+"s");
 
-            // A real firework is made of many independent burning stars:
-            // each ray gets its own angle, length, colour and slight fall.
-            const rayCount=window.innerWidth<700 ? 18 : 28;
-            const huePalette=["#ffd45e","#8eb2ff","#ff718e","#fff1b0"];
+            const launchTravel=(mobile?.48:.50)+Math.random()*.13;
+            burst.style.setProperty("--launch-travel",launchTravel.toFixed(3));
+            burst.style.setProperty("--launch-trail-factor",Math.max(.82,launchTravel-.015).toFixed(3));
+            burst.style.setProperty("--burst-scale",(mobile?.72:.88)+Math.random()*.42);
+
+            // Each burst is made from many independent burning stars.
+            const rayCount=mobile?20+Math.floor(Math.random()*7):28+Math.floor(Math.random()*11);
             for(let r=0;r<rayCount;r++){
                 const ray=document.createElement("span");
                 ray.className="misuki-newyear-ray";
-                const angle=(360/rayCount)*r+(Math.random()*5-2.5);
-                const length=(window.innerWidth<700?34:48)+Math.random()*(window.innerWidth<700?34:62);
-                const radians=angle*Math.PI/180;
-                const dx=Math.sin(radians)*length;
-                const dy=-Math.cos(radians)*length;
-                const dx2=dx*1.12;
-                const dy2=dy+Math.max(7,length*.18);
+                const angle=(360/rayCount)*r+(Math.random()*7-3.5);
+                const length=(mobile?32:48)+Math.random()*(mobile?38:68);
                 ray.style.setProperty("--ray-angle",angle.toFixed(2)+"deg");
                 ray.style.setProperty("--ray-length",length.toFixed(1)+"px");
-                ray.style.setProperty("--ray-width",(Math.random()<.78?2:3)+"px");
+                ray.style.setProperty("--ray-width",(Math.random()<.82?2:3)+"px");
                 ray.style.setProperty("--spark-size",(Math.random()*2.2+3).toFixed(1)+"px");
                 ray.style.setProperty("--ray-color",huePalette[Math.floor(Math.random()*huePalette.length)]);
-                ray.style.setProperty("--dx",dx.toFixed(1)+"px");
-                ray.style.setProperty("--dy",dy.toFixed(1)+"px");
-                ray.style.setProperty("--dx2",dx2.toFixed(1)+"px");
-                ray.style.setProperty("--dy2",dy2.toFixed(1)+"px");
-                ray.style.setProperty("--ray-delay",(Math.random()*.035).toFixed(3)+"s");
+                ray.style.setProperty("--ray-delay",(Math.random()*.055).toFixed(3)+"s");
+                ray.style.setProperty("--ray-fade",(0.9+Math.random()*.55).toFixed(2));
                 burst.appendChild(ray);
             }
             fireworks.appendChild(burst);
         }
 
-        const confetti=layer.querySelector(".misuki-newyear-confetti");
-        const count=window.innerWidth<700?28:55;
-        const shapes=["◆","✦","•","✧","★"];
-        for(let i=0;i<count;i++){
-            const item=document.createElement("span");
-            item.className="misuki-newyear-confetti-piece";
-            item.textContent=shapes[i%shapes.length];
-            item.style.left=(Math.random()*100)+"%";
-            item.style.top=(-5-Math.random()*30)+"%";
-            item.style.setProperty("--confetti-delay",(Math.random()*-8)+"s");
-            item.style.setProperty("--confetti-duration",(Math.random()*5+6)+"s");
-            item.style.setProperty("--confetti-drift",(Math.random()*120-60)+"px");
-            item.style.setProperty("--confetti-rotate",(Math.random()*540-270)+"deg");
-            confetti.appendChild(item);
+        // Waterfront silhouettes: a small crowd behind a promenade railing,
+        // with varied poses and objects, softly lit by the fireworks.
+        const crowd=document.createElement("div");
+        crowd.className="misuki-newyear-crowd";
+        crowd.innerHTML=
+            '<div class="misuki-newyear-sea"></div>'+
+            '<div class="misuki-newyear-boats"><i></i><i></i><i></i></div>'+
+            '<div class="misuki-newyear-railing"><span></span><span></span><span></span><span></span><span></span><span></span></div>'+
+            '<div class="misuki-newyear-people"></div>';
+        layer.querySelector(".misuki-newyear-scene").appendChild(crowd);
+
+        const people=crowd.querySelector(".misuki-newyear-people");
+        const poses=["cheer","wave","hug","point","raise","hold","wave"];
+        const objects=["phone","bottle","flag","phone","none","cup","none"];
+        const count=mobile?7:11;
+        for(let p=0;p<count;p++){
+            const person=document.createElement("span");
+            person.className="misuki-newyear-person";
+            person.style.left=(4+p*(88/(count-1))+Math.random()*4-2)+"%";
+            person.style.setProperty("--person-scale",(mobile?.68:.82)+Math.random()*.28);
+            person.style.setProperty("--person-delay",(Math.random()*1.5).toFixed(2)+"s");
+            person.style.setProperty("--person-pose",poses[p%poses.length]);
+            person.innerHTML=
+                '<i class="person-head"></i>'+
+                '<i class="person-body"></i>'+
+                '<i class="person-arm left"></i><i class="person-arm right"></i>'+
+                '<i class="person-object '+objects[p%objects.length]+'"></i>';
+            people.appendChild(person);
         }
         return;
     }
