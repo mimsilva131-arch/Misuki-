@@ -63,7 +63,10 @@ function createScene(){
             burst.style.left=(10+Math.random()*80)+"%";
             burst.style.top=(8+Math.random()*42)+"%";
             burst.style.setProperty("--burst-delay",(Math.random()*4-4)+"s");
-            burst.style.setProperty("--burst-duration",(Math.random()*1.5+2.8)+"s");
+            burst.style.setProperty("--burst-duration",(Math.random()*1.4+4.2)+"s");
+            const launchTravel=window.innerWidth<700 ? (55+Math.random()*18) : (62+Math.random()*20);
+            burst.style.setProperty("--launch-travel",launchTravel+"vh");
+            burst.style.setProperty("--launch-trail",Math.max(180,launchTravel*0.92)+"px");
             burst.style.setProperty("--burst-scale",(Math.random()*.55+.75).toFixed(2));
             fireworks.appendChild(burst);
         }
