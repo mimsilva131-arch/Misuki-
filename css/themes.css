@@ -4,13 +4,20 @@
 
 #misuki-theme-layer{
     position:fixed;
-    inset:0;
+    top:0;
+    left:0;
+    right:0;
+    bottom:auto;
+    width:100%;
+    height:var(--misuki-viewport-height,100vh);
     pointer-events:none;
     overflow:hidden;
     z-index:1;
     opacity:0;
     visibility:hidden;
     transition:opacity .45s ease;
+    contain:layout paint;
+    will-change:height;
 }
 
 /* Festive artwork belongs to the page background and favicon only.
@@ -453,7 +460,10 @@ body.theme-newyear .misuki-newyear-sky{
 }
 .misuki-newyear-fireworks,.misuki-newyear-confetti{position:absolute;inset:0}
 .misuki-newyear-burst{
-    position:absolute;width:5px;height:5px;border-radius:50%;
+    position:absolute;
+    width:5px;
+    height:5px;
+    border-radius:50%;
     color:#ffd166;
     box-shadow:
       0 -42px 0 #ffd166, 21px -36px 0 #79a7ff,
@@ -462,30 +472,65 @@ body.theme-newyear .misuki-newyear-sky{
       0 42px 0 #ffd166, -21px 36px 0 #79a7ff,
       -36px 21px 0 #ff6b8a, -42px 0 0 #ffd166,
       -36px -21px 0 #79a7ff, -21px -36px 0 #ff6b8a;
-    animation:misuki-newyear-burst var(--burst-duration) ease-out var(--burst-delay) infinite;
+    animation:misuki-newyear-burst var(--burst-duration) cubic-bezier(.16,.84,.22,1) var(--burst-delay) infinite;
     opacity:0;
+    transform-origin:center;
+    filter:drop-shadow(0 0 4px rgba(255,209,102,.72));
 }
 .misuki-newyear-burst::before{
     content:"";
     position:absolute;
-    left:2px;top:3px;
-    width:2px;height:70px;
+    left:2px;
+    top:3px;
+    width:2px;
+    height:var(--launch-trail,42vh);
     border-radius:999px;
-    background:linear-gradient(to top,transparent,rgba(255,255,255,.8),#ffd166);
+    background:linear-gradient(
+        to top,
+        transparent 0%,
+        rgba(255,255,255,.18) 18%,
+        rgba(255,255,255,.72) 72%,
+        #fff4bd 100%
+    );
     transform-origin:bottom center;
-    animation:misuki-newyear-rocket var(--burst-duration) ease-out var(--burst-delay) infinite;
+    animation:misuki-newyear-launch var(--burst-duration) cubic-bezier(.2,.82,.22,1) var(--burst-delay) infinite;
+    filter:blur(.2px) drop-shadow(0 0 4px rgba(255,209,102,.55));
 }
-@keyframes misuki-newyear-rocket{
-    0%{opacity:0;transform:translateY(38vh) scaleY(.2)}
-    12%{opacity:1}
-    38%{opacity:1;transform:translateY(0) scaleY(1)}
-    43%{opacity:0;transform:translateY(0) scaleY(0)}
+.misuki-newyear-burst::after{
+    content:"";
+    position:absolute;
+    left:0;
+    top:0;
+    width:9px;
+    height:9px;
+    margin:-2px 0 0 -2px;
+    border-radius:50%;
+    background:#fffbe8;
+    box-shadow:0 0 9px 2px rgba(255,220,130,.9);
+    animation:misuki-newyear-rocket-head var(--burst-duration) cubic-bezier(.2,.82,.22,1) var(--burst-delay) infinite;
+}
+@keyframes misuki-newyear-launch{
+    0%{opacity:0;transform:scaleY(.04);transform-origin:bottom center}
+    7%{opacity:.25}
+    18%{opacity:.8}
+    34%{opacity:.9;transform:scaleY(1)}
+    39%{opacity:.2;transform:scaleY(1)}
+    43%{opacity:0;transform:scaleY(1)}
+}
+@keyframes misuki-newyear-rocket-head{
+    0%,6%{opacity:0;transform:translateY(var(--launch-travel,42vh)) scale(.35)}
+    14%{opacity:1;transform:translateY(calc(var(--launch-travel,42vh) * .68)) scale(.72)}
+    31%{opacity:1;transform:translateY(calc(var(--launch-travel,42vh) * .12)) scale(1)}
+    39%{opacity:1;transform:translateY(0) scale(.9)}
+    43%{opacity:0;transform:translateY(0) scale(.2)}
 }
 @keyframes misuki-newyear-burst{
-    0%,35%{opacity:0;transform:scale(.18)}
-    42%{opacity:1;transform:scale(.28)}
-    62%{opacity:.95;transform:scale(1)}
-    100%{opacity:0;transform:scale(1.12)}
+    0%,39%{opacity:0;transform:scale(.06)}
+    42%{opacity:.95;transform:scale(.18)}
+    48%{opacity:1;transform:scale(.72)}
+    58%{opacity:.92;transform:scale(1)}
+    72%{opacity:.58;transform:scale(1.08)}
+    100%{opacity:0;transform:scale(1.22)}
 }
 .misuki-newyear-confetti-piece{
     position:absolute;
@@ -503,9 +548,13 @@ body.theme-newyear .misuki-newyear-sky{
     100%{transform:translate3d(var(--confetti-drift),115vh,0) rotate(var(--confetti-rotate));opacity:0}
 }
 .misuki-newyear-scene{
-    position:absolute;left:0;right:0;bottom:0;
+    position:absolute;
+    left:0;
+    right:0;
+    bottom:0;
     height:min(34vh,270px,var(--misuki-scene-height,100vh));
     z-index:1;
+    overflow:hidden;
 }
 .misuki-newyear-glow{
     position:absolute;right:10%;bottom:25px;width:150px;height:150px;
