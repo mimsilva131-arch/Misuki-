@@ -233,20 +233,22 @@ function updateFestiveBranding(){
         }
     }
 
-    const faviconHref="/favicon.ico?theme="+encodeURIComponent(currentTheme)+"&v=22";
+    const faviconHref="/favicon.ico?theme="+encodeURIComponent(currentTheme)+"&v=23";
 
     // The backend selects the exact favicon for the active theme.
     // Using one dynamic endpoint avoids stale SVG/PNG favicon caching.
     const setFavicon=(href)=>{
         document.querySelectorAll('link[rel="icon"],link[rel="shortcut icon"]').forEach(link=>link.remove());
+        const isFestive=currentTheme!=="default";
+        const mimeType=isFestive ? "image/svg+xml" : "image/png";
         const icon=document.createElement("link");
         icon.rel="icon";
-        icon.type="image/x-icon";
+        icon.type=mimeType;
         icon.href=href;
         document.head.appendChild(icon);
         const shortcut=document.createElement("link");
         shortcut.rel="shortcut icon";
-        shortcut.type="image/x-icon";
+        shortcut.type=mimeType;
         shortcut.href=href;
         document.head.appendChild(shortcut);
     };
