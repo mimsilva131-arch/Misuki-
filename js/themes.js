@@ -232,62 +232,23 @@ function updateFestiveBranding(){
 
     const faviconHref="/favicon.ico?theme="+encodeURIComponent(currentTheme)+"&v=22";
 
-    // Render the festive SVG into a real PNG data URL before assigning it.
-    // This avoids browser favicon caching/SVG-favicon inconsistencies and
-    // guarantees that the actual Misuki icon + the active decoration are shown.
-    const setFavicon=(href,type="image/png")=>{
+    // The backend selects the exact favicon for the active theme.
+    // Using one dynamic endpoint avoids stale SVG/PNG favicon caching.
+    const setFavicon=(href)=>{
         document.querySelectorAll('link[rel="icon"],link[rel="shortcut icon"]').forEach(link=>link.remove());
-
         const icon=document.createElement("link");
         icon.rel="icon";
-        icon.type=type;
+        icon.type="image/x-icon";
         icon.href=href;
         document.head.appendChild(icon);
-
         const shortcut=document.createElement("link");
         shortcut.rel="shortcut icon";
-        shortcut.type=type;
+        shortcut.type="image/x-icon";
         shortcut.href=href;
         document.head.appendChild(shortcut);
     };
 
-    if(currentTheme==="default"){
-        setFavicon("/assets/images/favicon.png?v=20","image/png");
-        return;
-    }
-
-    fetch(faviconHref,{cache:"no-store"})
-        .then(response=>{
-            if(!response.ok) throw new Error("favicon fetch failed");
-            return response.blob();
-        })
-        .then(blob=>new Promise((resolve,reject)=>{
-            const url=URL.createObjectURL(blob);
-            const image=new Image();
-            image.onload=()=>{
-                try{
-                    const canvas=document.createElement("canvas");
-                    canvas.width=128;
-                    canvas.height=128;
-                    const ctx=canvas.getContext("2d");
-                    ctx.clearRect(0,0,128,128);
-                    ctx.drawImage(image,0,0,128,128);
-                    URL.revokeObjectURL(url);
-                    resolve(canvas.toDataURL("image/png"));
-                }catch(error){
-                    URL.revokeObjectURL(url);
-                    reject(error);
-                }
-            };
-            image.onerror=()=>{
-                URL.revokeObjectURL(url);
-                reject(new Error("favicon image decode failed"));
-            };
-            image.src=url;
-        }))
-        .then(dataUrl=>setFavicon(dataUrl,"image/png"))
-        .catch(()=>setFavicon(faviconHref,"image/svg+xml"));
-}
+    setFavicon(faviconHref);
 
 let viewportBoundsFrame=0;
 function updateThemeViewport(){
