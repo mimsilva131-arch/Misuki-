@@ -280,7 +280,7 @@ function updateFestiveBranding(){
         saojoao:"image/svg+xml"
     };
     const faviconPath=faviconFiles[currentTheme]||faviconFiles.default;
-    const faviconVersion="v=24-"+encodeURIComponent(currentTheme||"default");
+    const faviconVersion="v=25-"+encodeURIComponent(currentTheme||"default");
     const faviconHref=faviconPath+"?"+faviconVersion;
     const setFavicon=(href)=>{
         document.querySelectorAll('link[rel="icon"],link[rel="shortcut icon"]').forEach(link=>link.remove());
@@ -337,8 +337,6 @@ function updateThemeViewport(){
         layer.style.top="0px";
         layer.style.bottom="auto";
         layer.style.setProperty("--misuki-viewport-height",roundedViewport+"px");
-        layer.style.setProperty("--misuki-scene-height",roundedHeight+"px");
-        layer.style.setProperty("--misuki-scene-height-px",roundedHeight+"px");
         layer.style.setProperty("--misuki-scene-height",roundedHeight+"px");
         layer.style.setProperty("--misuki-scene-height-px",roundedHeight+"px");
     });
