@@ -68,10 +68,10 @@ function createScene(){
             burst.style.setProperty("--burst-delay",(Math.random()*4.8-4.8).toFixed(2)+"s");
             burst.style.setProperty("--burst-duration",(Math.random()*1.8+5.4).toFixed(2)+"s");
 
-            const launchTravel=(mobile?.48:.50)+Math.random()*.13;
+            const launchTravel=(mobile ? .48 : .50)+Math.random()*.13;
             burst.style.setProperty("--launch-travel",launchTravel.toFixed(3));
             burst.style.setProperty("--launch-trail-factor",Math.max(.82,launchTravel-.015).toFixed(3));
-            burst.style.setProperty("--burst-scale",(mobile?.72:.88)+Math.random()*.42);
+            burst.style.setProperty("--burst-scale",(mobile ? .72 : .88)+Math.random()*.42);
 
             // Each burst is made from many independent burning stars.
             const rayCount=mobile?20+Math.floor(Math.random()*7):28+Math.floor(Math.random()*11);
@@ -111,7 +111,7 @@ function createScene(){
             const person=document.createElement("span");
             person.className="misuki-newyear-person";
             person.style.left=(4+p*(88/(count-1))+Math.random()*4-2)+"%";
-            person.style.setProperty("--person-scale",(mobile?.68:.82)+Math.random()*.28);
+            person.style.setProperty("--person-scale",(mobile ? .68 : .82)+Math.random()*.28);
             person.style.setProperty("--person-delay",(Math.random()*1.5).toFixed(2)+"s");
             person.style.setProperty("--person-pose",poses[p%poses.length]);
             person.innerHTML=
