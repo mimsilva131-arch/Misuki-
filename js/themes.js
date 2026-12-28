@@ -249,6 +249,7 @@ function updateFestiveBranding(){
     };
 
     setFavicon(faviconHref);
+}
 
 let viewportBoundsFrame=0;
 function updateThemeViewport(){
@@ -309,7 +310,6 @@ async function refreshTheme(){
 
 function init(){
     refreshTheme();
-    updateChristmasSceneBounds();
     window.addEventListener("scroll",updateThemeViewport,{passive:true});
     window.addEventListener("resize",updateThemeViewport,{passive:true});
     if(window.visualViewport){
