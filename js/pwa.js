@@ -167,7 +167,7 @@
 
     const serviceWorkerReady = ("serviceWorker" in navigator)
         ? navigator.serviceWorker.register(
-            "/service-worker.js?v=31",
+            "/service-worker.js?v=32",
             { scope: "/" }
         ).then(async registration => {
             await registration.update();
