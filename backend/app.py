@@ -464,6 +464,25 @@ def inject_template_helpers():
     }
 
 
+@app.context_processor
+def inject_site_theme_context():
+    """Expose the active festive theme during normal website HTML rendering.
+
+    This makes the public site independent of a first-load JavaScript/API race:
+    the correct body theme class is present in the server-rendered HTML before
+    themes.js starts creating the visual scene.
+    """
+    try:
+        state = get_theme()
+        theme = str(state.get("theme") or "default").strip().lower()
+        if theme not in {"newyear", "valentines", "carnival", "easter", "saojoao", "halloween", "christmas"}:
+            theme = "default"
+    except Exception as error:
+        print(f"⚠️ Site theme template context error: {type(error).__name__}: {error}", flush=True)
+        theme = "default"
+    return {"site_theme": theme}
+
+
 # =========================================================
 # BROWSER CACHE CONTROL
 # =========================================================
