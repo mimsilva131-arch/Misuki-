@@ -15,7 +15,7 @@
     z-index:1;
     opacity:0;
     visibility:hidden;
-    transition:opacity .45s ease;
+    transition:opacity .45s ease,height .16s ease-out;
     contain:layout paint;
     will-change:height;
     --misuki-scene-height-px:100vh;
