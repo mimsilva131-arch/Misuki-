@@ -64,9 +64,9 @@ function createScene(){
             burst.style.top=(8+Math.random()*42)+"%";
             burst.style.setProperty("--burst-delay",(Math.random()*4-4)+"s");
             burst.style.setProperty("--burst-duration",(Math.random()*1.4+4.2)+"s");
-            const launchTravel=window.innerWidth<700 ? (55+Math.random()*18) : (62+Math.random()*20);
-            burst.style.setProperty("--launch-travel",launchTravel+"vh");
-            burst.style.setProperty("--launch-trail",Math.max(180,launchTravel*0.92)+"px");
+            const launchTravel=window.innerWidth<700 ? (0.50+Math.random()*0.10) : (0.52+Math.random()*0.10);
+            burst.style.setProperty("--launch-travel",launchTravel.toFixed(3));
+            burst.style.setProperty("--launch-trail-factor",Math.max(0.82,launchTravel-0.02).toFixed(3));
             burst.style.setProperty("--burst-scale",(Math.random()*.55+.75).toFixed(2));
             fireworks.appendChild(burst);
         }
@@ -233,14 +233,32 @@ function updateFestiveBranding(){
         }
     }
 
-    const faviconHref="/favicon.ico?theme="+encodeURIComponent(currentTheme)+"&v=23";
-
-    // The backend selects the exact favicon for the active theme.
-    // Using one dynamic endpoint avoids stale SVG/PNG favicon caching.
+    const faviconFiles={
+        default:"/assets/images/favicon.png",
+        newyear:"/assets/images/festive-newyear.svg",
+        valentines:"/assets/images/festive-valentines.svg",
+        carnival:"/assets/images/festive-carnival.svg",
+        easter:"/assets/images/festive-easter.svg",
+        halloween:"/assets/images/festive-halloween.svg",
+        christmas:"/assets/images/festive-christmas.svg",
+        saojoao:"/assets/images/festive-saojoao.svg"
+    };
+    const faviconMime={
+        default:"image/png",
+        newyear:"image/svg+xml",
+        valentines:"image/svg+xml",
+        carnival:"image/svg+xml",
+        easter:"image/svg+xml",
+        halloween:"image/svg+xml",
+        christmas:"image/svg+xml",
+        saojoao:"image/svg+xml"
+    };
+    const faviconPath=faviconFiles[currentTheme]||faviconFiles.default;
+    const faviconVersion="v=24-"+encodeURIComponent(currentTheme||"default");
+    const faviconHref=faviconPath+"?"+faviconVersion;
     const setFavicon=(href)=>{
         document.querySelectorAll('link[rel="icon"],link[rel="shortcut icon"]').forEach(link=>link.remove());
-        const isFestive=currentTheme!=="default";
-        const mimeType=isFestive ? "image/svg+xml" : "image/png";
+        const mimeType=faviconMime[currentTheme]||"image/png";
         const icon=document.createElement("link");
         icon.rel="icon";
         icon.type=mimeType;
@@ -252,7 +270,6 @@ function updateFestiveBranding(){
         shortcut.href=href;
         document.head.appendChild(shortcut);
     };
-
     setFavicon(faviconHref);
 }
 
@@ -265,25 +282,25 @@ function updateThemeViewport(){
         const layer=document.getElementById("misuki-theme-layer");
         if(!layer) return;
 
-        const visualViewport=window.visualViewport;
-        const visualOffsetTop=visualViewport ? visualViewport.offsetTop : 0;
-        const visibleHeight=visualViewport ? visualViewport.height : window.innerHeight;
+        const vv=window.visualViewport;
+        const viewportTop=vv ? vv.offsetTop : 0;
+        const viewportHeight=vv ? vv.height : window.innerHeight;
         const footer=document.querySelector("footer");
 
-        let footerTop=visibleHeight;
+        let sceneHeight=viewportHeight;
         if(footer){
             const rect=footer.getBoundingClientRect();
-            const candidate=rect.top-visualOffsetTop;
-            if(candidate>=0 && candidate<=visibleHeight){
-                footerTop=candidate;
+            const footerTop=rect.top-viewportTop;
+            if(Number.isFinite(footerTop)){
+                sceneHeight=Math.min(sceneHeight,Math.max(0,footerTop));
             }
         }
 
-        // The theme layer is clipped exactly at the visible footer edge.
-        // Never add a visual gap and never let festive artwork enter the footer.
-        const sceneHeight=Math.max(0,Math.min(visibleHeight,footerTop));
-        const roundedHeight=Math.max(0,Math.round(sceneHeight*10)/10);
-        const roundedViewport=Math.max(0,Math.round(visibleHeight*10)/10);
+        // Clamp to the actual visible viewport. The layer itself is the hard
+        // clipping boundary, so artwork can never enter the footer.
+        sceneHeight=Math.max(0,Math.min(viewportHeight,sceneHeight));
+        const roundedHeight=Math.round(sceneHeight*10)/10;
+        const roundedViewport=Math.round(viewportHeight*10)/10;
 
         if(Math.abs(roundedHeight-lastThemeViewportHeight)>0.05){
             lastThemeViewportHeight=roundedHeight;
@@ -292,8 +309,8 @@ function updateThemeViewport(){
         layer.style.top="0px";
         layer.style.bottom="auto";
         layer.style.setProperty("--misuki-viewport-height",roundedViewport+"px");
-        layer.style.setProperty("--misuki-scene-bottom","0px");
         layer.style.setProperty("--misuki-scene-height",roundedHeight+"px");
+        layer.style.setProperty("--misuki-scene-height-px",roundedHeight+"px");
     });
 }
 function applyTheme(theme){

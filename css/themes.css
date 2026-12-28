@@ -18,6 +18,7 @@
     transition:opacity .45s ease;
     contain:layout paint;
     will-change:height;
+    --misuki-scene-height-px:100vh;
 }
 
 /* Festive artwork belongs to the page background and favicon only.
@@ -483,7 +484,7 @@ body.theme-newyear .misuki-newyear-sky{
     left:2px;
     top:3px;
     width:2px;
-    height:var(--launch-trail,42vh);
+    height:calc(var(--launch-trail-factor, .88) * var(--misuki-scene-height-px, 100vh));
     border-radius:999px;
     background:linear-gradient(
         to top,
@@ -510,19 +511,21 @@ body.theme-newyear .misuki-newyear-sky{
     animation:misuki-newyear-rocket-head var(--burst-duration) cubic-bezier(.2,.82,.22,1) var(--burst-delay) infinite;
 }
 @keyframes misuki-newyear-launch{
-    0%{opacity:0;transform:scaleY(.04);transform-origin:bottom center}
-    7%{opacity:.25}
-    18%{opacity:.8}
-    34%{opacity:.9;transform:scaleY(1)}
-    39%{opacity:.2;transform:scaleY(1)}
-    43%{opacity:0;transform:scaleY(1)}
+    0%,4%{opacity:0;transform:scaleY(.03)}
+    9%{opacity:.18;transform:scaleY(.22)}
+    20%{opacity:.58;transform:scaleY(.62)}
+    31%{opacity:.88;transform:scaleY(.92)}
+    36%{opacity:.72;transform:scaleY(1)}
+    40%{opacity:.12;transform:scaleY(1)}
+    42%{opacity:0;transform:scaleY(1)}
 }
 @keyframes misuki-newyear-rocket-head{
-    0%,6%{opacity:0;transform:translateY(var(--launch-travel,42vh)) scale(.35)}
-    14%{opacity:1;transform:translateY(calc(var(--launch-travel,42vh) * .68)) scale(.72)}
-    31%{opacity:1;transform:translateY(calc(var(--launch-travel,42vh) * .12)) scale(1)}
-    39%{opacity:1;transform:translateY(0) scale(.9)}
-    43%{opacity:0;transform:translateY(0) scale(.2)}
+    0%,4%{opacity:0;transform:translateY(calc(var(--launch-travel, .56) * var(--misuki-scene-height-px, 100vh))) scale(.28)}
+    10%{opacity:.95;transform:translateY(calc(var(--launch-travel, .56) * var(--misuki-scene-height-px, 100vh) * .82)) scale(.58)}
+    22%{opacity:1;transform:translateY(calc(var(--launch-travel, .56) * var(--misuki-scene-height-px, 100vh) * .52)) scale(.78)}
+    34%{opacity:1;transform:translateY(calc(var(--launch-travel, .56) * var(--misuki-scene-height-px, 100vh) * .12)) scale(.92)}
+    39%{opacity:1;transform:translateY(0) scale(.96)}
+    41%{opacity:0;transform:translateY(0) scale(.45)}
 }
 @keyframes misuki-newyear-burst{
     0%,39%{opacity:0;transform:scale(.06)}
