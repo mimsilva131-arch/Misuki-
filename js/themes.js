@@ -44,9 +44,50 @@ function createScene(){
         return;
     }
 
-    if(["newyear","valentines","carnival","easter","saojoao"].includes(currentTheme)){
+    if(currentTheme==="newyear"){
+        layer.innerHTML=
+            '<div class="misuki-newyear-sky" aria-hidden="true"></div>'+
+            '<div class="misuki-newyear-fireworks" aria-hidden="true"></div>'+
+            '<div class="misuki-newyear-confetti" aria-hidden="true"></div>'+
+            '<div class="misuki-newyear-scene" aria-hidden="true">'+
+            '<div class="misuki-newyear-glow"></div>'+
+            '<div class="misuki-newyear-year">2027</div>'+
+            '<div class="misuki-newyear-ground"></div>'+
+            '</div>';
+
+        const fireworks=layer.querySelector(".misuki-newyear-fireworks");
+        const bursts=window.innerWidth<700?5:8;
+        for(let i=0;i<bursts;i++){
+            const burst=document.createElement("span");
+            burst.className="misuki-newyear-burst";
+            burst.style.left=(10+Math.random()*80)+"%";
+            burst.style.top=(8+Math.random()*42)+"%";
+            burst.style.setProperty("--burst-delay",(Math.random()*4-4)+"s");
+            burst.style.setProperty("--burst-duration",(Math.random()*1.5+2.8)+"s");
+            burst.style.setProperty("--burst-scale",(Math.random()*.55+.75).toFixed(2));
+            fireworks.appendChild(burst);
+        }
+
+        const confetti=layer.querySelector(".misuki-newyear-confetti");
+        const count=window.innerWidth<700?28:55;
+        const shapes=["◆","✦","•","✧","★"];
+        for(let i=0;i<count;i++){
+            const item=document.createElement("span");
+            item.className="misuki-newyear-confetti-piece";
+            item.textContent=shapes[i%shapes.length];
+            item.style.left=(Math.random()*100)+"%";
+            item.style.top=(-5-Math.random()*30)+"%";
+            item.style.setProperty("--confetti-delay",(Math.random()*-8)+"s");
+            item.style.setProperty("--confetti-duration",(Math.random()*5+6)+"s");
+            item.style.setProperty("--confetti-drift",(Math.random()*120-60)+"px");
+            item.style.setProperty("--confetti-rotate",(Math.random()*540-270)+"deg");
+            confetti.appendChild(item);
+        }
+        return;
+    }
+
+    if(["valentines","carnival","easter","saojoao"].includes(currentTheme)){
         const symbols={
-            newyear:["✦","✧","★","🎆"],
             valentines:["♥","♡","❤","✦"],
             carnival:["🎭","✦","◆","✧"],
             easter:["🥚","✿","🐣","✦"],
