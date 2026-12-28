@@ -455,41 +455,48 @@ body.theme-halloween main,body.theme-halloween footer{
 body.theme-newyear .misuki-newyear-sky{
     position:absolute;inset:0;
     background:
-        radial-gradient(circle at 50% 12%,rgba(255,209,102,.14),transparent 25%),
-        radial-gradient(circle at 18% 24%,rgba(93,126,255,.13),transparent 22%),
-        radial-gradient(circle at 82% 30%,rgba(255,255,255,.08),transparent 24%);
+        radial-gradient(circle at 50% 42%,rgba(28,38,86,.48),transparent 36%),
+        radial-gradient(circle at 20% 28%,rgba(34,54,112,.24),transparent 30%),
+        radial-gradient(circle at 82% 24%,rgba(15,27,64,.28),transparent 34%),
+        linear-gradient(to bottom,#020613 0%,#050b1b 48%,#0a1022 100%);
 }
 .misuki-newyear-fireworks,.misuki-newyear-confetti{position:absolute;inset:0}
 .misuki-newyear-burst{
     position:absolute;
-    width:5px;
-    height:5px;
+    width:4px;
+    height:4px;
     border-radius:50%;
     color:#ffd166;
+    background:#fffbe8;
     box-shadow:
-      0 -42px 0 #ffd166, 21px -36px 0 #79a7ff,
-      36px -21px 0 #ff6b8a, 42px 0 0 #ffd166,
-      36px 21px 0 #79a7ff, 21px 36px 0 #ff6b8a,
-      0 42px 0 #ffd166, -21px 36px 0 #79a7ff,
-      -36px 21px 0 #ff6b8a, -42px 0 0 #ffd166,
-      -36px -21px 0 #79a7ff, -21px -36px 0 #ff6b8a;
+      0 -18px 0 #fff4bd, 5px -25px 0 #ffd166, 12px -34px 0 #79a7ff,
+      23px -42px 0 #ff6b8a, 34px -32px 0 #ffd166, 43px -18px 0 #79a7ff,
+      50px -4px 0 #fff4bd, 45px 12px 0 #ff6b8a, 35px 27px 0 #ffd166,
+      24px 39px 0 #79a7ff, 8px 48px 0 #ff6b8a, -8px 48px 0 #ffd166,
+      -24px 39px 0 #79a7ff, -35px 27px 0 #ff6b8a, -45px 12px 0 #ffd166,
+      -50px -4px 0 #79a7ff, -43px -18px 0 #fff4bd, -34px -32px 0 #ff6b8a,
+      -23px -42px 0 #ffd166, -12px -34px 0 #79a7ff, -5px -25px 0 #ff6b8a,
+      0 -33px 0 1px rgba(255,244,189,.7), 24px -24px 0 1px rgba(121,167,255,.62),
+      34px 0 0 1px rgba(255,107,138,.62), 24px 24px 0 1px rgba(255,209,102,.62),
+      0 34px 0 1px rgba(121,167,255,.62), -24px 24px 0 1px rgba(255,107,138,.62),
+      -34px 0 0 1px rgba(255,209,102,.62), -24px -24px 0 1px rgba(121,167,255,.62);
     animation:misuki-newyear-burst var(--burst-duration) cubic-bezier(.16,.84,.22,1) var(--burst-delay) infinite;
     opacity:0;
     transform-origin:center;
-    filter:drop-shadow(0 0 4px rgba(255,209,102,.72));
+    filter:drop-shadow(0 0 3px rgba(255,238,175,.85));
 }
 .misuki-newyear-burst::before{
     content:"";
     position:absolute;
-    left:2px;
-    top:3px;
+    left:1px;
+    top:2px;
     width:2px;
     height:calc(var(--launch-trail-factor, .88) * var(--misuki-scene-height-px, 100vh));
     border-radius:999px;
     background:linear-gradient(
         to top,
-        transparent 0%,
-        rgba(255,255,255,.18) 18%,
+        rgba(255,255,255,.04) 0%,
+        rgba(255,255,255,.2) 22%,
         rgba(255,255,255,.72) 72%,
         #fff4bd 100%
     );
@@ -500,40 +507,54 @@ body.theme-newyear .misuki-newyear-sky{
 .misuki-newyear-burst::after{
     content:"";
     position:absolute;
-    left:0;
-    top:0;
-    width:9px;
-    height:9px;
-    margin:-2px 0 0 -2px;
+    left:50%;
+    top:50%;
+    width:8px;
+    height:8px;
+    margin:-4px;
     border-radius:50%;
-    background:#fffbe8;
-    box-shadow:0 0 9px 2px rgba(255,220,130,.9);
-    animation:misuki-newyear-rocket-head var(--burst-duration) cubic-bezier(.2,.82,.22,1) var(--burst-delay) infinite;
+    background:#fff;
+    box-shadow:
+        0 0 7px 3px rgba(255,250,222,.95),
+        0 0 24px 10px rgba(255,211,91,.58),
+        0 0 65px 24px rgba(255,185,72,.24);
+    animation:misuki-newyear-rocket-head var(--burst-duration) cubic-bezier(.2,.82,.22,1) var(--burst-delay) infinite,
+              misuki-newyear-flash var(--burst-duration) ease-out var(--burst-delay) infinite;
 }
 @keyframes misuki-newyear-launch{
-    0%,4%{opacity:0;transform:scaleY(.03)}
-    9%{opacity:.18;transform:scaleY(.22)}
-    20%{opacity:.58;transform:scaleY(.62)}
-    31%{opacity:.88;transform:scaleY(.92)}
-    36%{opacity:.72;transform:scaleY(1)}
-    40%{opacity:.12;transform:scaleY(1)}
-    42%{opacity:0;transform:scaleY(1)}
+    0%,4%{opacity:0;transform:scaleY(.02);clip-path:inset(100% 0 0 0)}
+    9%{opacity:.2;transform:scaleY(.2);clip-path:inset(0 0 0 0)}
+    20%{opacity:.62;transform:scaleY(.58);clip-path:inset(0 0 0 0)}
+    31%{opacity:.92;transform:scaleY(.9);clip-path:inset(0 0 0 0)}
+    37%{opacity:.78;transform:scaleY(1);clip-path:inset(0 0 0 0)}
+    42%{opacity:.7;transform:scaleY(1);clip-path:inset(0 0 20% 0)}
+    47%{opacity:.55;transform:scaleY(1);clip-path:inset(0 0 42% 0)}
+    53%{opacity:.34;transform:scaleY(1);clip-path:inset(0 0 68% 0)}
+    59%{opacity:.12;transform:scaleY(1);clip-path:inset(0 0 88% 0)}
+    63%,100%{opacity:0;transform:scaleY(1);clip-path:inset(0 0 100% 0)}
 }
 @keyframes misuki-newyear-rocket-head{
-    0%,4%{opacity:0;transform:translateY(calc(var(--launch-travel, .56) * var(--misuki-scene-height-px, 100vh))) scale(.28)}
-    10%{opacity:.95;transform:translateY(calc(var(--launch-travel, .56) * var(--misuki-scene-height-px, 100vh) * .82)) scale(.58)}
-    22%{opacity:1;transform:translateY(calc(var(--launch-travel, .56) * var(--misuki-scene-height-px, 100vh) * .52)) scale(.78)}
-    34%{opacity:1;transform:translateY(calc(var(--launch-travel, .56) * var(--misuki-scene-height-px, 100vh) * .12)) scale(.92)}
+    0%,4%{opacity:0;transform:translateY(calc(var(--launch-travel, .56) * var(--misuki-scene-height-px, 100vh))) scale(.22)}
+    10%{opacity:.95;transform:translateY(calc(var(--launch-travel, .56) * var(--misuki-scene-height-px, 100vh) * .82)) scale(.5)}
+    22%{opacity:1;transform:translateY(calc(var(--launch-travel, .56) * var(--misuki-scene-height-px, 100vh) * .52)) scale(.7)}
+    34%{opacity:1;transform:translateY(calc(var(--launch-travel, .56) * var(--misuki-scene-height-px, 100vh) * .12)) scale(.88)}
     39%{opacity:1;transform:translateY(0) scale(.96)}
     41%{opacity:0;transform:translateY(0) scale(.45)}
 }
+@keyframes misuki-newyear-flash{
+    0%,39%{opacity:0;transform:scale(.1)}
+    42%{opacity:1;transform:scale(1.7)}
+    49%{opacity:.75;transform:scale(1.25)}
+    58%,100%{opacity:0;transform:scale(.9)}
+}
 @keyframes misuki-newyear-burst{
     0%,39%{opacity:0;transform:scale(.06)}
-    42%{opacity:.95;transform:scale(.18)}
-    48%{opacity:1;transform:scale(.72)}
-    58%{opacity:.92;transform:scale(1)}
-    72%{opacity:.58;transform:scale(1.08)}
-    100%{opacity:0;transform:scale(1.22)}
+    42%{opacity:1;transform:scale(.16)}
+    48%{opacity:1;transform:scale(.62)}
+    57%{opacity:.95;transform:scale(.9)}
+    70%{opacity:.72;transform:scale(1.04)}
+    86%{opacity:.38;transform:scale(1.12)}
+    100%{opacity:0;transform:scale(1.2)}
 }
 .misuki-newyear-confetti-piece{
     position:absolute;
