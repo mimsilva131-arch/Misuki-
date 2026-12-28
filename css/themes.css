@@ -15,7 +15,7 @@
     z-index:1;
     opacity:0;
     visibility:hidden;
-    transition:opacity .45s ease,height .16s ease-out;
+    transition:opacity .45s ease;
     contain:layout paint;
     will-change:height;
     --misuki-scene-height-px:100vh;
@@ -417,7 +417,7 @@ body.theme-halloween::before{background:radial-gradient(circle at 50% 20%,rgba(2
 .misuki-theme-particles{position:absolute;inset:0;z-index:2}
 .misuki-theme-particle{position:absolute;font-size:clamp(14px,2vw,25px);opacity:.72;text-shadow:0 0 12px currentColor;animation:misuki-theme-float var(--particle-duration) ease-in-out var(--particle-delay) infinite alternate}
 @keyframes misuki-theme-float{from{transform:translate3d(0,0,0) rotate(-5deg);opacity:.35}to{transform:translate3d(var(--particle-drift),-18px,0) rotate(8deg);opacity:.9}}
-.misuki-theme-scene{position:absolute;left:0;right:0;bottom:0;height:min(25vh,220px);z-index:1}
+.misuki-theme-scene{position:absolute;left:0;right:0;bottom:0;height:min(25vh,220px,var(--misuki-scene-height,100vh));z-index:1}
 .misuki-theme-ground{position:absolute;left:-5%;right:-5%;bottom:-35px;height:95px;border-radius:50% 50% 0 0;opacity:.48}
 .misuki-theme-orb{position:absolute;width:120px;height:120px;right:10%;bottom:35px;border-radius:50%;opacity:.13;box-shadow:0 0 70px 25px currentColor}
 body.theme-newyear .misuki-theme-particle{color:#ffd166}
