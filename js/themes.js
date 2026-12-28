@@ -230,8 +230,7 @@ function updateFestiveBranding(){
         }
     }
 
-    const faviconFile=FESTIVE_BRANDING[currentTheme]||"favicon.png";
-    const faviconHref="/assets/images/"+faviconFile+"?theme="+encodeURIComponent(currentTheme)+"&v=21";
+    const faviconHref="/favicon.ico?theme="+encodeURIComponent(currentTheme)+"&v=22";
 
     // Render the festive SVG into a real PNG data URL before assigning it.
     // This avoids browser favicon caching/SVG-favicon inconsistencies and
@@ -291,7 +290,7 @@ function updateFestiveBranding(){
 }
 
 let viewportBoundsFrame=0;
-function updateChristmasSceneBounds(){
+function updateThemeViewport(){
     if(viewportBoundsFrame) return;
     viewportBoundsFrame=window.requestAnimationFrame(()=>{
         viewportBoundsFrame=0;
@@ -334,7 +333,7 @@ function applyTheme(theme){
     for(const name of THEME_CLASSES) document.body.classList.toggle("theme-"+name,normalized===name);
     updateFestiveBranding();
     createScene();
-    updateChristmasSceneBounds();
+    updateThemeViewport();
     if(normalized==="halloween") startHalloweenEffects();
 }
 
@@ -350,11 +349,11 @@ async function refreshTheme(){
 function init(){
     refreshTheme();
     updateChristmasSceneBounds();
-    window.addEventListener("scroll",updateChristmasSceneBounds,{passive:true});
-    window.addEventListener("resize",updateChristmasSceneBounds);
+    window.addEventListener("scroll",updateThemeViewport,{passive:true});
+    window.addEventListener("resize",updateThemeViewport,{passive:true});
     if(window.visualViewport){
-        window.visualViewport.addEventListener("resize",updateChristmasSceneBounds,{passive:true});
-        window.visualViewport.addEventListener("scroll",updateChristmasSceneBounds,{passive:true});
+        window.visualViewport.addEventListener("resize",updateThemeViewport,{passive:true});
+        window.visualViewport.addEventListener("scroll",updateThemeViewport,{passive:true});
     }
     window.setInterval(refreshTheme,15000);
 }
