@@ -1,4 +1,4 @@
-const CACHE_NAME = "misuki-pwa-v39";
+const CACHE_NAME = "misuki-pwa-v40";
 const APP_SHELL = [
     "/manifest.json?v=33",
     "/assets/images/pwa-icon-192.png?v=5",
@@ -42,6 +42,22 @@ self.addEventListener("fetch", (event) => {
     const url = new URL(event.request.url);
     if (url.origin !== self.location.origin) return;
 
+    // The normal Misuki website must always come from the live server.
+    // In particular, never serve an old HTML/CSS/JS page from the PWA cache.
+    // The service worker remains responsible for installability/notifications,
+    // but it must not become a second website cache layer.
+    if (
+        url.pathname === "/" ||
+        url.pathname.startsWith("/css/") ||
+        url.pathname.startsWith("/js/") ||
+        url.pathname.startsWith("/static/") ||
+        url.pathname.startsWith("/assets/") ||
+        url.pathname === "/favicon.ico"
+    ) {
+        event.respondWith(fetch(event.request));
+        return;
+    }
+
     event.respondWith(
         fetch(event.request)
             .then((response) => {
@@ -52,9 +68,7 @@ self.addEventListener("fetch", (event) => {
                 return response;
             })
             .catch(() =>
-                caches.match(event.request).then((cached) =>
-                    cached || caches.match("/app")
-                )
+                caches.match(event.request).then((cached) => cached || Response.error())
             )
     );
 });
