@@ -375,6 +375,9 @@ async function refreshTheme(){
 }
 
 function init(){
+    const initialTheme=THEME_CLASSES.find(name=>document.body.classList.contains("theme-"+name))||"default";
+    if(initialTheme!=="default") applyTheme(initialTheme);
+    else updateFestiveBranding();
     refreshTheme();
     window.addEventListener("scroll",updateThemeViewport,{passive:true});
     window.addEventListener("resize",updateThemeViewport,{passive:true});
