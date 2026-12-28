@@ -628,7 +628,8 @@ body.theme-newyear .misuki-newyear-sky{
 .misuki-newyear-burst{transform:scale(calc(.72 + var(--burst-scale,1) * .32));}
 .misuki-newyear-ray{animation-duration:calc(var(--burst-duration) * var(--ray-fade,1));}
 @media(max-width:700px){.misuki-newyear-people{height:118px}.misuki-newyear-person{width:45px;height:112px}.misuki-newyear-person .person-head{left:16px;width:15px;height:15px}.misuki-newyear-person .person-body{left:9px;top:25px;width:28px;height:67px}.misuki-newyear-person .person-arm{top:31px;height:52px}}
-\n.misuki-newyear-scene{
+
+.misuki-newyear-scene{
     position:absolute;
     left:0;
     right:0;
