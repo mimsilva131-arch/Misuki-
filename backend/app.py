@@ -22,7 +22,10 @@ import psycopg2
 import psycopg2.extras
 from psycopg2.pool import ThreadedConnectionPool
 from database_manager import check_primary, get_connection as managed_database_connection, any_database_available, status as database_failover_status, prepare_backup_a_if_requested
+import theme_manager as _theme_manager
 from theme_manager import get_theme
+
+print(f"🎨 Theme manager loaded from: {_theme_manager.__file__}", flush=True)
 
 # Controlled one-shot failover snapshot for Test/maintenance validation.
 # It only runs when MISUKI_FORCE_BACKUP_A is explicitly enabled.
