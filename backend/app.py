@@ -10076,14 +10076,17 @@ def site_theme():
     """Return the current temporary public website theme."""
     try:
         state = get_theme()
+        theme = str(state.get("theme") or "default").strip().lower()
+        expires_at = state.get("expires_at")
+        print(f"🎨 Site theme API: theme={theme} expires_at={expires_at}", flush=True)
         return jsonify({
             "ok": True,
-            "theme": state.get("theme", "default"),
-            "expires_at": state.get("expires_at"),
+            "theme": theme,
+            "expires_at": expires_at,
         })
     except Exception as error:
-        print(f"⚠️ Site theme state error: {error}")
-        return jsonify({"ok": True, "theme": "default", "expires_at": None})
+        print(f"⚠️ Site theme state error: {type(error).__name__}: {error}", flush=True)
+        return jsonify({"ok": False, "theme": "default", "expires_at": None}), 503
 
 
 def _start_runtime():
