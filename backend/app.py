@@ -958,10 +958,16 @@ def static_files(filename):
 @app.route("/css/<path:filename>")
 def static_css(filename):
 
-    return send_from_directory(
+    response = send_from_directory(
         CSS_DIR,
         filename
     )
+
+    # Theme assets are cache-busted by the HTML query string, but also
+    # prevent an intermediary/browser from retaining an old response when
+    # the same asset URL is revisited.
+    response.headers["Cache-Control"] = "no-cache, must-revalidate"
+    return response
 
 
 # =========================================================
@@ -971,10 +977,12 @@ def static_css(filename):
 @app.route("/js/<path:filename>")
 def static_js(filename):
 
-    return send_from_directory(
+    response = send_from_directory(
         JS_DIR,
         filename
     )
+    response.headers["Cache-Control"] = "no-cache, must-revalidate"
+    return response
 
 
 # =========================================================
