@@ -687,3 +687,242 @@ body.theme-newyear .misuki-newyear-sky{
     .misuki-newyear-railing{bottom:48px;height:61px}
     .misuki-newyear-railing span{height:59px}
 }
+
+
+/* =========================================================
+   NEW YEAR — physically staged firework sequence
+   Launch -> trail retracts -> bright core -> falling particles
+   ========================================================= */
+
+.misuki-newyear-fireworks{
+    overflow:visible;
+    isolation:isolate;
+}
+
+.misuki-newyear-burst{
+    --launch-ratio:.37;
+    --firework-intensity:.85;
+    --firework-color:#ffd45e;
+    width:6px;
+    height:6px;
+    background:radial-gradient(circle,#fff 0 18%,#fffbe6 32%,var(--firework-color) 56%,transparent 78%);
+    box-shadow:
+        0 0 4px 2px rgba(255,255,255,.98),
+        0 0 13px 5px color-mix(in srgb,var(--firework-color) 82%,transparent),
+        0 0 32px 11px color-mix(in srgb,var(--firework-color) 30%,transparent);
+    animation:misuki-newyear-burst-cycle var(--burst-duration,7s) linear var(--burst-delay,0s) infinite;
+}
+
+.misuki-newyear-burst::before{
+    /*
+     * The trail is intentionally separate from the explosion. It reaches
+     * the burst point first and then retracts upward-to-downward, so there
+     * is no explosion while the trail is still visible.
+     */
+    height:calc(var(--launch-trail-factor,.88) * var(--misuki-scene-height-px,100vh));
+    opacity:0;
+    background:linear-gradient(to top,
+        rgba(255,255,255,0) 0%,
+        color-mix(in srgb,var(--firework-color) 18%,transparent) 25%,
+        color-mix(in srgb,var(--firework-color) 62%,transparent) 68%,
+        #fff 100%);
+    box-shadow:
+        0 0 4px color-mix(in srgb,var(--firework-color) 75%,transparent),
+        0 0 10px color-mix(in srgb,var(--firework-color) 38%,transparent);
+    animation:misuki-newyear-trail-staged var(--burst-duration,7s) linear var(--burst-delay,0s) infinite;
+}
+
+.misuki-newyear-burst::after{
+    width:15px;
+    height:15px;
+    margin:-7.5px;
+    background:radial-gradient(circle,
+        #fff 0 13%,
+        rgba(255,255,250,.98) 20%,
+        color-mix(in srgb,var(--firework-color) 86%,white) 40%,
+        color-mix(in srgb,var(--firework-color) 42%,transparent) 63%,
+        transparent 78%);
+    box-shadow:
+        0 0 8px 3px #fff,
+        0 0 24px 9px color-mix(in srgb,var(--firework-color) 76%,transparent),
+        0 0 60px 23px color-mix(in srgb,var(--firework-color) 30%,transparent);
+    opacity:0;
+    animation:misuki-newyear-core-staged var(--burst-duration,7s) linear var(--burst-delay,0s) infinite;
+}
+
+@keyframes misuki-newyear-burst-cycle{
+    0%,35%{opacity:0;transform:scale(calc(var(--burst-scale,1) * .03))}
+    36%,39%{opacity:1;transform:scale(calc(var(--burst-scale,1) * .18))}
+    41%{opacity:1;transform:scale(calc(var(--burst-scale,1) * .78))}
+    44%{opacity:1;transform:scale(var(--burst-scale,1))}
+    52%{opacity:.94;transform:scale(calc(var(--burst-scale,1) * 1.06))}
+    66%{opacity:.62;transform:scale(calc(var(--burst-scale,1) * 1.10))}
+    84%{opacity:.24;transform:scale(calc(var(--burst-scale,1) * 1.13))}
+    100%{opacity:0;transform:scale(calc(var(--burst-scale,1) * 1.16))}
+}
+
+@keyframes misuki-newyear-trail-staged{
+    0%,3%{opacity:0;transform:translateX(-50%) scaleY(.02);clip-path:inset(100% 0 0 0)}
+    7%{opacity:.18;transform:translateX(-50%) scaleY(.16);clip-path:inset(0 0 0 0)}
+    16%{opacity:.55;transform:translateX(-50%) scaleY(.45);clip-path:inset(0 0 0 0)}
+    28%{opacity:.94;transform:translateX(-50%) scaleY(.88);clip-path:inset(0 0 0 0)}
+    34%{opacity:1;transform:translateX(-50%) scaleY(1);clip-path:inset(0 0 0 0)}
+    37%{opacity:.9;transform:translateX(-50%) scaleY(1);clip-path:inset(0 0 13% 0)}
+    39%{opacity:.7;transform:translateX(-50%) scaleY(1);clip-path:inset(0 0 32% 0)}
+    41%{opacity:.42;transform:translateX(-50%) scaleY(1);clip-path:inset(0 0 58% 0)}
+    43%{opacity:.18;transform:translateX(-50%) scaleY(1);clip-path:inset(0 0 82% 0)}
+    44%{opacity:0;transform:translateX(-50%) scaleY(1);clip-path:inset(0 0 100% 0)}
+    100%{opacity:0;transform:translateX(-50%) scaleY(1);clip-path:inset(0 0 100% 0)}
+}
+
+@keyframes misuki-newyear-core-staged{
+    0%,38%{opacity:0;transform:scale(.04)}
+    39%{opacity:.35;transform:scale(.35)}
+    40.5%{opacity:1;transform:scale(1.7)}
+    42%{opacity:.96;transform:scale(1.15)}
+    44%{opacity:.7;transform:scale(.78)}
+    48%{opacity:.24;transform:scale(.55)}
+    53%,100%{opacity:0;transform:scale(.3)}
+}
+
+/* The rays begin only after the trail has disappeared. */
+.misuki-newyear-ray{
+    animation-name:misuki-newyear-ray-staged;
+    animation-duration:var(--burst-duration,7s);
+    animation-timing-function:cubic-bezier(.12,.72,.2,1);
+    animation-delay:calc(var(--burst-delay,0s) + var(--ray-delay,0s));
+    animation-iteration-count:infinite;
+}
+
+@keyframes misuki-newyear-ray-staged{
+    0%,42%{opacity:0;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,55px) * -1)) scaleY(.02)}
+    44%{opacity:.35;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,55px) * -.98)) scaleY(.28)}
+    48%{opacity:1;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,55px) * -1)) scaleY(.72)}
+    56%{opacity:.98;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,55px) * -1)) scaleY(1)}
+    68%{opacity:.72;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,55px) * -.98)) scaleY(1.02)}
+    82%{opacity:.36;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,55px) * -.94)) scaleY(.9)}
+    100%{opacity:0;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,55px) * -.88)) scaleY(.72)}
+}
+
+.misuki-newyear-fine-ray{
+    animation-name:misuki-newyear-fine-ray-staged;
+    animation-duration:var(--burst-duration,7s);
+    animation-delay:calc(var(--burst-delay,0s) + var(--ray-delay,0s));
+}
+
+@keyframes misuki-newyear-fine-ray-staged{
+    0%,44%{opacity:0;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,35px) * -1)) scaleY(.03)}
+    47%{opacity:.9;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,35px) * -1)) scaleY(.6)}
+    54%{opacity:.76;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,35px) * -1)) scaleY(1)}
+    70%{opacity:.42;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,35px) * -.98)) scaleY(.92)}
+    100%{opacity:0;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,35px) * -.86)) scaleY(.58)}
+}
+
+/* Individual burning particles: each one has a different distance,
+   delay, size, colour and falling trajectory. */
+.misuki-newyear-particle{
+    position:absolute;
+    left:50%;
+    top:50%;
+    width:var(--particle-size,2px);
+    height:var(--particle-size,2px);
+    margin:calc(var(--particle-size,2px) / -2);
+    border-radius:50%;
+    background:radial-gradient(circle,#fff 0 18%,var(--particle-color) 42%,transparent 78%);
+    box-shadow:
+        0 0 4px 1px var(--particle-color),
+        0 0 9px 2px color-mix(in srgb,var(--particle-color) 42%,transparent);
+    opacity:0;
+    z-index:6;
+    will-change:transform,opacity;
+    animation:misuki-newyear-particle-fall var(--particle-duration,1.3s) cubic-bezier(.15,.55,.25,1) calc(var(--burst-delay,0s) + var(--particle-delay,0s)) infinite;
+}
+
+.misuki-newyear-particle::after{
+    content:"";
+    position:absolute;
+    left:50%;
+    top:50%;
+    width:calc(var(--particle-size,2px) * 2.2);
+    height:calc(var(--particle-size,2px) * 2.2);
+    margin:calc(var(--particle-size,2px) * -1.1);
+    border-radius:50%;
+    background:radial-gradient(circle,#fff 0 18%,var(--particle-color) 42%,transparent 72%);
+    opacity:.7;
+    animation:misuki-newyear-particle-twinkle .42s ease-in-out infinite alternate;
+}
+
+@keyframes misuki-newyear-particle-fall{
+    0%,38%{
+        opacity:0;
+        transform:translate3d(0,0,0) scale(.05);
+    }
+    43%{
+        opacity:.9;
+        transform:translate3d(0,0,0) scale(.72);
+    }
+    48%{
+        opacity:1;
+        transform:translate3d(var(--p-x1),var(--p-y1),0) scale(1);
+    }
+    62%{
+        opacity:.86;
+        transform:translate3d(var(--p-x2),var(--p-y2),0) scale(.88);
+    }
+    78%{
+        opacity:.48;
+        transform:translate3d(var(--p-x3),var(--p-y3),0) scale(.72);
+    }
+    100%{
+        opacity:0;
+        transform:translate3d(calc(var(--p-x3) * 1.06),calc(var(--p-y3) + 22px),0) scale(.28);
+    }
+}
+
+@keyframes misuki-newyear-particle-twinkle{
+    from{opacity:.25;transform:scale(.7)}
+    to{opacity:.9;transform:scale(1.35)}
+}
+
+/* Each burst gets its own light spill. Stronger fireworks light the crowd
+   more strongly; the spill peaks during the actual explosion and then fades. */
+.misuki-newyear-light-spill{
+    position:absolute;
+    width:var(--spill-size,200px);
+    height:var(--spill-size,200px);
+    margin:calc(var(--spill-size,200px) / -2);
+    border-radius:50%;
+    pointer-events:none;
+    z-index:7;
+    background:radial-gradient(circle,
+        color-mix(in srgb,var(--spill-color) 42%,white) 0%,
+        color-mix(in srgb,var(--spill-color) 20%,transparent) 24%,
+        color-mix(in srgb,var(--spill-color) 8%,transparent) 48%,
+        transparent 72%);
+    mix-blend-mode:screen;
+    opacity:0;
+    filter:blur(8px);
+    animation:misuki-newyear-light-spill var(--spill-duration,3s) ease-out var(--spill-delay,2.7s) infinite;
+}
+
+@keyframes misuki-newyear-light-spill{
+    0%{opacity:0;transform:scale(.2)}
+    18%{opacity:calc(var(--spill-strength,.5) * .7);transform:scale(.55)}
+    32%{opacity:var(--spill-strength,.5);transform:scale(1)}
+    55%{opacity:calc(var(--spill-strength,.5) * .5);transform:scale(1.12)}
+    100%{opacity:0;transform:scale(1.28)}
+}
+
+@media(max-width:700px){
+    .misuki-newyear-particle{
+        box-shadow:0 0 3px 1px var(--particle-color);
+    }
+    .misuki-newyear-light-spill{
+        filter:blur(6px);
+    }
+}
+
+@media(prefers-reduced-motion:reduce){
+    .misuki-newyear-particle,
+    .misuki-newyear-light-spill{animation:none}
+}
