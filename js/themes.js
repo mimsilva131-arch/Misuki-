@@ -45,173 +45,318 @@ function createScene(){
     if(currentTheme==="newyear"){
         layer.innerHTML=
             '<div class="misuki-newyear-sky" aria-hidden="true"></div>'+
-            '<div class="misuki-newyear-fireworks" aria-hidden="true"></div>'+
-            '<div class="misuki-newyear-confetti" aria-hidden="true"></div>'+
+            '<canvas class="misuki-newyear-canvas" aria-hidden="true"></canvas>'+
             '<div class="misuki-newyear-scene" aria-hidden="true">'+
             '<div class="misuki-newyear-glow"></div>'+
             '<div class="misuki-newyear-year">2027</div>'+
             '<div class="misuki-newyear-ground"></div>'+
             '</div>';
 
-        const fireworks=layer.querySelector(".misuki-newyear-fireworks");
+        const canvas=layer.querySelector(".misuki-newyear-canvas");
+        const ctx=canvas.getContext("2d");
         const mobile=window.innerWidth<700;
-        const bursts=mobile?4:8;
-        const huePalette=[
-            "#ffd45e","#8eb2ff","#ff718e","#fff1b0",
-            "#7ee8fa","#f6f7ff","#ff9f4a","#b99cff"
-        ];
+        const palette=["#ffd45e","#8eb2ff","#ff718e","#fff1b0","#7ee8fa","#f6f7ff","#ff9f4a","#b99cff"];
+        const people=[];
+        const fireworks=[];
+        let raf=0;
+        let last=performance.now();
+        let nextLaunch=0;
 
-        for(let i=0;i<bursts;i++){
-            const burst=document.createElement("span");
-            burst.className="misuki-newyear-burst";
+        const resize=()=>{
+            const dpr=Math.min(window.devicePixelRatio||1,2);
+            const w=Math.max(1,layer.clientWidth);
+            const h=Math.max(1,layer.clientHeight);
+            canvas.width=Math.round(w*dpr);
+            canvas.height=Math.round(h*dpr);
+            canvas.style.width=w+"px";
+            canvas.style.height=h+"px";
+            ctx.setTransform(dpr,0,0,dpr,0,0);
+        };
+        resize();
 
-            const burstTop=9+Math.random()*47;
-            const burstLeft=7+Math.random()*86;
-            const burstDuration=5.8+Math.random()*2.9;
-            const launchRatio=.31+Math.random()*.11;
-            const burstColor=huePalette[Math.floor(Math.random()*huePalette.length)];
-            const burstSize=(mobile ? .74 : .92)+Math.random()*.52;
-            const intensity=.72+Math.random()*.28;
+        const rand=(a,b)=>a+Math.random()*(b-a);
+        const choose=a=>a[Math.floor(Math.random()*a.length)];
 
-            burst.style.left=burstLeft.toFixed(2)+"%";
-            burst.style.top=burstTop.toFixed(2)+"%";
-            burst.style.setProperty("--burst-delay",(Math.random()*5.4-5.4).toFixed(2)+"s");
-            burst.style.setProperty("--burst-duration",burstDuration.toFixed(2)+"s");
-            burst.style.setProperty("--launch-ratio",launchRatio.toFixed(3));
-            burst.style.setProperty("--launch-travel",Math.max(.08,1-(burstTop/100)).toFixed(3));
-            burst.style.setProperty("--launch-trail-factor",Math.max(.08,1-(burstTop/100)-.015).toFixed(3));
-            burst.style.setProperty("--firework-color",burstColor);
-            burst.style.setProperty("--firework-intensity",intensity.toFixed(2));
-            burst.style.setProperty("--burst-scale",burstSize.toFixed(2));
-
-            /*
-             * One complete cycle is deliberately staged:
-             * 1) rocket/trail rises;
-             * 2) the trail retracts from bottom to top;
-             * 3) the bright core/ball flashes;
-             * 4) sparks leave the core, curve down under gravity and fade.
-             */
-            const rayCount=mobile?18+Math.floor(Math.random()*5):24+Math.floor(Math.random()*7);
-            for(let r=0;r<rayCount;r++){
-                const ray=document.createElement("span");
-                ray.className="misuki-newyear-ray";
-                const angle=(360/rayCount)*r+(Math.random()*5-2.5);
-                const length=(mobile?35:50)+Math.random()*(mobile?45:82);
-                ray.style.setProperty("--ray-angle",angle.toFixed(2)+"deg");
-                ray.style.setProperty("--ray-length",length.toFixed(1)+"px");
-                ray.style.setProperty("--ray-width",(Math.random()<.84?1.35+Math.random()*.75:2.2+Math.random()*1.1)+"px");
-                ray.style.setProperty("--spark-size",(Math.random()*2.4+2.4).toFixed(1)+"px");
-                ray.style.setProperty("--ray-color",huePalette[Math.floor(Math.random()*huePalette.length)]);
-                ray.style.setProperty("--ray-delay",(Math.random()*.16).toFixed(3)+"s");
-                ray.style.setProperty("--ray-fade",(0.82+Math.random()*.72).toFixed(2));
-                burst.appendChild(ray);
+        function makePeople(){
+            const count=mobile?9:15;
+            for(let i=0;i<count;i++){
+                people.push({
+                    x:rand(-20,canvas.clientWidth+20),
+                    scale:rand(mobile?.62:.72,mobile? .9:1.16),
+                    lean:rand(-.055,.055),
+                    height:rand(.9,1.12),
+                    shoulder:rand(.88,1.14),
+                    pose:Math.random(),
+                    armPose:Math.random(),
+                    phone:Math.random()<.22,
+                    foreground:Math.random()<.28
+                });
             }
+            people.sort((a,b)=>a.scale-b.scale);
+        }
 
-            const fineCount=mobile?12+Math.floor(Math.random()*5):18+Math.floor(Math.random()*7);
-            for(let r=0;r<fineCount;r++){
-                const spark=document.createElement("span");
-                spark.className="misuki-newyear-fine-ray";
-                const angle=Math.random()*360;
-                const length=(mobile?24:36)+Math.random()*(mobile?34:58);
-                spark.style.setProperty("--ray-angle",angle.toFixed(2)+"deg");
-                spark.style.setProperty("--ray-length",length.toFixed(1)+"px");
-                spark.style.setProperty("--spark-size",(Math.random()*1.8+1.6).toFixed(1)+"px");
-                spark.style.setProperty("--ray-color",huePalette[Math.floor(Math.random()*huePalette.length)]);
-                spark.style.setProperty("--ray-delay",(0.08+Math.random()*.28).toFixed(3)+"s");
-                burst.appendChild(spark);
-            }
-
-            /*
-             * Fine particles start exactly at the exploding core. Their
-             * second/third positions are generated independently so every
-             * particle has its own direction, speed, distance and fall.
-             */
-            const particleCount=mobile?12+Math.floor(Math.random()*5):18+Math.floor(Math.random()*7);
-            for(let p=0;p<particleCount;p++){
-                const particle=document.createElement("span");
-                particle.className="misuki-newyear-particle";
-
+        function makeFirework(){
+            const w=canvas.clientWidth,h=canvas.clientHeight;
+            const targetY=rand(h*.12,h*.52);
+            const startX=rand(w*.08,w*.92);
+            const targetX=startX+rand(-w*.16,w*.16);
+            const launchDuration=rand(650,1050);
+            const retractDuration=rand(130,220);
+            const shellDelay=rand(40,90);
+            const color=choose(palette);
+            const count=mobile?rand(48,72):rand(72,112);
+            const sparks=[];
+            const shellType=Math.random();
+            for(let i=0;i<count;i++){
                 const angle=Math.random()*Math.PI*2;
-                // Realistic shell-star physics: an initial radial velocity is
-                // progressively bent downward by gravity.  The positions below
-                // are samples of x=vx*t and y=vy*t+0.5*g*t², rather than a
-                // straight random path, so every burning star follows a real
-                // ballistic arc after the shell breaks.
-                const speed=(mobile?105:145)+Math.random()*(mobile?95:150);
-                const vx=Math.cos(angle)*speed;
-                const vy=Math.sin(angle)*speed;
-                const gravity=70+Math.random()*55;
-                const t1=.22+Math.random()*.08;
-                const t2=.48+Math.random()*.12;
-                const t3=.78+Math.random()*.16;
-                const ballistic=(t)=>({x:vx*t,y:vy*t+0.5*gravity*t*t});
-                const a1=ballistic(t1), a2=ballistic(t2), a3=ballistic(t3);
-                const x1=a1.x, y1=a1.y;
-                const x2=a2.x, y2=a2.y;
-                const x3=a3.x, y3=a3.y;
-                const particleDuration=.9+Math.random()*1.15;
-                const particleDelay=.03+Math.random()*.34;
+                let speed=rand(mobile?120:155,mobile?235:315);
+                if(shellType<.18) speed*=rand(.72,1.02);
+                const gravity=rand(85,145);
+                sparks.push({
+                    angle,speed,
+                    vx:Math.cos(angle)*speed,
+                    vy:Math.sin(angle)*speed,
+                    gravity,
+                    size:rand(.75,2.25),
+                    color:Math.random()<.76?color:choose(palette),
+                    life:rand(.8,1.65),
+                    delay:rand(0,.075),
+                    twinkle:rand(0,8),
+                    drag:rand(.985,.998)
+                });
+            }
+            fireworks.push({
+                x:startX,y:h+18,targetX,targetY,
+                startX,startY:h+18,
+                launchDuration,retractDuration,shellDelay,
+                age:0,phase:"launch",color,
+                trail:[],
+                sparks,
+                flash:0,
+                shellType
+            });
+        }
 
-                particle.style.setProperty("--p-x1",x1.toFixed(1)+"px");
-                particle.style.setProperty("--p-y1",y1.toFixed(1)+"px");
-                particle.style.setProperty("--p-x2",x2.toFixed(1)+"px");
-                particle.style.setProperty("--p-y2",y2.toFixed(1)+"px");
-                particle.style.setProperty("--p-x3",x3.toFixed(1)+"px");
-                particle.style.setProperty("--p-y3",y3.toFixed(1)+"px");
-                particle.style.setProperty("--particle-duration",particleDuration.toFixed(2)+"s");
-                particle.style.setProperty("--particle-delay",(particleDelay).toFixed(2)+"s");
-                particle.style.setProperty("--particle-size",(Math.random()*2.4+1.4).toFixed(1)+"px");
-                particle.style.setProperty("--particle-color",huePalette[Math.floor(Math.random()*huePalette.length)]);
-                particle.style.setProperty("--particle-blink",(Math.random()*.28).toFixed(2));
-                burst.appendChild(particle);
+        function drawPerson(p,light){
+            const x=p.x, base=canvas.clientHeight+10;
+            const s=p.scale, H=132*p.height*s, w=34*p.shoulder*s;
+            ctx.save();
+            ctx.translate(x,base);
+            ctx.rotate(p.lean);
+            const glow=Math.min(.26,light*.22);
+            ctx.fillStyle="rgba(255,215,135,"+(.015+glow*.42)+")";
+            ctx.shadowBlur=light*14;
+            ctx.shadowColor="rgba(255,204,100,.9)";
+
+            // Organic human silhouette: head, neck, curved torso, articulated arms and legs.
+            ctx.beginPath();
+            ctx.arc(0,-H+13*s,9*s,0,Math.PI*2);
+            ctx.fill();
+            ctx.fillStyle="#020306";
+            ctx.shadowBlur=0;
+            ctx.beginPath();
+            ctx.roundRect(-5*s,-H+22*s,10*s,11*s,3*s);
+            ctx.fill();
+
+            const shoulderY=-H+31*s;
+            const hipY=-H+88*s;
+            ctx.beginPath();
+            ctx.moveTo(-w*.38,shoulderY);
+            ctx.quadraticCurveTo(-w*.55,-H+55*s,-w*.30,hipY);
+            ctx.quadraticCurveTo(0,hipY+7*s,w*.30,hipY);
+            ctx.quadraticCurveTo(w*.55,-H+55*s,w*.38,shoulderY);
+            ctx.quadraticCurveTo(0,-H+25*s,-w*.38,shoulderY);
+            ctx.fill();
+
+            const armL=p.armPose<.34?-58:(p.armPose<.67?18:42);
+            const armR=p.pose<.3?62:(p.pose<.62?-24:-58);
+            ctx.lineCap="round";
+            ctx.lineWidth=Math.max(5,6*s);
+            ctx.strokeStyle="#020306";
+            ctx.beginPath();
+            ctx.moveTo(-w*.34,shoulderY+5*s);
+            ctx.lineTo(-w*.58,shoulderY+31*s);
+            ctx.lineTo(-w*.48+Math.sin(armL*Math.PI/180)*18*s,shoulderY+54*s+Math.cos(armL*Math.PI/180)*8*s);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(w*.34,shoulderY+5*s);
+            ctx.lineTo(w*.58,shoulderY+30*s);
+            ctx.lineTo(w*.48+Math.sin(armR*Math.PI/180)*18*s,shoulderY+53*s+Math.cos(armR*Math.PI/180)*8*s);
+            ctx.stroke();
+
+            ctx.lineWidth=Math.max(6,7*s);
+            ctx.beginPath();
+            ctx.moveTo(-w*.17,hipY);
+            ctx.lineTo(-w*.20,-8*s);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(w*.17,hipY);
+            ctx.lineTo(w*.21,-8*s);
+            ctx.stroke();
+
+            if(p.phone){
+                ctx.fillStyle="rgba(255,244,190,"+Math.max(.35,light)+")";
+                ctx.shadowBlur=8;
+                ctx.shadowColor="#ffd86b";
+                ctx.fillRect(w*.62,shoulderY+25*s,3*s,8*s);
+                ctx.shadowBlur=0;
             }
 
-            const launchHead=document.createElement("span");
-            launchHead.className="misuki-newyear-launch-head";
-            burst.appendChild(launchHead);
-
-            const spill=document.createElement("span");
-            spill.className="misuki-newyear-light-spill";
-            spill.style.setProperty("--spill-color",burstColor);
-            spill.style.setProperty("--spill-size",(120+Math.random()*210).toFixed(0)+"px");
-            spill.style.setProperty("--spill-strength",(0.28+intensity*.36).toFixed(2));
-                        spill.style.left=burstLeft.toFixed(2)+"%";
-            spill.style.top=burstTop.toFixed(2)+"%";
-            fireworks.appendChild(spill);
-
-            fireworks.appendChild(burst);
+            // Light only touches the side facing the active fireworks.
+            if(light>.08){
+                const grad=ctx.createLinearGradient(-w,0,w,0);
+                grad.addColorStop(.45,"rgba(255,218,140,0)");
+                grad.addColorStop(.78,"rgba(255,218,140,"+(light*.16)+")");
+                grad.addColorStop(1,"rgba(255,239,190,"+(light*.24)+")");
+                ctx.fillStyle=grad;
+                ctx.beginPath();
+                ctx.ellipse(w*.18,-H*.48,w*.52,H*.52,0,0,Math.PI*2);
+                ctx.fill();
+            }
+            ctx.restore();
         }
 
-        const crowd=document.createElement("div");
-        crowd.className="misuki-newyear-crowd";
-        crowd.innerHTML=
-            '<div class="misuki-newyear-sea"></div>'+
-            '<div class="misuki-newyear-boats"><i></i><i></i><i></i></div>'+
-            '<div class="misuki-newyear-railing"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>'+
-            '<div class="misuki-newyear-people"></div>';
-        layer.querySelector(".misuki-newyear-scene").appendChild(crowd);
-
-        const people=crowd.querySelector(".misuki-newyear-people");
-        const objects=["phone","bottle","flag","phone","none","cup","none","phone"];
-        const count=mobile?6:9;
-        for(let p=0;p<count;p++){
-            const person=document.createElement("span");
-            person.className="misuki-newyear-person";
-            person.style.left=(3+p*(94/(count-1))+Math.random()*2.5-1.25)+"%";
-            person.style.setProperty("--person-scale",(mobile ? .66 : .78)+Math.random()*.32);
-            person.style.setProperty("--person-width",(0.86+Math.random()*.28).toFixed(2));
-            person.style.setProperty("--person-head-scale",(0.90+Math.random()*.18).toFixed(2));
-            person.style.setProperty("--person-delay",(Math.random()*1.5).toFixed(2)+"s");
-            person.innerHTML=
-                '<i class="person-head"></i>'+
-                '<i class="person-hair"></i>'+
-                '<i class="person-neck"></i>'+
-                '<i class="person-body"></i>'+
-                '<i class="person-arm left"></i><i class="person-arm right"></i>'+
-                '<i class="person-leg left"></i><i class="person-leg right"></i>'+
-                '<i class="person-object '+objects[p%objects.length]+'"></i>';
-            people.appendChild(person);
+        function drawRocket(f){
+            ctx.save();
+            ctx.fillStyle=f.color;
+            ctx.shadowBlur=12;
+            ctx.shadowColor=f.color;
+            ctx.beginPath();
+            ctx.arc(f.x,f.y,2.4,0,Math.PI*2);
+            ctx.fill();
+            ctx.shadowBlur=0;
+            const trail=f.trail;
+            for(let i=trail.length-1;i>=0;i--){
+                const t=trail[i];
+                const a=t.a;
+                ctx.fillStyle="rgba(255,238,178,"+a+")";
+                ctx.beginPath();
+                ctx.arc(t.x,t.y,rand(.65,1.5),0,Math.PI*2);
+                ctx.fill();
+            }
+            ctx.restore();
         }
+
+        function updateFirework(f,dt){
+            f.age+=dt;
+            if(f.phase==="launch"){
+                const q=Math.min(1,f.age/f.launchDuration);
+                const eased=1-Math.pow(1-q,2.2);
+                f.x=f.startX+(f.targetX-f.startX)*eased;
+                f.y=f.startY+(f.targetY-f.startY)*eased;
+                const prev=f.trail[0];
+                f.trail.unshift({x:f.x+rand(-.7,.7),y:f.y+rand(1,3),a:rand(.42,.95)});
+                if(f.trail.length>34) f.trail.pop();
+                for(let i=0;i<f.trail.length;i++) f.trail[i].a*=.965;
+                if(q>=1){
+                    f.phase="retract";
+                    f.age=0;
+                }
+            }else if(f.phase==="retract"){
+                f.x=f.targetX; f.y=f.targetY;
+                const q=Math.min(1,f.age/f.retractDuration);
+                // The visible trail is erased from the ground upward.
+                const keep=Math.floor(f.trail.length*(1-q));
+                f.trail.length=Math.max(0,keep);
+                if(q>=1){ f.phase="flash"; f.age=0; }
+            }else if(f.phase==="flash"){
+                f.flash=Math.max(0,1-f.age/110);
+                if(f.age>=f.shellDelay){ f.phase="explode"; f.age=0; }
+            }else if(f.phase==="explode"){
+                f.flash=Math.max(0,1-f.age/130);
+                for(const s of f.sparks){
+                    if(f.age*0.001<s.delay) continue;
+                    const t=Math.max(0,f.age*.001-s.delay);
+                    s.x=f.vx? s.vx*t : s.vx*t;
+                    s.y=s.vy*t+.5*s.gravity*t*t;
+                    s.alpha=Math.max(0,1-t/s.life);
+                    s.x*=Math.pow(s.drag,t*60);
+                    s.y*=Math.pow(s.drag,t*60);
+                }
+                if(f.age>Math.max(...f.sparks.map(s=>s.life))*1000+120) f.phase="done";
+            }
+        }
+
+        function drawFirework(f){
+            if(f.phase==="launch"||f.phase==="retract"){
+                drawRocket(f);
+                return;
+            }
+            if(f.phase==="flash"){
+                ctx.save();
+                const g=ctx.createRadialGradient(f.x,f.y,0,f.x,f.y,80);
+                g.addColorStop(0,"rgba(255,255,255,"+f.flash+")");
+                g.addColorStop(.12,"rgba(255,220,130,"+(f.flash*.65)+")");
+                g.addColorStop(1,"rgba(255,190,70,0)");
+                ctx.fillStyle=g;
+                ctx.beginPath();ctx.arc(f.x,f.y,80,0,Math.PI*2);ctx.fill();
+                ctx.restore();
+                return;
+            }
+            if(f.phase!=="explode") return;
+            ctx.save();
+            for(const s of f.sparks){
+                if(!s.alpha) continue;
+                const x=f.x+s.x,y=f.y+s.y;
+                const blink=.72+.28*Math.sin(f.age*.018+s.twinkle);
+                ctx.globalAlpha=s.alpha*blink;
+                ctx.fillStyle=s.color;
+                ctx.shadowBlur=5;
+                ctx.shadowColor=s.color;
+                ctx.beginPath();
+                ctx.arc(x,y,s.size,0,Math.PI*2);
+                ctx.fill();
+            }
+            ctx.restore();
+            if(f.flash>0){
+                ctx.save();
+                ctx.globalAlpha=f.flash*.32;
+                ctx.fillStyle="#fff7d6";
+                ctx.beginPath();ctx.arc(f.x,f.y,20+f.flash*30,0,Math.PI*2);ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        function frame(now){
+            if(!document.body.classList.contains("theme-newyear") || !document.body.contains(canvas)){
+                cancelAnimationFrame(raf); return;
+            }
+            const dt=Math.min(34,now-last); last=now;
+            const w=canvas.clientWidth,h=canvas.clientHeight;
+            ctx.clearRect(0,0,w,h);
+
+            if(now>=nextLaunch){
+                makeFirework();
+                if(Math.random()<.28) setTimeout(()=>{if(document.body.classList.contains("theme-newyear")) makeFirework()},rand(90,240));
+                nextLaunch=now+rand(850,1650);
+            }
+
+            let lightX=0,lightY=0,maxLight=0;
+            for(let i=fireworks.length-1;i>=0;i--){
+                const f=fireworks[i];
+                updateFirework(f,dt);
+                drawFirework(f);
+                if(f.phase==="flash"||f.phase==="explode"){
+                    const l=f.flash>0?f.flash:Math.max(0,1-f.age/900);
+                    if(l>maxLight){maxLight=l;lightX=f.x;lightY=f.y;}
+                }
+                if(f.phase==="done") fireworks.splice(i,1);
+            }
+
+            const lightStrength=maxLight;
+            for(const p of people){
+                const dx=(p.x-lightX);
+                const dy=(h-20)-lightY;
+                const distance=Math.sqrt(dx*dx+dy*dy);
+                const local=lightStrength*Math.max(0,1-distance/(w*.72));
+                drawPerson(p,local);
+            }
+            raf=requestAnimationFrame(frame);
+        }
+
+        makePeople();
+        nextLaunch=performance.now()+rand(350,800);
+        raf=requestAnimationFrame(frame);
         return;
     }
 
