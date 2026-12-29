@@ -89,4 +89,6 @@ jobs:
           latencies = [r[1] for r in all_results]
           print(f"\nTOTAL: {total} requests; {ok} successful; {total-ok} errors; "
                 f"avg={statistics.mean(latencies):.0f}ms; max={max(latencies):.0f}ms")
+
+          # Keep this workflow intentionally bounded: it is a capacity check, not a stress/DoS test.
           PY
