@@ -1015,3 +1015,29 @@ body.theme-newyear .misuki-newyear-sky{
         margin:-3px;
     }
 }
+
+
+/* =========================================================
+   NEW YEAR 2027 — canvas scene override
+   The old DOM particle system is intentionally disabled: the canvas owns
+   the complete launch -> retract -> flash -> explosion -> fall sequence.
+   ========================================================= */
+body.theme-newyear .misuki-newyear-fireworks{display:none!important}
+body.theme-newyear .misuki-newyear-canvas{
+    position:absolute;
+    inset:0;
+    width:100%;
+    height:100%;
+    display:block;
+    z-index:10;
+    pointer-events:none;
+}
+body.theme-newyear .misuki-newyear-scene{z-index:11}
+body.theme-newyear .misuki-newyear-year{
+    position:absolute;
+    z-index:12;
+    pointer-events:none;
+}
+@media(prefers-reduced-motion:reduce){
+    body.theme-newyear .misuki-newyear-canvas{display:none}
+}
