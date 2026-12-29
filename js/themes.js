@@ -78,6 +78,8 @@ function createScene(){
             burst.style.setProperty("--burst-delay",(Math.random()*5.4-5.4).toFixed(2)+"s");
             burst.style.setProperty("--burst-duration",burstDuration.toFixed(2)+"s");
             burst.style.setProperty("--launch-ratio",launchRatio.toFixed(3));
+            burst.style.setProperty("--launch-travel",Math.max(.08,1-(burstTop/100)).toFixed(3));
+            burst.style.setProperty("--launch-trail-factor",Math.max(.08,1-(burstTop/100)-.015).toFixed(3));
             burst.style.setProperty("--firework-color",burstColor);
             burst.style.setProperty("--firework-intensity",intensity.toFixed(2));
             burst.style.setProperty("--burst-scale",burstSize.toFixed(2));
@@ -155,6 +157,10 @@ function createScene(){
                 particle.style.setProperty("--particle-blink",(Math.random()*.28).toFixed(2));
                 burst.appendChild(particle);
             }
+
+            const launchHead=document.createElement("span");
+            launchHead.className="misuki-newyear-launch-head";
+            burst.appendChild(launchHead);
 
             const spill=document.createElement("span");
             spill.className="misuki-newyear-light-spill";
