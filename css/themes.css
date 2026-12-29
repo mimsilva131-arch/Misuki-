@@ -377,3 +377,313 @@ body.theme-newyear .misuki-newyear-sky{
     .misuki-newyear-year{bottom:24px;font-size:clamp(54px,18vw,92px)}
 }
 @media(prefers-reduced-motion:reduce){.misuki-newyear-burst,.misuki-newyear-confetti-piece{animation:none}}
+
+/* =========================================================
+   NEW YEAR — high-detail fireworks and waterfront silhouettes
+   ========================================================= */
+
+.misuki-newyear-burst{
+    width:5px;
+    height:5px;
+    background:radial-gradient(circle,#fff 0 24%,#fff8d8 38%,rgba(255,215,95,.9) 58%,rgba(255,170,45,0) 100%);
+    box-shadow:
+        0 0 4px 2px rgba(255,255,255,.98),
+        0 0 12px 4px rgba(255,213,94,.85),
+        0 0 30px 10px rgba(255,172,46,.30),
+        0 0 75px 24px rgba(255,188,55,.12);
+}
+
+.misuki-newyear-burst::before{
+    width:2px;
+    background:
+        linear-gradient(to top,
+            rgba(255,255,255,0) 0%,
+            rgba(255,220,130,.18) 30%,
+            rgba(255,236,178,.68) 68%,
+            rgba(255,255,250,.98) 100%);
+    box-shadow:
+        0 0 4px rgba(255,224,142,.8),
+        0 0 9px rgba(255,193,65,.4);
+}
+
+.misuki-newyear-burst::after{
+    width:12px;
+    height:12px;
+    margin:-6px;
+    background:radial-gradient(circle,#fff 0 18%,rgba(255,249,221,.95) 24%,rgba(255,210,91,.62) 44%,rgba(255,157,40,.16) 66%,transparent 75%);
+    box-shadow:
+        0 0 7px 3px rgba(255,255,240,.98),
+        0 0 20px 8px rgba(255,220,105,.72),
+        0 0 48px 18px rgba(255,160,40,.28);
+}
+
+.misuki-newyear-ray{
+    height:var(--ray-length,55px);
+    border-radius:999px;
+    background:linear-gradient(to top,
+        rgba(255,255,255,.98) 0%,
+        var(--ray-color) 20%,
+        rgba(255,255,255,.58) 55%,
+        rgba(255,255,255,0) 100%);
+    box-shadow:
+        0 0 3px var(--ray-color),
+        0 0 8px rgba(255,236,165,.35);
+}
+
+.misuki-newyear-ray::after{
+    width:var(--spark-size,4px);
+    height:var(--spark-size,4px);
+    background:radial-gradient(circle,#fff 0 25%,var(--ray-color) 45%,transparent 75%);
+    box-shadow:0 0 7px 2px var(--ray-color);
+}
+
+.misuki-newyear-fine-ray{
+    position:absolute;
+    left:50%;
+    top:50%;
+    width:1px;
+    height:var(--ray-length,35px);
+    margin-left:-.5px;
+    border-radius:999px;
+    transform-origin:50% 100%;
+    transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,35px) * -1)) scaleY(.1);
+    background:linear-gradient(to top,rgba(255,255,255,.9),var(--ray-color),transparent);
+    box-shadow:0 0 5px var(--ray-color);
+    opacity:0;
+    animation:misuki-newyear-fine-ray var(--burst-duration,6s) ease-out calc(var(--burst-delay,0s) + var(--ray-delay,0s)) infinite;
+}
+.misuki-newyear-fine-ray::after{
+    content:"";
+    position:absolute;
+    left:50%;
+    top:-2px;
+    width:var(--spark-size,2px);
+    height:var(--spark-size,2px);
+    margin-left:calc(var(--spark-size,2px) / -2);
+    border-radius:50%;
+    background:#fff;
+    box-shadow:0 0 5px 1px var(--ray-color);
+}
+@keyframes misuki-newyear-fine-ray{
+    0%,43%{opacity:0;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,35px) * -1)) scaleY(.05)}
+    48%{opacity:.95;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,35px) * -1)) scaleY(.65)}
+    58%{opacity:.72;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,35px) * -1)) scaleY(1)}
+    74%{opacity:.38;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,35px) * -1)) scaleY(.92)}
+    100%{opacity:0;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,35px) * -1)) scaleY(.62)}
+}
+
+/* The promenade is a real layered structure rather than six isolated posts. */
+.misuki-newyear-railing{
+    left:-3%;
+    right:-3%;
+    bottom:55px;
+    height:78px;
+    z-index:12;
+    filter:drop-shadow(0 -2px 3px rgba(255,210,110,.08));
+}
+.misuki-newyear-railing::before{
+    left:0;
+    right:0;
+    bottom:8px;
+    height:4px;
+    background:linear-gradient(to right,#080d12,#202a31 25%,#0a1117 50%,#202a31 75%,#080d12);
+    box-shadow:
+        0 -24px 0 -1px rgba(13,20,27,.96),
+        0 -25px 0 0 rgba(255,255,255,.035),
+        0 -48px 0 -1px rgba(13,20,27,.82);
+}
+.misuki-newyear-railing::after{
+    content:"";
+    position:absolute;
+    left:-2%;
+    right:-2%;
+    bottom:0;
+    height:12px;
+    background:linear-gradient(to bottom,#161f27,#05080c);
+    box-shadow:0 -1px 5px rgba(255,255,255,.08);
+    transform:perspective(220px) rotateX(7deg);
+}
+.misuki-newyear-railing span{
+    bottom:0;
+    width:5px;
+    height:76px;
+    background:linear-gradient(to right,#05080c,#222d35 45%,#06090c);
+    box-shadow:0 0 3px rgba(255,255,255,.08);
+    z-index:2;
+}
+.misuki-newyear-railing span:nth-child(1){left:4%}
+.misuki-newyear-railing span:nth-child(2){left:18%}
+.misuki-newyear-railing span:nth-child(3){left:32%}
+.misuki-newyear-railing span:nth-child(4){left:46%}
+.misuki-newyear-railing span:nth-child(5){left:60%}
+.misuki-newyear-railing span:nth-child(6){left:74%}
+.misuki-newyear-railing span:nth-child(7){left:88%}
+.misuki-newyear-railing span:nth-child(8){left:100%}
+
+/* More human silhouettes: head, hair, neck, torso, arms and legs are separate
+   forms so the crowd reads as people instead of stick figures. */
+.misuki-newyear-people{
+    height:166px;
+    bottom:-2px;
+    z-index:18;
+}
+.misuki-newyear-person{
+    width:62px;
+    height:158px;
+    bottom:0;
+    filter:
+        drop-shadow(0 0 5px rgba(255,194,74,.12))
+        drop-shadow(0 5px 5px rgba(0,0,0,.65));
+}
+.misuki-newyear-person .person-head{
+    left:22px;
+    top:5px;
+    width:19px;
+    height:20px;
+    background:radial-gradient(circle at 38% 30%,#202126 0 12%,#08090b 52%,#010204 100%);
+    box-shadow:0 0 12px rgba(255,205,100,.10);
+}
+.misuki-newyear-person .person-hair{
+    position:absolute;
+    left:19px;
+    top:3px;
+    width:25px;
+    height:17px;
+    border-radius:55% 55% 38% 38%;
+    background:#020305;
+    z-index:2;
+}
+.misuki-newyear-person .person-neck{
+    position:absolute;
+    left:26px;
+    top:22px;
+    width:11px;
+    height:11px;
+    border-radius:3px;
+    background:#05070a;
+}
+.misuki-newyear-person .person-body{
+    left:10px;
+    top:31px;
+    width:42px;
+    height:88px;
+    border-radius:46% 46% 18% 18%;
+    background:
+        linear-gradient(90deg,#010203 0%,#080a0d 48%,#010203 100%);
+    box-shadow:
+        inset 5px 0 rgba(255,211,112,.035),
+        inset -4px 0 rgba(0,0,0,.45);
+}
+.misuki-newyear-person .person-arm{
+    top:37px;
+    width:11px;
+    height:67px;
+    border-radius:9px;
+    background:linear-gradient(90deg,#010203,#090b0e,#010203);
+    box-shadow:0 2px 4px rgba(0,0,0,.5);
+}
+.misuki-newyear-person .person-arm.left{left:3px;transform:rotate(14deg)}
+.misuki-newyear-person .person-arm.right{right:3px;transform:rotate(-14deg)}
+.misuki-newyear-person .person-leg{
+    position:absolute;
+    top:109px;
+    width:14px;
+    height:48px;
+    border-radius:8px 8px 3px 3px;
+    background:#030507;
+    transform-origin:top center;
+}
+.misuki-newyear-person .person-leg.left{left:14px;transform:rotate(3deg)}
+.misuki-newyear-person .person-leg.right{right:14px;transform:rotate(-3deg)}
+.misuki-newyear-person:nth-child(3n) .person-arm.left{transform:rotate(-50deg)}
+.misuki-newyear-person:nth-child(3n) .person-arm.right{transform:rotate(55deg)}
+.misuki-newyear-person:nth-child(4n) .person-arm.right{transform:rotate(-76deg)}
+.misuki-newyear-person:nth-child(5n) .person-arm.left{transform:rotate(66deg)}
+.misuki-newyear-person:nth-child(6n) .person-body{transform:rotate(-4deg)}
+.misuki-newyear-person:nth-child(7n) .person-body{transform:rotate(4deg)}
+.misuki-newyear-person .person-object.phone{
+    right:-1px;
+    top:31px;
+    width:5px;
+    height:16px;
+    border-radius:2px;
+    background:#fff4bb;
+    box-shadow:0 0 9px 3px rgba(255,213,91,.75);
+}
+.misuki-newyear-person .person-object.bottle{
+    right:-1px;
+    top:67px;
+    width:7px;
+    height:19px;
+    border-radius:2px 2px 3px 3px;
+    background:linear-gradient(#26323a 0 22%,#080c10 22%);
+}
+.misuki-newyear-person .person-object.flag{
+    right:-4px;
+    top:2px;
+    width:3px;
+    height:56px;
+    background:#11171d;
+}
+.misuki-newyear-person .person-object.flag::after{
+    width:24px;
+    height:15px;
+    background:linear-gradient(#ff6b8a 0 50%,#ffd166 50%);
+    box-shadow:0 0 6px rgba(255,180,80,.18);
+}
+.misuki-newyear-person .person-object.cup{
+    right:-1px;
+    top:51px;
+    width:10px;
+    height:9px;
+    border-radius:2px 2px 4px 4px;
+    background:#ffd166;
+    box-shadow:0 0 6px rgba(255,209,102,.35);
+}
+
+/* Firework light spills naturally over the crowd and railing. */
+.misuki-newyear-crowd{
+    background:
+        radial-gradient(circle at 18% 28%,rgba(255,209,102,.055),transparent 16%),
+        radial-gradient(circle at 54% 20%,rgba(126,176,255,.05),transparent 18%),
+        radial-gradient(circle at 82% 30%,rgba(255,105,135,.045),transparent 16%);
+}
+.misuki-newyear-sea{
+    height:92px;
+    bottom:-20px;
+    background:
+        linear-gradient(to bottom,rgba(10,34,52,.96),#020911 78%),
+        repeating-linear-gradient(to right,transparent 0 60px,rgba(126,232,250,.035) 62px 64px);
+}
+.misuki-newyear-boats{
+    bottom:45px;
+    height:44px;
+}
+.misuki-newyear-boats i{
+    height:13px;
+    box-shadow:0 1px 5px rgba(255,209,102,.12);
+}
+.misuki-newyear-boats i::after{
+    content:"";
+    position:absolute;
+    left:50%;
+    bottom:10px;
+    width:28px;
+    height:1px;
+    background:rgba(255,209,102,.25);
+    box-shadow:0 0 5px rgba(255,209,102,.16);
+}
+@media(max-width:700px){
+    .misuki-newyear-people{height:128px}
+    .misuki-newyear-person{width:48px;height:122px}
+    .misuki-newyear-person .person-head{left:17px;width:15px;height:16px}
+    .misuki-newyear-person .person-hair{left:15px;width:20px;height:14px}
+    .misuki-newyear-person .person-neck{left:21px;top:18px;width:9px;height:9px}
+    .misuki-newyear-person .person-body{left:8px;top:26px;width:32px;height:68px}
+    .misuki-newyear-person .person-arm{top:31px;height:53px;width:9px}
+    .misuki-newyear-person .person-leg{top:87px;height:38px;width:11px}
+    .misuki-newyear-person .person-leg.left{left:11px}
+    .misuki-newyear-person .person-leg.right{right:11px}
+    .misuki-newyear-railing{bottom:48px;height:61px}
+    .misuki-newyear-railing span{height:59px}
+}
