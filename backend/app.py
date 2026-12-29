@@ -475,7 +475,8 @@ def inject_site_theme_context():
     try:
         state = get_theme()
         theme = str(state.get("theme") or "default").strip().lower()
-        if theme not in {"newyear", "valentines", "carnival", "easter", "saojoao", "halloween", "christmas"}:
+        allowed_themes = {"default", "newyear", "valentines", "carnival", "easter", "saojoao", "halloween", "christmas"}
+        if theme not in allowed_themes:
             theme = "default"
     except Exception as error:
         print(f"⚠️ Site theme template context error: {type(error).__name__}: {error}", flush=True)
@@ -10107,6 +10108,10 @@ def site_theme():
     try:
         state = get_theme()
         theme = str(state.get("theme") or "default").strip().lower()
+        allowed_themes = {"default", "newyear", "valentines", "carnival", "easter", "saojoao", "halloween", "christmas"}
+        if theme not in allowed_themes:
+            print(f"⚠️ Invalid site theme state '{theme}', falling back to default.", flush=True)
+            theme = "default"
         expires_at = state.get("expires_at")
         print(f"🎨 Site theme API: theme={theme} expires_at={expires_at}", flush=True)
         return jsonify({
