@@ -56,50 +56,117 @@ function createScene(){
         const fireworks=layer.querySelector(".misuki-newyear-fireworks");
         const mobile=window.innerWidth<700;
         const bursts=mobile?6:10;
-        const huePalette=["#ffd45e","#8eb2ff","#ff718e","#fff1b0","#7ee8fa","#f6f7ff"];
+        const huePalette=[
+            "#ffd45e","#8eb2ff","#ff718e","#fff1b0",
+            "#7ee8fa","#f6f7ff","#ff9f4a","#b99cff"
+        ];
 
         for(let i=0;i<bursts;i++){
             const burst=document.createElement("span");
             burst.className="misuki-newyear-burst";
-            const burstTop=9+Math.random()*47;
-            burst.style.left=(7+Math.random()*86)+"%";
-            burst.style.top=burstTop.toFixed(2)+"%";
-            burst.style.setProperty("--burst-delay",(Math.random()*5.2-5.2).toFixed(2)+"s");
-            burst.style.setProperty("--burst-duration",(Math.random()*1.7+5.6).toFixed(2)+"s");
-            const launchTravel=Math.max(.08,1-(burstTop/100));
-            burst.style.setProperty("--launch-travel",launchTravel.toFixed(3));
-            burst.style.setProperty("--launch-trail-factor",Math.max(.08,launchTravel-.015).toFixed(3));
-            burst.style.setProperty("--burst-scale",(mobile ? .74 : .92)+Math.random()*.46);
 
-            // Main shell: dense primary stars plus a finer secondary shell.
-            const rayCount=mobile?25+Math.floor(Math.random()*7):34+Math.floor(Math.random()*12);
+            const burstTop=9+Math.random()*47;
+            const burstLeft=7+Math.random()*86;
+            const burstDuration=5.8+Math.random()*2.9;
+            const launchRatio=.31+Math.random()*.11;
+            const burstColor=huePalette[Math.floor(Math.random()*huePalette.length)];
+            const burstSize=(mobile ? .74 : .92)+Math.random()*.52;
+            const intensity=.72+Math.random()*.28;
+
+            burst.style.left=burstLeft.toFixed(2)+"%";
+            burst.style.top=burstTop.toFixed(2)+"%";
+            burst.style.setProperty("--burst-delay",(Math.random()*5.4-5.4).toFixed(2)+"s");
+            burst.style.setProperty("--burst-duration",burstDuration.toFixed(2)+"s");
+            burst.style.setProperty("--launch-ratio",launchRatio.toFixed(3));
+            burst.style.setProperty("--firework-color",burstColor);
+            burst.style.setProperty("--firework-intensity",intensity.toFixed(2));
+            burst.style.setProperty("--burst-scale",burstSize.toFixed(2));
+
+            /*
+             * One complete cycle is deliberately staged:
+             * 1) rocket/trail rises;
+             * 2) the trail retracts from bottom to top;
+             * 3) the bright core/ball flashes;
+             * 4) sparks leave the core, curve down under gravity and fade.
+             */
+            const rayCount=mobile?25+Math.floor(Math.random()*8):34+Math.floor(Math.random()*13);
             for(let r=0;r<rayCount;r++){
                 const ray=document.createElement("span");
                 ray.className="misuki-newyear-ray";
                 const angle=(360/rayCount)*r+(Math.random()*5-2.5);
-                const length=(mobile?35:50)+Math.random()*(mobile?42:78);
+                const length=(mobile?35:50)+Math.random()*(mobile?45:82);
                 ray.style.setProperty("--ray-angle",angle.toFixed(2)+"deg");
                 ray.style.setProperty("--ray-length",length.toFixed(1)+"px");
-                ray.style.setProperty("--ray-width",(Math.random()<.88?1.5:2.4)+"px");
-                ray.style.setProperty("--spark-size",(Math.random()*2.2+2.8).toFixed(1)+"px");
+                ray.style.setProperty("--ray-width",(Math.random()<.84?1.35+Math.random()*.75:2.2+Math.random()*1.1)+"px");
+                ray.style.setProperty("--spark-size",(Math.random()*2.4+2.4).toFixed(1)+"px");
                 ray.style.setProperty("--ray-color",huePalette[Math.floor(Math.random()*huePalette.length)]);
-                ray.style.setProperty("--ray-delay",(Math.random()*.07).toFixed(3)+"s");
-                ray.style.setProperty("--ray-fade",(0.86+Math.random()*.65).toFixed(2));
+                ray.style.setProperty("--ray-delay",(Math.random()*.16).toFixed(3)+"s");
+                ray.style.setProperty("--ray-fade",(0.82+Math.random()*.72).toFixed(2));
                 burst.appendChild(ray);
             }
-            const fineCount=mobile?18+Math.floor(Math.random()*7):25+Math.floor(Math.random()*10);
+
+            const fineCount=mobile?22+Math.floor(Math.random()*10):30+Math.floor(Math.random()*13);
             for(let r=0;r<fineCount;r++){
                 const spark=document.createElement("span");
                 spark.className="misuki-newyear-fine-ray";
                 const angle=Math.random()*360;
-                const length=(mobile?24:36)+Math.random()*(mobile?30:54);
+                const length=(mobile?24:36)+Math.random()*(mobile?34:58);
                 spark.style.setProperty("--ray-angle",angle.toFixed(2)+"deg");
                 spark.style.setProperty("--ray-length",length.toFixed(1)+"px");
-                spark.style.setProperty("--spark-size",(Math.random()*1.8+1.7).toFixed(1)+"px");
+                spark.style.setProperty("--spark-size",(Math.random()*1.8+1.6).toFixed(1)+"px");
                 spark.style.setProperty("--ray-color",huePalette[Math.floor(Math.random()*huePalette.length)]);
-                spark.style.setProperty("--ray-delay",(0.12+Math.random()*.22).toFixed(3)+"s");
+                spark.style.setProperty("--ray-delay",(0.08+Math.random()*.28).toFixed(3)+"s");
                 burst.appendChild(spark);
             }
+
+            /*
+             * Fine particles start exactly at the exploding core. Their
+             * second/third positions are generated independently so every
+             * particle has its own direction, speed, distance and fall.
+             */
+            const particleCount=mobile?24+Math.floor(Math.random()*9):34+Math.floor(Math.random()*15);
+            for(let p=0;p<particleCount;p++){
+                const particle=document.createElement("span");
+                particle.className="misuki-newyear-particle";
+
+                const angle=Math.random()*Math.PI*2;
+                const distance=(mobile?34:46)+Math.random()*(mobile?48:78);
+                const dx=Math.cos(angle)*distance;
+                const dy=Math.sin(angle)*distance;
+                const x1=dx*.42;
+                const y1=dy*.38;
+                const x2=dx*.82;
+                const y2=dy*.86+8+Math.random()*20;
+                const x3=dx*1.04+(Math.random()*12-6);
+                const y3=dy*1.08+28+Math.random()*34;
+                const particleDuration=.9+Math.random()*1.15;
+                const particleDelay=.03+Math.random()*.34;
+
+                particle.style.setProperty("--p-x1",x1.toFixed(1)+"px");
+                particle.style.setProperty("--p-y1",y1.toFixed(1)+"px");
+                particle.style.setProperty("--p-x2",x2.toFixed(1)+"px");
+                particle.style.setProperty("--p-y2",y2.toFixed(1)+"px");
+                particle.style.setProperty("--p-x3",x3.toFixed(1)+"px");
+                particle.style.setProperty("--p-y3",y3.toFixed(1)+"px");
+                particle.style.setProperty("--particle-duration",particleDuration.toFixed(2)+"s");
+                particle.style.setProperty("--particle-delay",(particleDelay).toFixed(2)+"s");
+                particle.style.setProperty("--particle-size",(Math.random()*2.4+1.4).toFixed(1)+"px");
+                particle.style.setProperty("--particle-color",huePalette[Math.floor(Math.random()*huePalette.length)]);
+                particle.style.setProperty("--particle-blink",(Math.random()*.28).toFixed(2));
+                burst.appendChild(particle);
+            }
+
+            const spill=document.createElement("span");
+            spill.className="misuki-newyear-light-spill";
+            spill.style.setProperty("--spill-color",burstColor);
+            spill.style.setProperty("--spill-size",(120+Math.random()*210).toFixed(0)+"px");
+            spill.style.setProperty("--spill-strength",(0.28+intensity*.36).toFixed(2));
+            spill.style.setProperty("--spill-delay",(burstDuration*.39).toFixed(2)+"s");
+            spill.style.setProperty("--spill-duration",(burstDuration*.43).toFixed(2)+"s");
+            spill.style.left=burstLeft.toFixed(2)+"%";
+            spill.style.top=burstTop.toFixed(2)+"%";
+            fireworks.appendChild(spill);
+
             fireworks.appendChild(burst);
         }
 
