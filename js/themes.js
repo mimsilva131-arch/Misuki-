@@ -69,7 +69,7 @@ function createScene(){
             const launchTravel=Math.max(.08,1-(burstTop/100));
             burst.style.setProperty("--launch-travel",launchTravel.toFixed(3));
             burst.style.setProperty("--launch-trail-factor",Math.max(.08,launchTravel-.015).toFixed(3));
-            burst.style.setProperty("--burst-scale",(mobile?.74:.92)+Math.random()*.46);
+            burst.style.setProperty("--burst-scale",(mobile ? .74 : .92)+Math.random()*.46);
 
             // Main shell: dense primary stars plus a finer secondary shell.
             const rayCount=mobile?25+Math.floor(Math.random()*7):34+Math.floor(Math.random()*12);
@@ -119,7 +119,7 @@ function createScene(){
             const person=document.createElement("span");
             person.className="misuki-newyear-person";
             person.style.left=(3+p*(94/(count-1))+Math.random()*2.5-1.25)+"%";
-            person.style.setProperty("--person-scale",(mobile?.66:.78)+Math.random()*.32);
+            person.style.setProperty("--person-scale",(mobile ? .66 : .78)+Math.random()*.32);
             person.style.setProperty("--person-delay",(Math.random()*1.5).toFixed(2)+"s");
             person.innerHTML=
                 '<i class="person-head"></i>'+
