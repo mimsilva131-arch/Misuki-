@@ -55,7 +55,7 @@ function createScene(){
 
         const fireworks=layer.querySelector(".misuki-newyear-fireworks");
         const mobile=window.innerWidth<700;
-        const bursts=mobile?6:10;
+        const bursts=mobile?4:8;
         const huePalette=[
             "#ffd45e","#8eb2ff","#ff718e","#fff1b0",
             "#7ee8fa","#f6f7ff","#ff9f4a","#b99cff"
@@ -91,7 +91,7 @@ function createScene(){
              * 3) the bright core/ball flashes;
              * 4) sparks leave the core, curve down under gravity and fade.
              */
-            const rayCount=mobile?25+Math.floor(Math.random()*8):34+Math.floor(Math.random()*13);
+            const rayCount=mobile?18+Math.floor(Math.random()*5):24+Math.floor(Math.random()*7);
             for(let r=0;r<rayCount;r++){
                 const ray=document.createElement("span");
                 ray.className="misuki-newyear-ray";
@@ -107,7 +107,7 @@ function createScene(){
                 burst.appendChild(ray);
             }
 
-            const fineCount=mobile?22+Math.floor(Math.random()*10):30+Math.floor(Math.random()*13);
+            const fineCount=mobile?12+Math.floor(Math.random()*5):18+Math.floor(Math.random()*7);
             for(let r=0;r<fineCount;r++){
                 const spark=document.createElement("span");
                 spark.className="misuki-newyear-fine-ray";
@@ -126,7 +126,7 @@ function createScene(){
              * second/third positions are generated independently so every
              * particle has its own direction, speed, distance and fall.
              */
-            const particleCount=mobile?24+Math.floor(Math.random()*9):34+Math.floor(Math.random()*15);
+            const particleCount=mobile?12+Math.floor(Math.random()*5):18+Math.floor(Math.random()*7);
             for(let p=0;p<particleCount;p++){
                 const particle=document.createElement("span");
                 particle.className="misuki-newyear-particle";
@@ -185,7 +185,7 @@ function createScene(){
 
         const people=crowd.querySelector(".misuki-newyear-people");
         const objects=["phone","bottle","flag","phone","none","cup","none","phone"];
-        const count=mobile?7:11;
+        const count=mobile?6:9;
         for(let p=0;p<count;p++){
             const person=document.createElement("span");
             person.className="misuki-newyear-person";
