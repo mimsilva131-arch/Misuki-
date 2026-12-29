@@ -63,14 +63,18 @@ function createScene(){
         for(let i=0;i<bursts;i++){
             const burst=document.createElement("span");
             burst.className="misuki-newyear-burst";
+            const burstTop=10+Math.random()*45;
             burst.style.left=(8+Math.random()*84)+"%";
-            burst.style.top=(10+Math.random()*45)+"%";
+            burst.style.top=burstTop.toFixed(2)+"%";
             burst.style.setProperty("--burst-delay",(Math.random()*4.8-4.8).toFixed(2)+"s");
             burst.style.setProperty("--burst-duration",(Math.random()*1.8+5.4).toFixed(2)+"s");
 
-            const launchTravel=(mobile ? .48 : .50)+Math.random()*.13;
+            // The rocket must actually travel from the bottom of the scene to
+            // this burst position. The previous fixed 48–63% travel could stop
+            // the rocket short of higher/lower bursts.
+            const launchTravel=Math.max(.08,1-(burstTop/100));
             burst.style.setProperty("--launch-travel",launchTravel.toFixed(3));
-            burst.style.setProperty("--launch-trail-factor",Math.max(.82,launchTravel-.015).toFixed(3));
+            burst.style.setProperty("--launch-trail-factor",Math.max(.08,launchTravel-.015).toFixed(3));
             burst.style.setProperty("--burst-scale",(mobile ? .72 : .88)+Math.random()*.42);
 
             // Each burst is made from many independent burning stars.
@@ -104,7 +108,6 @@ function createScene(){
         layer.querySelector(".misuki-newyear-scene").appendChild(crowd);
 
         const people=crowd.querySelector(".misuki-newyear-people");
-        const poses=["cheer","wave","hug","point","raise","hold","wave"];
         const objects=["phone","bottle","flag","phone","none","cup","none"];
         const count=mobile?7:11;
         for(let p=0;p<count;p++){
@@ -113,7 +116,6 @@ function createScene(){
             person.style.left=(4+p*(88/(count-1))+Math.random()*4-2)+"%";
             person.style.setProperty("--person-scale",(mobile ? .68 : .82)+Math.random()*.28);
             person.style.setProperty("--person-delay",(Math.random()*1.5).toFixed(2)+"s");
-            person.style.setProperty("--person-pose",poses[p%poses.length]);
             person.innerHTML=
                 '<i class="person-head"></i>'+
                 '<i class="person-body"></i>'+
@@ -197,7 +199,6 @@ function createScene(){
 }
 
 let halloweenTimer=0;
-let halloweenStarted=false;
 
 function startHalloweenEffects(){
     if(halloweenTimer) return;
@@ -206,7 +207,6 @@ function startHalloweenEffects(){
         halloweenTimer=window.setTimeout(()=>{
             halloweenTimer=0;
             if(currentTheme!=="halloween") return;
-            halloweenStarted=true;
             triggerHalloweenLightning(Math.random()<0.65);
             scheduleLightning();
         },wait);
@@ -241,16 +241,6 @@ function triggerHalloweenLightning(jumpscare){
 }
 
 const THEME_CLASSES=["newyear","valentines","carnival","easter","saojoao","halloween","christmas"];
-
-const FESTIVE_BRANDING={
-    newyear:"festive-newyear.svg",
-    valentines:"festive-valentines.svg",
-    carnival:"festive-carnival.svg",
-    easter:"festive-easter.svg",
-    halloween:"festive-halloween.svg",
-    christmas:"festive-christmas.svg",
-    saojoao:"festive-saojoao.svg"
-};
 
 function updateFestiveBranding(){
     // The central Misuki logo is NEVER replaced by festive artwork.
@@ -351,7 +341,9 @@ function updateThemeViewport(){
     });
 }
 function applyTheme(theme){
-    const normalized=String(theme||"default").toLowerCase();
+    const allowed=["default"].concat(THEME_CLASSES);
+    const normalizedRaw=String(theme||"default").trim().toLowerCase();
+    const normalized=allowed.includes(normalizedRaw) ? normalizedRaw : "default";
     const previousTheme=currentTheme;
     currentTheme=normalized;
     if(previousTheme==="halloween" && normalized!=="halloween" && halloweenTimer){
@@ -377,7 +369,7 @@ async function refreshTheme(){
 function init(){
     const initialTheme=THEME_CLASSES.find(name=>document.body.classList.contains("theme-"+name))||"default";
     if(initialTheme!=="default") applyTheme(initialTheme);
-    else updateFestiveBranding();
+    else applyTheme("default");
     refreshTheme();
     window.addEventListener("scroll",updateThemeViewport,{passive:true});
     window.addEventListener("resize",updateThemeViewport,{passive:true});
