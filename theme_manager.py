@@ -79,6 +79,7 @@ def _read():
                         "INSERT INTO misuki_site_theme "
                         "(id, theme, expires_at) VALUES (1, 'default', NULL)"
                     )
+                    conn.commit()
                     return {"theme": "default", "expires_at": None}
         except Exception as exc:
             print(f"⚠️ Shared theme database read failed; using local fallback: {exc}")
@@ -103,6 +104,12 @@ def _write(state):
                         ON CONFLICT (id) DO UPDATE
                         SET theme = EXCLUDED.theme, expires_at = EXCLUDED.expires_at
                     """, (state.get("theme", "default"), state.get("expires_at")))
+                    # Commit the shared state before closing the connection.
+                    # database_manager.connection() deliberately rolls back on
+                    # errors and otherwise just closes the connection; without
+                    # an explicit commit here, the theme change is discarded and
+                    # the next request immediately sees "default" again.
+                    conn.commit()
                     # Always persist locally too. The local cache survives normal
                     # WispByte restarts and bridges the gap when the active DB
                     # changes from Neon to the emergency Supabase route.
