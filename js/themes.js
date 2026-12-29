@@ -78,18 +78,17 @@ function createScene(){
         const choose=a=>a[Math.floor(Math.random()*a.length)];
 
         function makePeople(){
-            const count=mobile?9:15;
+            const count=mobile?8:14;
             for(let i=0;i<count;i++){
                 people.push({
-                    x:rand(-20,canvas.clientWidth+20),
-                    scale:rand(mobile?.62:.72,mobile? .9:1.16),
-                    lean:rand(-.055,.055),
-                    height:rand(.9,1.12),
-                    shoulder:rand(.88,1.14),
+                    x:rand(-10,canvas.clientWidth+10),
+                    scale:rand(mobile?.56:.66,mobile?.78:.96),
+                    lean:rand(-.035,.035),
+                    height:rand(.94,1.08),
+                    shoulder:rand(.92,1.08),
                     pose:Math.random(),
                     armPose:Math.random(),
-                    phone:Math.random()<.22,
-                    foreground:Math.random()<.28
+                    phone:Math.random()<.20
                 });
             }
             people.sort((a,b)=>a.scale-b.scale);
@@ -97,27 +96,28 @@ function createScene(){
 
         function makeFirework(){
             const w=canvas.clientWidth,h=canvas.clientHeight;
-            const targetY=rand(h*.12,h*.52);
+            const targetY=rand(h*.14,h*.44);
             const startX=rand(w*.08,w*.92);
-            const targetX=startX+rand(-w*.16,w*.16);
-            const launchDuration=rand(650,1050);
-            const retractDuration=rand(130,220);
-            const shellDelay=rand(40,90);
+            const targetX=startX+rand(-w*.12,w*.12);
+            const apexTime=rand(900,1350);
+            const distance=h+18-targetY;
+            const gravity=(2*distance)/(apexTime*apexTime);
+            const vy0=-gravity*apexTime;
+            const vx0=(targetX-startX)/apexTime;
+            const retractDuration=rand(110,180);
             const color=choose(palette);
-            const count=mobile?rand(48,72):rand(72,112);
+            const count=Math.floor(mobile?rand(52,78):rand(78,116));
             const sparks=[];
             const shellType=Math.random();
             for(let i=0;i<count;i++){
                 const angle=Math.random()*Math.PI*2;
-                let speed=rand(mobile?120:155,mobile?235:315);
+                let speed=rand(mobile?125:165,mobile?235:320);
                 if(shellType<.18) speed*=rand(.72,1.02);
-                const gravity=rand(85,145);
                 sparks.push({
-                    angle,speed,
                     vx:Math.cos(angle)*speed,
                     vy:Math.sin(angle)*speed,
-                    gravity,
-                    size:rand(.75,2.25),
+                    gravity:rand(85,145),
+                    size:rand(.7,2.1),
                     color:Math.random()<.76?color:choose(palette),
                     life:rand(.8,1.65),
                     delay:rand(0,.075),
@@ -126,92 +126,82 @@ function createScene(){
                 });
             }
             fireworks.push({
-                x:startX,y:h+18,targetX,targetY,
-                startX,startY:h+18,
-                launchDuration,retractDuration,shellDelay,
-                age:0,phase:"launch",color,
-                trail:[],
-                sparks,
-                flash:0,
-                shellType
+                x:startX,y:h+18,startX,targetX,targetY,
+                vx0,vy0,gravity,apexTime,retractDuration,
+                age:0,phase:"launch",color,trail:[],sparks,flash:0,shellType
             });
         }
 
         function drawPerson(p,light){
-            const x=p.x, base=canvas.clientHeight+10;
-            const s=p.scale, H=132*p.height*s, w=34*p.shoulder*s;
+            const x=p.x, base=canvas.clientHeight-34;
+            const s=p.scale, H=118*p.height*s, w=31*p.shoulder*s;
             ctx.save();
             ctx.translate(x,base);
             ctx.rotate(p.lean);
-            const glow=Math.min(.26,light*.22);
-            ctx.fillStyle="rgba(255,215,135,"+(.015+glow*.42)+")";
-            ctx.shadowBlur=light*14;
-            ctx.shadowColor="rgba(255,204,100,.9)";
 
-            // Organic human silhouette: head, neck, curved torso, articulated arms and legs.
-            ctx.beginPath();
-            ctx.arc(0,-H+13*s,9*s,0,Math.PI*2);
-            ctx.fill();
-            ctx.fillStyle="#020306";
+            // A real silhouette stays dark. Firework light only catches its edge.
+            ctx.fillStyle="#030406";
+            ctx.strokeStyle="#030406";
             ctx.shadowBlur=0;
+
+            const headY=-H+11*s;
             ctx.beginPath();
-            ctx.roundRect(-5*s,-H+22*s,10*s,11*s,3*s);
+            ctx.arc(0,headY,7.2*s,0,Math.PI*2);
             ctx.fill();
 
-            const shoulderY=-H+31*s;
-            const hipY=-H+88*s;
+            const shoulderY=-H+25*s;
+            const hipY=-H+78*s;
+
             ctx.beginPath();
-            ctx.moveTo(-w*.38,shoulderY);
-            ctx.quadraticCurveTo(-w*.55,-H+55*s,-w*.30,hipY);
-            ctx.quadraticCurveTo(0,hipY+7*s,w*.30,hipY);
-            ctx.quadraticCurveTo(w*.55,-H+55*s,w*.38,shoulderY);
-            ctx.quadraticCurveTo(0,-H+25*s,-w*.38,shoulderY);
+            ctx.moveTo(-w*.34,shoulderY);
+            ctx.quadraticCurveTo(-w*.48,-H+46*s,-w*.25,hipY);
+            ctx.quadraticCurveTo(0,hipY+4*s,w*.25,hipY);
+            ctx.quadraticCurveTo(w*.48,-H+46*s,w*.34,shoulderY);
+            ctx.quadraticCurveTo(0,-H+20*s,-w*.34,shoulderY);
             ctx.fill();
 
-            const armL=p.armPose<.34?-58:(p.armPose<.67?18:42);
-            const armR=p.pose<.3?62:(p.pose<.62?-24:-58);
+            // Short, proportional arms.
             ctx.lineCap="round";
-            ctx.lineWidth=Math.max(5,6*s);
-            ctx.strokeStyle="#020306";
+            ctx.lineWidth=Math.max(3.2,4.2*s);
+            const leftLift=p.armPose<.34?-14:(p.armPose<.67?5:18);
+            const rightLift=p.pose<.3?20:(p.pose<.62?-4:-16);
             ctx.beginPath();
-            ctx.moveTo(-w*.34,shoulderY+5*s);
-            ctx.lineTo(-w*.58,shoulderY+31*s);
-            ctx.lineTo(-w*.48+Math.sin(armL*Math.PI/180)*18*s,shoulderY+54*s+Math.cos(armL*Math.PI/180)*8*s);
+            ctx.moveTo(-w*.30,shoulderY+4*s);
+            ctx.quadraticCurveTo(-w*.52,shoulderY+18*s,-w*.42+leftLift*s,shoulderY+34*s);
             ctx.stroke();
             ctx.beginPath();
-            ctx.moveTo(w*.34,shoulderY+5*s);
-            ctx.lineTo(w*.58,shoulderY+30*s);
-            ctx.lineTo(w*.48+Math.sin(armR*Math.PI/180)*18*s,shoulderY+53*s+Math.cos(armR*Math.PI/180)*8*s);
+            ctx.moveTo(w*.30,shoulderY+4*s);
+            ctx.quadraticCurveTo(w*.52,shoulderY+18*s,w*.42+rightLift*s,shoulderY+34*s);
             ctx.stroke();
 
-            ctx.lineWidth=Math.max(6,7*s);
+            // Legs are short enough to read as legs, not long sticks.
+            ctx.lineWidth=Math.max(4,5*s);
             ctx.beginPath();
-            ctx.moveTo(-w*.17,hipY);
-            ctx.lineTo(-w*.20,-8*s);
+            ctx.moveTo(-w*.13,hipY);
+            ctx.quadraticCurveTo(-w*.16,-H+55*s,-w*.15,-4*s);
             ctx.stroke();
             ctx.beginPath();
-            ctx.moveTo(w*.17,hipY);
-            ctx.lineTo(w*.21,-8*s);
+            ctx.moveTo(w*.13,hipY);
+            ctx.quadraticCurveTo(w*.16,-H+55*s,w*.15,-4*s);
             ctx.stroke();
 
             if(p.phone){
-                ctx.fillStyle="rgba(255,244,190,"+Math.max(.35,light)+")";
-                ctx.shadowBlur=8;
-                ctx.shadowColor="#ffd86b";
-                ctx.fillRect(w*.62,shoulderY+25*s,3*s,8*s);
-                ctx.shadowBlur=0;
+                ctx.fillStyle=light>.08?"rgba(255,235,170,.95)":"#11151a";
+                ctx.fillRect(w*.35,shoulderY+21*s,2.5*s,5*s);
             }
 
-            // Light only touches the side facing the active fireworks.
-            if(light>.08){
-                const grad=ctx.createLinearGradient(-w,0,w,0);
-                grad.addColorStop(.45,"rgba(255,218,140,0)");
-                grad.addColorStop(.78,"rgba(255,218,140,"+(light*.16)+")");
-                grad.addColorStop(1,"rgba(255,239,190,"+(light*.24)+")");
-                ctx.fillStyle=grad;
+            // Firework light is a subtle edge highlight, never a white head/body.
+            if(light>.05){
+                ctx.save();
+                const edge=ctx.createLinearGradient(-w,0,w,0);
+                edge.addColorStop(.52,"rgba(255,210,120,0)");
+                edge.addColorStop(.82,"rgba(255,210,120,"+(light*.16)+")");
+                edge.addColorStop(1,"rgba(255,239,190,"+(light*.24)+")");
+                ctx.fillStyle=edge;
                 ctx.beginPath();
-                ctx.ellipse(w*.18,-H*.48,w*.52,H*.52,0,0,Math.PI*2);
+                ctx.ellipse(w*.20,-H*.48,w*.42,H*.46,0,0,Math.PI*2);
                 ctx.fill();
+                ctx.restore();
             }
             ctx.restore();
         }
@@ -240,38 +230,38 @@ function createScene(){
         function updateFirework(f,dt){
             f.age+=dt;
             if(f.phase==="launch"){
-                const q=Math.min(1,f.age/f.launchDuration);
-                const eased=1-Math.pow(1-q,2.2);
-                f.x=f.startX+(f.targetX-f.startX)*eased;
-                f.y=f.startY+(f.targetY-f.startY)*eased;
-                const prev=f.trail[0];
-                f.trail.unshift({x:f.x+rand(-.7,.7),y:f.y+rand(1,3),a:rand(.42,.95)});
-                if(f.trail.length>34) f.trail.pop();
-                for(let i=0;i<f.trail.length;i++) f.trail[i].a*=.965;
-                if(q>=1){
-                    f.phase="retract";
+                const t=f.age*.001;
+                f.x=f.startX+f.vx0*t;
+                f.y=f.startY+f.vy0*t+.5*f.gravity*t*t;
+
+                f.trail.unshift({x:f.x+rand(-.55,.55),y:f.y+rand(1,2.5),a:rand(.45,.95)});
+                if(f.trail.length>38) f.trail.pop();
+                for(let i=0;i<f.trail.length;i++) f.trail[i].a*=.968;
+
+                // The rocket never freezes: its upward velocity naturally reaches zero at the apex.
+                const remaining=f.apexTime-f.age;
+                if(remaining<=f.retractDuration){
+                    const q=Math.max(0,Math.min(1,1-remaining/f.retractDuration));
+                    f.trail.length=Math.floor(f.trail.length*(1-q));
+                }
+                if(f.age>=f.apexTime){
+                    f.x=f.targetX;
+                    f.y=f.targetY;
+                    f.phase="flash";
                     f.age=0;
                 }
-            }else if(f.phase==="retract"){
-                f.x=f.targetX; f.y=f.targetY;
-                const q=Math.min(1,f.age/f.retractDuration);
-                // The visible trail is erased from the ground upward.
-                const keep=Math.floor(f.trail.length*(1-q));
-                f.trail.length=Math.max(0,keep);
-                if(q>=1){ f.phase="flash"; f.age=0; }
             }else if(f.phase==="flash"){
-                f.flash=Math.max(0,1-f.age/110);
-                if(f.age>=f.shellDelay){ f.phase="explode"; f.age=0; }
+                f.flash=Math.max(0,1-f.age/105);
+                if(f.age>=55){ f.phase="explode"; f.age=0; }
             }else if(f.phase==="explode"){
-                f.flash=Math.max(0,1-f.age/130);
+                f.flash=Math.max(0,1-f.age/135);
                 for(const s of f.sparks){
-                    if(f.age*0.001<s.delay) continue;
+                    if(f.age*.001<s.delay) continue;
                     const t=Math.max(0,f.age*.001-s.delay);
-                    s.x=f.vx? s.vx*t : s.vx*t;
-                    s.y=s.vy*t+.5*s.gravity*t*t;
+                    const drag=Math.pow(s.drag,t*60);
+                    s.x=s.vx*t*drag;
+                    s.y=(s.vy*t+.5*s.gravity*t*t)*drag;
                     s.alpha=Math.max(0,1-t/s.life);
-                    s.x*=Math.pow(s.drag,t*60);
-                    s.y*=Math.pow(s.drag,t*60);
                 }
                 if(f.age>Math.max(...f.sparks.map(s=>s.life))*1000+120) f.phase="done";
             }
@@ -317,6 +307,41 @@ function createScene(){
             }
         }
 
+        function drawSceneBase(){
+            const w=canvas.clientWidth,h=canvas.clientHeight;
+            // Water sits behind the crowd.
+            const seaY=h*.80;
+            const sea=ctx.createLinearGradient(0,seaY,0,h);
+            sea.addColorStop(0,"rgba(5,13,22,.95)");
+            sea.addColorStop(1,"rgba(1,5,10,1)");
+            ctx.fillStyle=sea;
+            ctx.fillRect(0,seaY,w,h-seaY);
+
+            // Broken reflections of distant light on the water.
+            ctx.globalAlpha=.16;
+            for(let i=0;i<18;i++){
+                const x=(i+.5)*w/18+Math.sin(i*7.1)*12;
+                ctx.fillStyle="#8ca7c4";
+                ctx.fillRect(x,seaY+8+(i%4)*8,rand(8,28),1);
+            }
+            ctx.globalAlpha=1;
+        }
+
+        function drawRail(){
+            const w=canvas.clientWidth,h=canvas.clientHeight;
+            const y=h*.80;
+            ctx.save();
+            ctx.strokeStyle="rgba(18,21,24,.98)";
+            ctx.lineWidth=5;
+            ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();
+            ctx.lineWidth=3;
+            ctx.beginPath();ctx.moveTo(0,y+18);ctx.lineTo(w,y+18);ctx.stroke();
+            for(let x=10;x<w;x+=Math.max(52,w/11)){
+                ctx.beginPath();ctx.moveTo(x,y-1);ctx.lineTo(x,y+24);ctx.stroke();
+            }
+            ctx.restore();
+        }
+
         function frame(now){
             if(!document.body.classList.contains("theme-newyear") || !document.body.contains(canvas)){
                 cancelAnimationFrame(raf); return;
@@ -324,11 +349,12 @@ function createScene(){
             const dt=Math.min(34,now-last); last=now;
             const w=canvas.clientWidth,h=canvas.clientHeight;
             ctx.clearRect(0,0,w,h);
+            drawSceneBase();
 
             if(now>=nextLaunch){
                 makeFirework();
-                if(Math.random()<.28) setTimeout(()=>{if(document.body.classList.contains("theme-newyear")) makeFirework()},rand(90,240));
-                nextLaunch=now+rand(850,1650);
+                if(Math.random()<.25) setTimeout(()=>{if(document.body.classList.contains("theme-newyear")) makeFirework()},rand(120,260));
+                nextLaunch=now+rand(950,1750);
             }
 
             let lightX=0,lightY=0,maxLight=0;
@@ -337,20 +363,23 @@ function createScene(){
                 updateFirework(f,dt);
                 drawFirework(f);
                 if(f.phase==="flash"||f.phase==="explode"){
-                    const l=f.flash>0?f.flash:Math.max(0,1-f.age/900);
+                    const l=f.flash>0?f.flash:Math.max(0,1-f.age/850);
                     if(l>maxLight){maxLight=l;lightX=f.x;lightY=f.y;}
                 }
                 if(f.phase==="done") fireworks.splice(i,1);
             }
 
-            const lightStrength=maxLight;
+            // People are behind the railing: they are drawn first, then the railing crosses
+            // their lower bodies in the foreground.
             for(const p of people){
-                const dx=(p.x-lightX);
-                const dy=(h-20)-lightY;
+                const dx=p.x-lightX;
+                const dy=(h*.78)-lightY;
                 const distance=Math.sqrt(dx*dx+dy*dy);
-                const local=lightStrength*Math.max(0,1-distance/(w*.72));
+                const local=maxLight*Math.max(0,1-distance/(w*.78));
                 drawPerson(p,local);
             }
+            drawRail();
+
             raf=requestAnimationFrame(frame);
         }
 
