@@ -377,7 +377,10 @@ function createScene(){
                 if(f.phase==="done") fireworks.splice(i,1);
             }
 
-            // Crowd is behind the railing, while the fireworks remain in the sky layer.
+            // Fireworks form the sky layer. The crowd is then rendered in front of
+            // the water, and finally the railing is rendered in the foreground.
+            for(const f of fireworks) drawFirework(f);
+
             for(const p of people){
                 let local=0;
                 for(const f of fireworks){
@@ -391,10 +394,6 @@ function createScene(){
                 drawPerson(p,local);
             }
             drawRail();
-
-            // Fireworks are drawn after the crowd so their light and sparks are never
-            // hidden by the silhouettes, while the railing remains in front of the people.
-            for(const f of fireworks) drawFirework(f);
 
             raf=requestAnimationFrame(frame);
         }
