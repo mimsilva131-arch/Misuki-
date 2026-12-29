@@ -248,8 +248,8 @@ body.theme-newyear .misuki-newyear-sky{
     margin-left:calc(var(--ray-width,2px) / -2);border-radius:999px;transform-origin:50% 100%;
     transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,55px) * -1));
     background:linear-gradient(to top,rgba(255,255,255,.98) 0%,var(--ray-color) 25%,rgba(255,255,255,.08) 100%);
-    box-shadow:0 0 4px var(--ray-color),0 0 9px rgba(255,226,137,.3);
-    opacity:0;filter:drop-shadow(0 0 2px var(--ray-color));
+    box-shadow:0 0 4px var(--ray-color);
+    opacity:0;
     animation:misuki-newyear-ray var(--burst-duration) cubic-bezier(.12,.75,.22,1) calc(var(--burst-delay) + var(--ray-delay,0s)) infinite;
 }
 .misuki-newyear-ray::after{
@@ -849,7 +849,7 @@ body.theme-newyear .misuki-newyear-sky{
     border-radius:50%;
     background:radial-gradient(circle,#fff 0 18%,var(--particle-color) 42%,transparent 72%);
     opacity:.7;
-    animation:misuki-newyear-particle-twinkle .42s ease-in-out infinite alternate;
+    opacity:.55;
 }
 
 @keyframes misuki-newyear-particle-fall{
@@ -920,7 +920,7 @@ body.theme-newyear .misuki-newyear-sky{
         box-shadow:0 0 3px 1px var(--particle-color);
     }
     .misuki-newyear-light-spill{
-        filter:blur(6px);
+        filter:none;
     }
 }
 
