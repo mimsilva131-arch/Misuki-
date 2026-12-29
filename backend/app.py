@@ -286,7 +286,15 @@ def mark_site_activity():
 
 
 @app.before_request
+SITE_ACTIVITY_MIN_INTERVAL = max(
+    5.0,
+    min(float(os.getenv("SITE_ACTIVITY_MIN_INTERVAL", "15")), 120.0)
+)
+_site_activity_lock = threading.Lock()
+_site_activity_last_written = 0.0
+
 def record_site_activity():
+    global _site_activity_last_written
     path = request.path
     ignored = {
         "/health",
@@ -298,8 +306,14 @@ def record_site_activity():
         "/favicon.ico",
         "/robots.txt",
     }
-    if path not in ignored and not path.startswith("/static/"):
-        mark_site_activity()
+    if path in ignored or path.startswith("/static/"):
+        return
+    now = time.time()
+    with _site_activity_lock:
+        if now - _site_activity_last_written < SITE_ACTIVITY_MIN_INTERVAL:
+            return
+        _site_activity_last_written = now
+    mark_site_activity()
 
 app.secret_key = SECRET_KEY
 
@@ -683,6 +697,7 @@ _database_availability_cache = {
     "checked_at": 0.0,
     "available": True,
 }
+_database_availability_lock = threading.Lock()
 
 
 def _database_is_available():
@@ -695,21 +710,23 @@ def _database_is_available():
     ):
         return _database_availability_cache["available"]
 
-    available = False
+    with _database_availability_lock:
+        now = time.time()
+        if now - _database_availability_cache["checked_at"] < DATABASE_AVAILABILITY_CACHE_TTL:
+            return _database_availability_cache["available"]
 
-    try:
-        # Ask the failover coordinator directly. It knows whether Neon is in
-        # cooldown and can independently verify the Supabase fallback.
-        available = any_database_available(
-            application_name="misuki-availability"
-        )
-    except Exception as error:
-        print(f"⚠️ Database availability check failed: {error}")
         available = False
+        try:
+            available = any_database_available(
+                application_name="misuki-availability"
+            )
+        except Exception as error:
+            print(f"⚠️ Database availability check failed: {error}")
+            available = False
 
-    _database_availability_cache["checked_at"] = now
-    _database_availability_cache["available"] = available
-    return available
+        _database_availability_cache["checked_at"] = now
+        _database_availability_cache["available"] = available
+        return available
 
 
 @app.before_request
@@ -1077,9 +1094,9 @@ DISCORD_TOKEN_URL = (
 # Render can run more than one web worker and the Discord bot also uses the
 # database.
 DATABASE_POOL_MAX = max(
-    1,
+    2,
     min(
-        int(os.getenv("DATABASE_POOL_MAX", "2")),
+        int(os.getenv("DATABASE_POOL_MAX", "4")),
         4
     )
 )
@@ -4533,15 +4550,34 @@ def clear_review_memory_cache():
 # ADVERTISEMENTS
 # =========================================================
 
-def get_active_advertisements():
+ACTIVE_ADS_CACHE_TTL = max(
+    2.0,
+    min(float(os.getenv("ACTIVE_ADS_CACHE_TTL", "5")), 60.0)
+)
+_ACTIVE_ADS_CACHE = {"expires_at": 0.0, "advertisements": []}
+_ACTIVE_ADS_CACHE_LOCK = threading.Lock()
+_ADS_LAST_EXPIRATION_CHECK = 0.0
+_ADS_EXPIRATION_CHECK_LOCK = threading.Lock()
+ADS_EXPIRATION_CHECK_INTERVAL = max(
+    10.0,
+    min(float(os.getenv("ADS_EXPIRATION_CHECK_INTERVAL", "30")), 300.0)
+)
 
+def get_active_advertisements():
+    global _ADS_LAST_EXPIRATION_CHECK
     if not DATABASE_URL:
         return []
 
-    # Expira primeiro e depois faz a query dos anúncios.
-    # O index() já não chama expire_advertisements()
-    # separadamente, evitando duas operações seguidas.
-    expire_advertisements()
+    now_timestamp = time.time()
+    with _ACTIVE_ADS_CACHE_LOCK:
+        if _ACTIVE_ADS_CACHE["expires_at"] > now_timestamp:
+            return [dict(item) for item in _ACTIVE_ADS_CACHE["advertisements"]]
+
+    with _ADS_EXPIRATION_CHECK_LOCK:
+        now_timestamp = time.time()
+        if now_timestamp - _ADS_LAST_EXPIRATION_CHECK >= ADS_EXPIRATION_CHECK_INTERVAL:
+            expire_advertisements()
+            _ADS_LAST_EXPIRATION_CHECK = now_timestamp
 
     try:
 
