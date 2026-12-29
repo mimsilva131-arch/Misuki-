@@ -161,9 +161,7 @@ function createScene(){
             spill.style.setProperty("--spill-color",burstColor);
             spill.style.setProperty("--spill-size",(120+Math.random()*210).toFixed(0)+"px");
             spill.style.setProperty("--spill-strength",(0.28+intensity*.36).toFixed(2));
-            spill.style.setProperty("--spill-delay",(burstDuration*.39).toFixed(2)+"s");
-            spill.style.setProperty("--spill-duration",(burstDuration*.43).toFixed(2)+"s");
-            spill.style.left=burstLeft.toFixed(2)+"%";
+                        spill.style.left=burstLeft.toFixed(2)+"%";
             spill.style.top=burstTop.toFixed(2)+"%";
             fireworks.appendChild(spill);
 
