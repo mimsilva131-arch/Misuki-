@@ -18,6 +18,14 @@ except Exception:
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATE_FILE = os.path.join(BASE_DIR, "data", "site_theme.json")
 _LOCK = threading.RLock()
+_THEME_CACHE_TTL = max(
+    1.0,
+    min(float(os.getenv("MISUKI_THEME_CACHE_TTL", "5")), 30.0)
+)
+_THEME_CACHE = {
+    "expires_at": 0.0,
+    "state": {"theme": "default", "expires_at": None},
+}
 
 
 def _read_file():
@@ -121,6 +129,11 @@ def _write(state):
 
 
 def get_theme():
+    now = time.time()
+    with _LOCK:
+        if _THEME_CACHE["expires_at"] > now:
+            return dict(_THEME_CACHE["state"])
+
     state = _read()
     theme = str(state.get("theme") or "default").strip().lower()
     expires_at = state.get("expires_at")
@@ -136,7 +149,11 @@ def get_theme():
                 _write({"theme": "default", "expires_at": None})
             return {"theme": "default", "expires_at": None}
 
-    return {"theme": theme, "expires_at": expires_at}
+    result = {"theme": theme, "expires_at": expires_at}
+    with _LOCK:
+        _THEME_CACHE["state"] = dict(result)
+        _THEME_CACHE["expires_at"] = time.time() + _THEME_CACHE_TTL
+    return result
 
 
 def set_theme(theme, duration_seconds=None):
@@ -150,5 +167,7 @@ def set_theme(theme, duration_seconds=None):
 
     with _LOCK:
         _write({"theme": theme, "expires_at": expires_at})
+        _THEME_CACHE["state"] = {"theme": theme, "expires_at": expires_at}
+        _THEME_CACHE["expires_at"] = time.time() + _THEME_CACHE_TTL
 
     return get_theme()
