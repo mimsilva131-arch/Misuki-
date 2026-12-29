@@ -531,7 +531,7 @@ body.theme-newyear .misuki-newyear-sky{
     width:62px;
     height:158px;
     bottom:0;
-    transform:scale(var(--person-scale,.9));
+    transform:scaleX(var(--person-width,1)) scale(var(--person-scale,.9));
     transform-origin:bottom center;
     filter:
         drop-shadow(0 0 5px rgba(255,194,74,.10))
@@ -544,6 +544,8 @@ body.theme-newyear .misuki-newyear-sky{
     height:20px;
     border-radius:48% 48% 46% 46%;
     background:radial-gradient(circle at 42% 34%,#181b20 0 16%,#07090c 54%,#010204 100%);
+    transform:scale(var(--person-head-scale,1));
+    transform-origin:center;
     box-shadow:0 0 12px rgba(255,205,100,.10);
 }
 .misuki-newyear-person .person-hair{
@@ -650,6 +652,17 @@ body.theme-newyear .misuki-newyear-sky{
 .misuki-newyear-person{
     --person-rim:rgba(255,210,110,.08);
     box-shadow:0 0 0 1px var(--person-rim);
+}
+.misuki-newyear-person::after{
+    content:"";
+    position:absolute;
+    inset:-4px -3px -2px;
+    pointer-events:none;
+    border-radius:48% 48% 18% 18%;
+    background:radial-gradient(circle at 18% 28%,rgba(255,226,150,.22),transparent 25%);
+    mix-blend-mode:screen;
+    opacity:.32;
+    filter:blur(2px);
 }
 .misuki-newyear-light-spill{
     pointer-events:none;
