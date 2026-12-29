@@ -4650,6 +4650,12 @@ def get_active_advertisements():
             advertisement
         )
 
+    with _ACTIVE_ADS_CACHE_LOCK:
+        _ACTIVE_ADS_CACHE["advertisements"] = [
+            dict(item) for item in active_advertisements
+        ]
+        _ACTIVE_ADS_CACHE["expires_at"] = time.time() + ACTIVE_ADS_CACHE_TTL
+
     return active_advertisements
 
 
