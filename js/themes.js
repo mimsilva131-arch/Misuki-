@@ -19,14 +19,12 @@ function createScene(){
             '<div class="misuki-christmas-house"><span class="misuki-christmas-window left"></span><span class="misuki-christmas-window right"></span><span class="misuki-christmas-door"></span></div>'+
             '<div class="misuki-christmas-snowman"><div class="misuki-snow-body"></div><span class="misuki-snow-face"></span><span class="misuki-snow-carrot"></span><span class="misuki-snow-scarf"></span><span class="misuki-snow-hat"></span></div>'+
             '</div>';
-
         const lights=layer.querySelector(".misuki-christmas-lights");
         for(let i=0;i<34;i++){
             const bulb=document.createElement("span");
             bulb.className="misuki-christmas-light";
             lights.appendChild(bulb);
         }
-
         const snow=layer.querySelector(".misuki-christmas-snow");
         const count=window.innerWidth<700?32:65;
         for(let i=0;i<count;i++){
@@ -58,68 +56,78 @@ function createScene(){
         const fireworks=layer.querySelector(".misuki-newyear-fireworks");
         const mobile=window.innerWidth<700;
         const bursts=mobile?6:10;
-        const huePalette=["#ffd45e","#8eb2ff","#ff718e","#fff1b0","#7ee8fa"];
+        const huePalette=["#ffd45e","#8eb2ff","#ff718e","#fff1b0","#7ee8fa","#f6f7ff"];
 
         for(let i=0;i<bursts;i++){
             const burst=document.createElement("span");
             burst.className="misuki-newyear-burst";
-            const burstTop=10+Math.random()*45;
-            burst.style.left=(8+Math.random()*84)+"%";
+            const burstTop=9+Math.random()*47;
+            burst.style.left=(7+Math.random()*86)+"%";
             burst.style.top=burstTop.toFixed(2)+"%";
-            burst.style.setProperty("--burst-delay",(Math.random()*4.8-4.8).toFixed(2)+"s");
-            burst.style.setProperty("--burst-duration",(Math.random()*1.8+5.4).toFixed(2)+"s");
-
-            // The rocket must actually travel from the bottom of the scene to
-            // this burst position. The previous fixed 48–63% travel could stop
-            // the rocket short of higher/lower bursts.
+            burst.style.setProperty("--burst-delay",(Math.random()*5.2-5.2).toFixed(2)+"s");
+            burst.style.setProperty("--burst-duration",(Math.random()*1.7+5.6).toFixed(2)+"s");
             const launchTravel=Math.max(.08,1-(burstTop/100));
             burst.style.setProperty("--launch-travel",launchTravel.toFixed(3));
             burst.style.setProperty("--launch-trail-factor",Math.max(.08,launchTravel-.015).toFixed(3));
-            burst.style.setProperty("--burst-scale",(mobile ? .72 : .88)+Math.random()*.42);
+            burst.style.setProperty("--burst-scale",(mobile?.74:.92)+Math.random()*.46);
 
-            // Each burst is made from many independent burning stars.
-            const rayCount=mobile?20+Math.floor(Math.random()*7):28+Math.floor(Math.random()*11);
+            // Main shell: dense primary stars plus a finer secondary shell.
+            const rayCount=mobile?25+Math.floor(Math.random()*7):34+Math.floor(Math.random()*12);
             for(let r=0;r<rayCount;r++){
                 const ray=document.createElement("span");
                 ray.className="misuki-newyear-ray";
-                const angle=(360/rayCount)*r+(Math.random()*7-3.5);
-                const length=(mobile?32:48)+Math.random()*(mobile?38:68);
+                const angle=(360/rayCount)*r+(Math.random()*5-2.5);
+                const length=(mobile?35:50)+Math.random()*(mobile?42:78);
                 ray.style.setProperty("--ray-angle",angle.toFixed(2)+"deg");
                 ray.style.setProperty("--ray-length",length.toFixed(1)+"px");
-                ray.style.setProperty("--ray-width",(Math.random()<.82?2:3)+"px");
-                ray.style.setProperty("--spark-size",(Math.random()*2.2+3).toFixed(1)+"px");
+                ray.style.setProperty("--ray-width",(Math.random()<.88?1.5:2.4)+"px");
+                ray.style.setProperty("--spark-size",(Math.random()*2.2+2.8).toFixed(1)+"px");
                 ray.style.setProperty("--ray-color",huePalette[Math.floor(Math.random()*huePalette.length)]);
-                ray.style.setProperty("--ray-delay",(Math.random()*.055).toFixed(3)+"s");
-                ray.style.setProperty("--ray-fade",(0.9+Math.random()*.55).toFixed(2));
+                ray.style.setProperty("--ray-delay",(Math.random()*.07).toFixed(3)+"s");
+                ray.style.setProperty("--ray-fade",(0.86+Math.random()*.65).toFixed(2));
                 burst.appendChild(ray);
+            }
+            const fineCount=mobile?18+Math.floor(Math.random()*7):25+Math.floor(Math.random()*10);
+            for(let r=0;r<fineCount;r++){
+                const spark=document.createElement("span");
+                spark.className="misuki-newyear-fine-ray";
+                const angle=Math.random()*360;
+                const length=(mobile?24:36)+Math.random()*(mobile?30:54);
+                spark.style.setProperty("--ray-angle",angle.toFixed(2)+"deg");
+                spark.style.setProperty("--ray-length",length.toFixed(1)+"px");
+                spark.style.setProperty("--spark-size",(Math.random()*1.8+1.7).toFixed(1)+"px");
+                spark.style.setProperty("--ray-color",huePalette[Math.floor(Math.random()*huePalette.length)]);
+                spark.style.setProperty("--ray-delay",(0.12+Math.random()*.22).toFixed(3)+"s");
+                burst.appendChild(spark);
             }
             fireworks.appendChild(burst);
         }
 
-        // Waterfront silhouettes: a small crowd behind a promenade railing,
-        // with varied poses and objects, softly lit by the fireworks.
         const crowd=document.createElement("div");
         crowd.className="misuki-newyear-crowd";
         crowd.innerHTML=
             '<div class="misuki-newyear-sea"></div>'+
             '<div class="misuki-newyear-boats"><i></i><i></i><i></i></div>'+
-            '<div class="misuki-newyear-railing"><span></span><span></span><span></span><span></span><span></span><span></span></div>'+
+            '<div class="misuki-newyear-railing"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>'+
             '<div class="misuki-newyear-people"></div>';
         layer.querySelector(".misuki-newyear-scene").appendChild(crowd);
 
         const people=crowd.querySelector(".misuki-newyear-people");
-        const objects=["phone","bottle","flag","phone","none","cup","none"];
+        const objects=["phone","bottle","flag","phone","none","cup","none","phone"];
         const count=mobile?7:11;
         for(let p=0;p<count;p++){
             const person=document.createElement("span");
             person.className="misuki-newyear-person";
-            person.style.left=(4+p*(88/(count-1))+Math.random()*4-2)+"%";
-            person.style.setProperty("--person-scale",(mobile ? .68 : .82)+Math.random()*.28);
+            person.style.left=(3+p*(94/(count-1))+Math.random()*2.5-1.25)+"%";
+            person.style.setProperty("--person-scale",(mobile?.66:.78)+Math.random()*.32);
             person.style.setProperty("--person-delay",(Math.random()*1.5).toFixed(2)+"s");
             person.innerHTML=
                 '<i class="person-head"></i>'+
+                '<i class="person-hair"></i>'+
+                '<i class="person-neck"></i>'+
                 '<i class="person-body"></i>'+
                 '<i class="person-arm left"></i><i class="person-arm right"></i>'+
+                '<i class="person-leg left"></i><i class="person-leg right"></i>'+
                 '<i class="person-object '+objects[p%objects.length]+'"></i>';
             people.appendChild(person);
         }
@@ -167,7 +175,6 @@ function createScene(){
             '</div>'+
             '<div class="misuki-halloween-lightning" aria-hidden="true"></div>'+
             '<div class="misuki-halloween-jumpscare" aria-hidden="true"><div class="misuki-halloween-jumpscare-inner"><img src="/assets/images/halloween-jumpscare.png?v=13" alt="Misuki Halloween jumpscare"></div></div>';
-
         const rain=layer.querySelector(".misuki-halloween-rain");
         const rainCount=window.innerWidth<700?70:125;
         for(let i=0;i<rainCount;i++){
@@ -180,7 +187,6 @@ function createScene(){
             drop.style.setProperty("--rain-opacity",(Math.random()*.35+.3).toFixed(2));
             rain.appendChild(drop);
         }
-
         const bats=layer.querySelector(".misuki-halloween-bats");
         const batCount=window.innerWidth<700?5:8;
         for(let i=0;i<batCount;i++){
@@ -199,7 +205,6 @@ function createScene(){
 }
 
 let halloweenTimer=0;
-
 function startHalloweenEffects(){
     if(halloweenTimer) return;
     const scheduleLightning=(first=false)=>{
@@ -213,7 +218,6 @@ function startHalloweenEffects(){
     };
     scheduleLightning(true);
 }
-
 function triggerHalloweenLightning(jumpscare){
     const layer=document.getElementById("misuki-theme-layer");
     if(!layer || currentTheme!=="halloween") return;
@@ -243,8 +247,6 @@ function triggerHalloweenLightning(jumpscare){
 const THEME_CLASSES=["newyear","valentines","carnival","easter","saojoao","halloween","christmas"];
 
 function updateFestiveBranding(){
-    // The central Misuki logo is NEVER replaced by festive artwork.
-    // Festive artwork belongs exclusively to the browser favicon.
     const hero=document.querySelector(".hero-icon");
     if(hero){
         hero.classList.remove("misuki-festive-logo");
@@ -257,7 +259,6 @@ function updateFestiveBranding(){
             image.style.visibility="visible";
         }
     }
-
     const faviconFiles={
         default:"/assets/images/favicon.png",
         newyear:"/assets/images/festive-newyear.svg",
@@ -285,15 +286,9 @@ function updateFestiveBranding(){
         document.querySelectorAll('link[rel="icon"],link[rel="shortcut icon"]').forEach(link=>link.remove());
         const mimeType=faviconMime[currentTheme]||"image/png";
         const icon=document.createElement("link");
-        icon.rel="icon";
-        icon.type=mimeType;
-        icon.href=href;
-        document.head.appendChild(icon);
+        icon.rel="icon"; icon.type=mimeType; icon.href=href; document.head.appendChild(icon);
         const shortcut=document.createElement("link");
-        shortcut.rel="shortcut icon";
-        shortcut.type=mimeType;
-        shortcut.href=href;
-        document.head.appendChild(shortcut);
+        shortcut.rel="shortcut icon"; shortcut.type=mimeType; shortcut.href=href; document.head.appendChild(shortcut);
     };
     setFavicon(faviconHref);
 }
@@ -306,29 +301,18 @@ function updateThemeViewport(){
         viewportBoundsFrame=0;
         const layer=document.getElementById("misuki-theme-layer");
         if(!layer) return;
-
         const vv=window.visualViewport;
         const viewportHeight=vv ? vv.height : window.innerHeight;
         const footer=document.querySelector("footer");
-
-        // getBoundingClientRect() is already relative to the visible viewport.
-        // Do not mix it with visualViewport.offsetTop: doing so can double-count
-        // the mobile browser's visual-viewport offset and make the scene jump.
         let footerTop=Infinity;
         if(footer){
             const rect=footer.getBoundingClientRect();
             if(Number.isFinite(rect.top)) footerTop=rect.top;
         }
-
-        // The theme layer is a fixed, hard clipping boundary. Its bottom is
-        // exactly the footer's visible top whenever the footer is on-screen;
-        // otherwise it fills the whole visible viewport.
         let sceneHeight=Math.min(viewportHeight,footerTop);
         sceneHeight=Math.max(0,sceneHeight);
-
         const roundedHeight=Math.round(sceneHeight*10)/10;
         const roundedViewport=Math.round(viewportHeight*10)/10;
-
         if(Math.abs(roundedHeight-lastThemeViewportHeight)>0.05){
             lastThemeViewportHeight=roundedHeight;
             layer.style.height=roundedHeight+"px";
@@ -343,12 +327,11 @@ function updateThemeViewport(){
 function applyTheme(theme){
     const allowed=["default"].concat(THEME_CLASSES);
     const normalizedRaw=String(theme||"default").trim().toLowerCase();
-    const normalized=allowed.includes(normalizedRaw) ? normalizedRaw : "default";
+    const normalized=allowed.includes(normalizedRaw)?normalizedRaw:"default";
     const previousTheme=currentTheme;
     currentTheme=normalized;
-    if(previousTheme==="halloween" && normalized!=="halloween" && halloweenTimer){
-        window.clearTimeout(halloweenTimer);
-        halloweenTimer=0;
+    if(previousTheme==="halloween"&&normalized!=="halloween"&&halloweenTimer){
+        window.clearTimeout(halloweenTimer); halloweenTimer=0;
     }
     for(const name of THEME_CLASSES) document.body.classList.toggle("theme-"+name,normalized===name);
     updateFestiveBranding();
@@ -356,7 +339,6 @@ function applyTheme(theme){
     updateThemeViewport();
     if(normalized==="halloween") startHalloweenEffects();
 }
-
 async function refreshTheme(){
     try{
         const response=await fetch(API,{cache:"no-store"});
@@ -365,11 +347,9 @@ async function refreshTheme(){
         applyTheme(data.theme);
     }catch(_){}
 }
-
 function init(){
     const initialTheme=THEME_CLASSES.find(name=>document.body.classList.contains("theme-"+name))||"default";
-    if(initialTheme!=="default") applyTheme(initialTheme);
-    else applyTheme("default");
+    applyTheme(initialTheme);
     refreshTheme();
     window.addEventListener("scroll",updateThemeViewport,{passive:true});
     window.addEventListener("resize",updateThemeViewport,{passive:true});
@@ -379,7 +359,6 @@ function init(){
     }
     window.setInterval(refreshTheme,15000);
 }
-
 if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",init);
 else init();
 })();
