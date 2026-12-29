@@ -133,7 +133,7 @@ function createScene(){
         }
 
         function drawPerson(p,light){
-            const x=p.x, base=canvas.clientHeight-34;
+            const x=p.x, base=canvas.clientHeight*.86;
             const s=p.scale, H=118*p.height*s, w=31*p.shoulder*s;
             ctx.save();
             ctx.translate(x,base);
@@ -191,7 +191,7 @@ function createScene(){
             }
 
             // Firework light is a subtle edge highlight, never a white head/body.
-            if(light>.05){
+            if(light>.025){
                 ctx.save();
                 const edge=ctx.createLinearGradient(-w,0,w,0);
                 edge.addColorStop(.52,"rgba(255,210,120,0)");
@@ -216,12 +216,26 @@ function createScene(){
             ctx.fill();
             ctx.shadowBlur=0;
             const trail=f.trail;
+            if(trail.length>1){
+                ctx.beginPath();
+                for(let i=trail.length-1;i>=0;i--){
+                    const t=trail[i];
+                    if(i===trail.length-1) ctx.moveTo(t.x,t.y);
+                    else ctx.lineTo(t.x,t.y);
+                }
+                ctx.strokeStyle="rgba(255,235,170,.82)";
+                ctx.lineWidth=2.2;
+                ctx.lineCap="round";
+                ctx.shadowBlur=9;
+                ctx.shadowColor="rgba(255,195,75,.72)";
+                ctx.stroke();
+            }
             for(let i=trail.length-1;i>=0;i--){
                 const t=trail[i];
                 const a=t.a;
                 ctx.fillStyle="rgba(255,238,178,"+a+")";
                 ctx.beginPath();
-                ctx.arc(t.x,t.y,rand(.65,1.5),0,Math.PI*2);
+                ctx.arc(t.x,t.y,rand(.8,1.8),0,Math.PI*2);
                 ctx.fill();
             }
             ctx.restore();
@@ -235,7 +249,7 @@ function createScene(){
                 f.y=f.startY+f.vy0*t+.5*f.gravity*t*t;
 
                 f.trail.unshift({x:f.x+rand(-.55,.55),y:f.y+rand(1,2.5),a:rand(.45,.95)});
-                if(f.trail.length>38) f.trail.pop();
+                if(f.trail.length>64) f.trail.pop();
                 for(let i=0;i<f.trail.length;i++) f.trail[i].a*=.968;
 
                 // The rocket never freezes: its upward velocity naturally reaches zero at the apex.
@@ -357,28 +371,30 @@ function createScene(){
                 nextLaunch=now+rand(950,1750);
             }
 
-            let lightX=0,lightY=0,maxLight=0;
             for(let i=fireworks.length-1;i>=0;i--){
                 const f=fireworks[i];
                 updateFirework(f,dt);
-                drawFirework(f);
-                if(f.phase==="flash"||f.phase==="explode"){
-                    const l=f.flash>0?f.flash:Math.max(0,1-f.age/850);
-                    if(l>maxLight){maxLight=l;lightX=f.x;lightY=f.y;}
-                }
                 if(f.phase==="done") fireworks.splice(i,1);
             }
 
-            // People are behind the railing: they are drawn first, then the railing crosses
-            // their lower bodies in the foreground.
+            // Crowd is behind the railing, while the fireworks remain in the sky layer.
             for(const p of people){
-                const dx=p.x-lightX;
-                const dy=(h*.78)-lightY;
-                const distance=Math.sqrt(dx*dx+dy*dy);
-                const local=maxLight*Math.max(0,1-distance/(w*.78));
+                let local=0;
+                for(const f of fireworks){
+                    if(f.phase!=="flash" && f.phase!=="explode") continue;
+                    const intensity=f.flash>0?f.flash:Math.max(0,1-f.age/850);
+                    const dx=p.x-f.x;
+                    const dy=(h*.78)-f.y;
+                    const distance=Math.sqrt(dx*dx+dy*dy);
+                    local=Math.max(local,intensity*Math.max(0,1-distance/(w*.82)));
+                }
                 drawPerson(p,local);
             }
             drawRail();
+
+            // Fireworks are drawn after the crowd so their light and sparks are never
+            // hidden by the silhouettes, while the railing remains in front of the people.
+            for(const f of fireworks) drawFirework(f);
 
             raf=requestAnimationFrame(frame);
         }
