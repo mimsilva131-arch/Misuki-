@@ -285,7 +285,6 @@ def mark_site_activity():
         print(f"⚠️ Could not write site activity marker: {error}")
 
 
-@app.before_request
 SITE_ACTIVITY_MIN_INTERVAL = max(
     5.0,
     min(float(os.getenv("SITE_ACTIVITY_MIN_INTERVAL", "15")), 120.0)
@@ -293,6 +292,8 @@ SITE_ACTIVITY_MIN_INTERVAL = max(
 _site_activity_lock = threading.Lock()
 _site_activity_last_written = 0.0
 
+
+@app.before_request
 def record_site_activity():
     global _site_activity_last_written
     path = request.path
