@@ -669,3 +669,42 @@ body.theme-newyear .misuki-newyear-sky{
 @media(prefers-reduced-motion:reduce){
     .misuki-newyear-burst,.misuki-newyear-confetti-piece{animation:none}
 }
+
+
+/* MISUKI_THEME_LOAD_TEST */
+#misuki-theme-load-test{
+    position:fixed;
+    top:76px;
+    right:14px;
+    z-index:10001;
+    display:flex;
+    align-items:center;
+    gap:8px;
+    padding:10px 14px;
+    border:2px solid #fff;
+    border-radius:999px;
+    background:linear-gradient(135deg,#ff1744,#7c4dff,#00e5ff);
+    color:#fff;
+    font:800 12px/1.1 system-ui,sans-serif;
+    letter-spacing:.08em;
+    text-shadow:0 1px 3px rgba(0,0,0,.7);
+    box-shadow:0 0 12px rgba(0,229,255,.9),0 0 28px rgba(124,77,255,.7);
+    animation:misukiThemeLoadTestPulse 1.1s ease-in-out infinite alternate;
+    pointer-events:none;
+}
+#misuki-theme-load-test span:last-child{opacity:.9}
+.misuki-theme-load-test-dot{
+    width:9px;
+    height:9px;
+    flex:0 0 9px;
+    border-radius:50%;
+    background:#fff;
+    box-shadow:0 0 10px #fff;
+}
+@keyframes misukiThemeLoadTestPulse{
+    from{transform:scale(1);filter:brightness(1)}
+    to{transform:scale(1.035);filter:brightness(1.25)}
+}
+@media (max-width:600px){
+    #misuki-theme-load-test{top:68px;right:8px;padding:8px 10px;font-size:10px;gap:6px}
+}
