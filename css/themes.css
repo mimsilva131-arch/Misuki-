@@ -1032,7 +1032,7 @@ body.theme-newyear .misuki-newyear-canvas{
     z-index:10;
     pointer-events:none;
 }
-body.theme-newyear .misuki-newyear-scene{z-index:11}
+body.theme-newyear .misuki-newyear-scene{z-index:9}
 body.theme-newyear .misuki-newyear-year{
     position:absolute;
     z-index:12;
