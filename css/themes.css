@@ -531,70 +531,75 @@ body.theme-newyear .misuki-newyear-sky{
     width:62px;
     height:158px;
     bottom:0;
+    transform:scale(var(--person-scale,.9));
+    transform-origin:bottom center;
     filter:
-        drop-shadow(0 0 5px rgba(255,194,74,.12))
-        drop-shadow(0 5px 5px rgba(0,0,0,.65));
+        drop-shadow(0 0 5px rgba(255,194,74,.10))
+        drop-shadow(0 5px 5px rgba(0,0,0,.68));
 }
 .misuki-newyear-person .person-head{
     left:22px;
     top:5px;
     width:19px;
     height:20px;
-    background:radial-gradient(circle at 38% 30%,#202126 0 12%,#08090b 52%,#010204 100%);
+    border-radius:48% 48% 46% 46%;
+    background:radial-gradient(circle at 42% 34%,#181b20 0 16%,#07090c 54%,#010204 100%);
     box-shadow:0 0 12px rgba(255,205,100,.10);
 }
 .misuki-newyear-person .person-hair{
     position:absolute;
-    left:19px;
-    top:3px;
-    width:25px;
-    height:17px;
-    border-radius:55% 55% 38% 38%;
-    background:#020305;
+    left:18px;
+    top:2px;
+    width:27px;
+    height:19px;
+    border-radius:52% 52% 42% 42%;
+    background:#010204;
     z-index:2;
 }
 .misuki-newyear-person .person-neck{
     position:absolute;
     left:26px;
-    top:22px;
+    top:21px;
     width:11px;
-    height:11px;
-    border-radius:3px;
-    background:#05070a;
+    height:12px;
+    border-radius:4px;
+    background:#040609;
 }
 .misuki-newyear-person .person-body{
-    left:10px;
-    top:31px;
-    width:42px;
-    height:88px;
-    border-radius:46% 46% 18% 18%;
+    left:8px;
+    top:30px;
+    width:46px;
+    height:90px;
+    border-radius:50% 50% 24% 24% / 28% 28% 12% 12%;
     background:
-        linear-gradient(90deg,#010203 0%,#080a0d 48%,#010203 100%);
+        linear-gradient(90deg,#010203 0%,#0b0e12 45%,#05070a 58%,#010203 100%);
     box-shadow:
-        inset 5px 0 rgba(255,211,112,.035),
-        inset -4px 0 rgba(0,0,0,.45);
+        inset 6px 0 rgba(255,211,112,.055),
+        inset -5px 0 rgba(0,0,0,.52),
+        0 2px 4px rgba(0,0,0,.42);
 }
 .misuki-newyear-person .person-arm{
-    top:37px;
-    width:11px;
-    height:67px;
-    border-radius:9px;
-    background:linear-gradient(90deg,#010203,#090b0e,#010203);
-    box-shadow:0 2px 4px rgba(0,0,0,.5);
+    top:36px;
+    width:10px;
+    height:68px;
+    border-radius:10px;
+    background:linear-gradient(90deg,#010203,#0a0c10,#010203);
+    box-shadow:0 2px 4px rgba(0,0,0,.55);
+    transform-origin:50% 8px;
 }
-.misuki-newyear-person .person-arm.left{left:3px;transform:rotate(14deg)}
-.misuki-newyear-person .person-arm.right{right:3px;transform:rotate(-14deg)}
+.misuki-newyear-person .person-arm.left{left:2px;transform:rotate(12deg)}
+.misuki-newyear-person .person-arm.right{right:2px;transform:rotate(-12deg)}
 .misuki-newyear-person .person-leg{
     position:absolute;
-    top:109px;
-    width:14px;
-    height:48px;
-    border-radius:8px 8px 3px 3px;
-    background:#030507;
+    top:108px;
+    width:13px;
+    height:50px;
+    border-radius:8px 8px 4px 4px;
+    background:linear-gradient(90deg,#020305,#090b0e,#010204);
     transform-origin:top center;
 }
-.misuki-newyear-person .person-leg.left{left:14px;transform:rotate(3deg)}
-.misuki-newyear-person .person-leg.right{right:14px;transform:rotate(-3deg)}
+.misuki-newyear-person .person-leg.left{left:13px;transform:rotate(3deg)}
+.misuki-newyear-person .person-leg.right{right:13px;transform:rotate(-3deg)}
 .misuki-newyear-person:nth-child(3n) .person-arm.left{transform:rotate(-50deg)}
 .misuki-newyear-person:nth-child(3n) .person-arm.right{transform:rotate(55deg)}
 .misuki-newyear-person:nth-child(4n) .person-arm.right{transform:rotate(-76deg)}
@@ -642,6 +647,14 @@ body.theme-newyear .misuki-newyear-sky{
 }
 
 /* Firework light spills naturally over the crowd and railing. */
+.misuki-newyear-person{
+    --person-rim:rgba(255,210,110,.08);
+    box-shadow:0 0 0 1px var(--person-rim);
+}
+.misuki-newyear-light-spill{
+    pointer-events:none;
+}
+
 .misuki-newyear-crowd{
     background:
         radial-gradient(circle at 18% 28%,rgba(255,209,102,.055),transparent 16%),
@@ -697,6 +710,7 @@ body.theme-newyear .misuki-newyear-sky{
 .misuki-newyear-fireworks{
     overflow:visible;
     isolation:isolate;
+    z-index:10;
 }
 
 .misuki-newyear-burst{
@@ -751,14 +765,14 @@ body.theme-newyear .misuki-newyear-sky{
 }
 
 @keyframes misuki-newyear-burst-cycle{
-    0%,35%{opacity:0;transform:scale(calc(var(--burst-scale,1) * .03))}
-    36%,39%{opacity:1;transform:scale(calc(var(--burst-scale,1) * .18))}
-    41%{opacity:1;transform:scale(calc(var(--burst-scale,1) * .78))}
-    44%{opacity:1;transform:scale(var(--burst-scale,1))}
-    52%{opacity:.94;transform:scale(calc(var(--burst-scale,1) * 1.06))}
-    66%{opacity:.62;transform:scale(calc(var(--burst-scale,1) * 1.10))}
-    84%{opacity:.24;transform:scale(calc(var(--burst-scale,1) * 1.13))}
-    100%{opacity:0;transform:scale(calc(var(--burst-scale,1) * 1.16))}
+    0%,35%{opacity:0;transform:none}
+    36%,39%{opacity:1;transform:none}
+    41%{opacity:1;transform:none}
+    44%{opacity:1;transform:none}
+    52%{opacity:.94;transform:none}
+    66%{opacity:.62;transform:none}
+    84%{opacity:.24;transform:none}
+    100%{opacity:0;transform:none}
 }
 
 @keyframes misuki-newyear-trail-staged{
@@ -835,7 +849,7 @@ body.theme-newyear .misuki-newyear-sky{
     opacity:0;
     z-index:6;
     will-change:transform,opacity;
-    animation:misuki-newyear-particle-fall var(--burst-duration,7s) cubic-bezier(.15,.55,.25,1) calc(var(--burst-delay,0s) + var(--particle-delay,0s)) infinite;
+    animation:misuki-newyear-particle-fall var(--particle-duration,1.5s) cubic-bezier(.15,.55,.25,1) calc(var(--burst-delay,0s) + var(--particle-delay,0s) + 2.95s) infinite;
 }
 
 .misuki-newyear-particle::after{
@@ -893,7 +907,7 @@ body.theme-newyear .misuki-newyear-sky{
     margin:calc(var(--spill-size,200px) / -2);
     border-radius:50%;
     pointer-events:none;
-    z-index:7;
+    z-index:1;
     background:radial-gradient(circle,
         color-mix(in srgb,var(--spill-color) 42%,white) 0%,
         color-mix(in srgb,var(--spill-color) 20%,transparent) 24%,
