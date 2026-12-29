@@ -928,3 +928,63 @@ body.theme-newyear .misuki-newyear-sky{
     .misuki-newyear-particle,
     .misuki-newyear-light-spill{animation:none}
 }
+
+
+/* The glowing rocket head physically travels with the rising trail. */
+.misuki-newyear-launch-head{
+    position:absolute;
+    left:50%;
+    top:50%;
+    width:7px;
+    height:7px;
+    margin:-3.5px;
+    border-radius:50%;
+    background:#fff;
+    box-shadow:
+        0 0 5px 2px #fff,
+        0 0 12px 4px var(--firework-color,#ffd45e),
+        0 0 24px 8px color-mix(in srgb,var(--firework-color,#ffd45e) 52%,transparent);
+    opacity:0;
+    z-index:8;
+    animation:misuki-newyear-launch-head var(--burst-duration,7s) cubic-bezier(.16,.76,.18,1) var(--burst-delay,0s) infinite;
+}
+
+@keyframes misuki-newyear-launch-head{
+    0%,3%{
+        opacity:0;
+        transform:translateY(calc(var(--launch-travel,.6) * var(--misuki-scene-height-px,100vh))) scale(.22);
+    }
+    7%{
+        opacity:.95;
+        transform:translateY(calc(var(--launch-travel,.6) * var(--misuki-scene-height-px,100vh) * .84)) scale(.48);
+    }
+    16%{
+        opacity:1;
+        transform:translateY(calc(var(--launch-travel,.6) * var(--misuki-scene-height-px,100vh) * .58)) scale(.68);
+    }
+    27%{
+        opacity:1;
+        transform:translateY(calc(var(--launch-travel,.6) * var(--misuki-scene-height-px,100vh) * .27)) scale(.86);
+    }
+    34%{
+        opacity:1;
+        transform:translateY(0) scale(1);
+    }
+    37%{
+        opacity:.7;
+        transform:translateY(0) scale(.72);
+    }
+    40%,100%{
+        opacity:0;
+        transform:translateY(0) scale(.25);
+    }
+}
+
+/* Make the launch head disappear before the explosion core becomes bright. */
+@media(max-width:700px){
+    .misuki-newyear-launch-head{
+        width:6px;
+        height:6px;
+        margin:-3px;
+    }
+}
