@@ -415,8 +415,18 @@ async function refreshTheme(){
         const response=await fetch(API,{cache:"no-store"});
         if(!response.ok) return;
         const data=await response.json();
-        applyTheme(data.theme);
-    }catch(_){}
+        const serverTheme=String(data && data.theme || "").trim().toLowerCase();
+        const allowed=["default"].concat(THEME_CLASSES);
+        /*
+         * Never turn a valid server-rendered theme off because the API returned
+         * an incomplete/malformed payload. The body class is our first-load
+         * fallback, while a valid API theme remains authoritative.
+         */
+        if(!allowed.includes(serverTheme)) return;
+        applyTheme(serverTheme);
+    }catch(_){
+        /* Keep the already-rendered theme if the API is temporarily unavailable. */
+    }
 }
 function init(){
     const initialTheme=THEME_CLASSES.find(name=>document.body.classList.contains("theme-"+name))||"default";
