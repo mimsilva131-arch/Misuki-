@@ -132,15 +132,23 @@ function createScene(){
                 particle.className="misuki-newyear-particle";
 
                 const angle=Math.random()*Math.PI*2;
-                const distance=(mobile?34:46)+Math.random()*(mobile?48:78);
-                const dx=Math.cos(angle)*distance;
-                const dy=Math.sin(angle)*distance;
-                const x1=dx*.42;
-                const y1=dy*.38;
-                const x2=dx*.82;
-                const y2=dy*.86+8+Math.random()*20;
-                const x3=dx*1.04+(Math.random()*12-6);
-                const y3=dy*1.08+28+Math.random()*34;
+                // Realistic shell-star physics: an initial radial velocity is
+                // progressively bent downward by gravity.  The positions below
+                // are samples of x=vx*t and y=vy*t+0.5*g*t², rather than a
+                // straight random path, so every burning star follows a real
+                // ballistic arc after the shell breaks.
+                const speed=(mobile?105:145)+Math.random()*(mobile?95:150);
+                const vx=Math.cos(angle)*speed;
+                const vy=Math.sin(angle)*speed;
+                const gravity=70+Math.random()*55;
+                const t1=.22+Math.random()*.08;
+                const t2=.48+Math.random()*.12;
+                const t3=.78+Math.random()*.16;
+                const ballistic=(t)=>({x:vx*t,y:vy*t+0.5*gravity*t*t});
+                const a1=ballistic(t1), a2=ballistic(t2), a3=ballistic(t3);
+                const x1=a1.x, y1=a1.y;
+                const x2=a2.x, y2=a2.y;
+                const x3=a3.x, y3=a3.y;
                 const particleDuration=.9+Math.random()*1.15;
                 const particleDelay=.03+Math.random()*.34;
 
@@ -191,6 +199,8 @@ function createScene(){
             person.className="misuki-newyear-person";
             person.style.left=(3+p*(94/(count-1))+Math.random()*2.5-1.25)+"%";
             person.style.setProperty("--person-scale",(mobile ? .66 : .78)+Math.random()*.32);
+            person.style.setProperty("--person-width",(0.86+Math.random()*.28).toFixed(2));
+            person.style.setProperty("--person-head-scale",(0.90+Math.random()*.18).toFixed(2));
             person.style.setProperty("--person-delay",(Math.random()*1.5).toFixed(2)+"s");
             person.innerHTML=
                 '<i class="person-head"></i>'+
