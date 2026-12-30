@@ -178,6 +178,15 @@ body.theme-christmas footer a:hover{color:#fff}
 }
 
 body.theme-newyear{--background:#050814;--background-light:#0c1327;--blue:#8ca7ff;--blue-light:#e9edff;--blue-bright:#ffd166}
+/* New Year never replaces the central Misuki icon. Keep the original hero artwork visible above the theme layer. */
+body.theme-newyear .hero-icon,
+body.theme-newyear .hero-icon img{
+    position:relative;
+    z-index:61;
+    opacity:1!important;
+    visibility:visible!important;
+}
+
 body.theme-newyear::before{background:radial-gradient(circle at 50% 20%,rgba(255,209,102,.18),transparent 38%),linear-gradient(to bottom,rgba(4,8,20,.1),rgba(4,7,16,.72))}
 body.theme-valentines{--background:#170812;--background-light:#2a101c;--blue:#ff6b9a;--blue-light:#ffe7ef;--blue-bright:#ff9fba}
 body.theme-valentines::before{background:radial-gradient(circle at 50% 25%,rgba(255,91,135,.18),transparent 42%),linear-gradient(to bottom,rgba(20,5,12,.1),rgba(14,4,9,.72))}
