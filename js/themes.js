@@ -146,7 +146,7 @@ function createScene(){
             const railY=hCanvas*.78;
             // Crowd stands on the promenade immediately behind the railing.
             // Keep their feet above the waterline and let the foreground rail occlude them.
-            const base=Math.min(hCanvas-10,railY+14);
+            const base=Math.min(hCanvas-10,railY+12);
             const x=Math.max(-20,Math.min(wCanvas+20,p.x));
             const s=p.scale, H=118*p.height*s, w=31*p.shoulder*s;
             ctx.save();
@@ -368,17 +368,18 @@ function createScene(){
             const w=canvas.clientWidth,h=canvas.clientHeight;
             // Water sits behind the crowd.
             const railY=h*.78;
-            // The water starts below the solid promenade, never underneath the people.
-            const seaY=Math.min(h-1,railY+42);
+            // The sea is on the far side of the railing. Keep only a narrow
+            // promenade/edge behind the people; never place water in front of them.
+            const seaY=Math.min(h-1,railY+22);
             const sea=ctx.createLinearGradient(0,seaY,0,h);
             sea.addColorStop(0,"rgba(5,13,22,.95)");
             sea.addColorStop(1,"rgba(1,5,10,1)");
             ctx.fillStyle=sea;
             ctx.fillRect(0,seaY,w,h-seaY);
-            // Solid promenade behind the foreground rail. It is deliberately opaque so
-            // the silhouettes have a physical surface under their feet.
+            // Opaque promenade on the people side of the railing. The rail itself is
+            // then drawn last, physically separating the crowd from the sea.
             ctx.fillStyle="rgba(3,6,10,1)";
-            ctx.fillRect(0,railY-2,w,seaY-railY+2);
+            ctx.fillRect(0,railY-34,w,56);
 
             // Broken reflections of distant light on the water.
             ctx.globalAlpha=.16;
@@ -642,7 +643,7 @@ function updateFestiveBranding(){
         saojoao:"image/svg+xml"
     };
     const faviconPath=faviconFiles[currentTheme]||faviconFiles.default;
-    const faviconVersion="v=25-"+encodeURIComponent(currentTheme||"default");
+    const faviconVersion="v=26-"+encodeURIComponent(currentTheme||"default");
     const faviconHref=faviconPath+"?"+faviconVersion;
     const setFavicon=(href)=>{
         document.querySelectorAll('link[rel="icon"],link[rel="shortcut icon"]').forEach(link=>link.remove());
