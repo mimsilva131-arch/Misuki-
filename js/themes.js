@@ -148,7 +148,7 @@ function createScene(){
             // Keep their feet above the waterline and let the foreground rail occlude them.
             // People stand on the promenade behind the railing. Their feet stay
             // above the sea line; the lower rail is drawn over their legs.
-            const base=Math.min(hCanvas-8,railY+24);
+            const base=Math.min(hCanvas-8,railY+8);
             const x=Math.max(-20,Math.min(wCanvas+20,p.x));
             const s=p.scale, H=118*p.height*s, w=31*p.shoulder*s;
             ctx.save();
