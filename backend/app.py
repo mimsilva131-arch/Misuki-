@@ -9426,20 +9426,13 @@ def start_discord_bot():
 
 
 def stop_discord_bot():
-    global bot_process, bot_lock_connection
+    global bot_process
 
     if bot_process and bot_process.poll() is None:
         try:
             bot_process.terminate()
         except Exception:
             pass
-
-    if bot_lock_connection:
-        try:
-            bot_lock_connection.close()
-        except Exception:
-            pass
-        bot_lock_connection = None
 
 
 # =========================================================
