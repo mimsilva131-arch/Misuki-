@@ -240,6 +240,21 @@ function createScene(){
                 const oldest=trail[trail.length-1];
                 const count=trail.length-1;
 
+                // Base glow: a continuous, unmistakable luminous path under the
+                // detailed segments. This is fed by the rocket's real recorded
+                // positions, never by a second reconstructed trajectory.
+                ctx.save();
+                ctx.globalCompositeOperation="lighter";
+                ctx.strokeStyle="rgba(255,214,105,.34)";
+                ctx.lineWidth=7;
+                ctx.shadowBlur=18;
+                ctx.shadowColor="rgba(255,186,55,.78)";
+                ctx.beginPath();
+                ctx.moveTo(trail[trail.length-1].x,trail[trail.length-1].y);
+                for(let j=trail.length-2;j>=0;j--) ctx.lineTo(trail[j].x,trail[j].y);
+                ctx.stroke();
+                ctx.restore();
+
                 /*
                  * Draw from oldest to newest so the tail naturally fades toward
                  * its end while the part nearest the rocket stays bright.
