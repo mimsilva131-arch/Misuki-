@@ -144,7 +144,7 @@ function createScene(){
         function drawPerson(p,light){
             const wCanvas=canvas.clientWidth, hCanvas=canvas.clientHeight;
             const railY=hCanvas*.78;
-            const base=Math.min(hCanvas-6,hCanvas*.86);
+            const base=Math.min(hCanvas-4,railY+24);
             const x=Math.max(-20,Math.min(wCanvas+20,p.x));
             const s=p.scale, H=118*p.height*s, w=31*p.shoulder*s;
             ctx.save();
@@ -221,49 +221,57 @@ function createScene(){
         function drawRocket(f){
             ctx.save();
 
-            // The trail is built from the rocket's real frame-by-frame path.
-            // New points are at index 0, so removing the oldest points makes
-            // the trail retract from the bottom upward instead of disappearing
-            // at the rocket head.
-            const trail=f.trail;
+            /*
+             * Draw the launch trail directly from the rocket's ballistic path.
+             * This is deliberately independent of the trail-history array:
+             * even on a slow frame rate there is always a solid, continuous
+             * visible streak behind the rising rocket.
+             */
+            const elapsed=Math.max(0,f.age*.001);
+            const remaining=Math.max(0,(f.apexTime-f.age)*.001);
+            const trailWindow=Math.min(.46,Math.max(.18,remaining+.12));
+            const oldest=Math.max(0,elapsed-trailWindow);
+
             ctx.lineCap="round";
             ctx.lineJoin="round";
 
-            for(let i=trail.length-1;i>0;i--){
-                const a=trail[i];
-                const b=trail[i-1];
-                const alpha=Math.max(0,Math.min(1,(b.a||0)*(1-i/trail.length)));
-                if(alpha<=.01) continue;
-
-                ctx.strokeStyle="rgba(255,235,170,"+alpha.toFixed(3)+")";
-                ctx.shadowBlur=9;
-                ctx.shadowColor="rgba(255,195,75,"+(alpha*.8).toFixed(3)+")";
-                ctx.lineWidth=Math.max(1.35,3.8-(i/trail.length)*2.1);
+            const segments=32;
+            for(let i=0;i<segments;i++){
+                const u0=i/segments;
+                const u1=(i+1)/segments;
+                const t0=oldest+(elapsed-oldest)*u0;
+                const t1=oldest+(elapsed-oldest)*u1;
+                const x0=f.startX+f.vx0*t0;
+                const y0=f.startY+f.vy0*t0+.5*f.gravity*t0*t0;
+                const x1=f.startX+f.vx0*t1;
+                const y1=f.startY+f.vy0*t1+.5*f.gravity*t1*t1;
+                const fade=.28+.72*u1;
+                ctx.strokeStyle="rgba(255,235,170,"+fade.toFixed(3)+")";
+                ctx.lineWidth=2.2+1.7*u1;
+                ctx.shadowBlur=10;
+                ctx.shadowColor="rgba(255,195,75,.9)";
                 ctx.beginPath();
-                ctx.moveTo(a.x,a.y);
-                ctx.lineTo(b.x,b.y);
+                ctx.moveTo(x0,y0);
+                ctx.lineTo(x1,y1);
                 ctx.stroke();
             }
 
-            // A bright core keeps the launch trail readable even on small screens.
-            if(trail.length>1){
-                const newest=trail[0];
-                const older=trail[Math.min(5,trail.length-1)];
-                ctx.strokeStyle="rgba(255,245,205,.98)";
-                ctx.shadowBlur=13;
-                ctx.shadowColor="rgba(255,195,75,.9)";
-                ctx.lineWidth=3.6;
+            // Burning particles sit on top of the continuous trail.
+            for(let i=f.trail.length-1;i>=0;i--){
+                const t=f.trail[i];
+                if(t.a<=.01) continue;
+                ctx.fillStyle="rgba(255,238,178,"+t.a.toFixed(3)+")";
+                ctx.shadowBlur=6;
                 ctx.beginPath();
-                ctx.moveTo(older.x,older.y);
-                ctx.lineTo(newest.x,newest.y);
-                ctx.stroke();
+                ctx.arc(t.x,t.y,rand(.8,1.8),0,Math.PI*2);
+                ctx.fill();
             }
 
             ctx.fillStyle=f.color;
-            ctx.shadowBlur=13;
+            ctx.shadowBlur=14;
             ctx.shadowColor=f.color;
             ctx.beginPath();
-            ctx.arc(f.x,f.y,2.7,0,Math.PI*2);
+            ctx.arc(f.x,f.y,2.8,0,Math.PI*2);
             ctx.fill();
 
             ctx.restore();
@@ -358,7 +366,7 @@ function createScene(){
             const w=canvas.clientWidth,h=canvas.clientHeight;
             // Water sits behind the crowd.
             const railY=h*.78;
-            const seaY=Math.min(h-1,railY+34);
+            const seaY=Math.min(h-1,railY+48);
             const sea=ctx.createLinearGradient(0,seaY,0,h);
             sea.addColorStop(0,"rgba(5,13,22,.95)");
             sea.addColorStop(1,"rgba(1,5,10,1)");
