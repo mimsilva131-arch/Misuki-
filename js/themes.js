@@ -146,7 +146,9 @@ function createScene(){
             const railY=hCanvas*.78;
             // Crowd stands on the promenade immediately behind the railing.
             // Keep their feet above the waterline and let the foreground rail occlude them.
-            const base=Math.min(hCanvas-10,railY+12);
+            // People stand on the promenade behind the railing. Their feet stay
+            // above the sea line; the lower rail is drawn over their legs.
+            const base=Math.min(hCanvas-10,railY+27);
             const x=Math.max(-20,Math.min(wCanvas+20,p.x));
             const s=p.scale, H=118*p.height*s, w=31*p.shoulder*s;
             ctx.save();
@@ -328,7 +330,9 @@ function createScene(){
                     if(f.trail.length>keep) f.trail.length=keep;
                 }
                 if(f.age>=f.apexTime){
-                    f.trail.length=0;
+                    // Keep the last launch points through this frame so the
+                    // trail reaches the explosion instead of disappearing first.
+                    if(f.trail.length>28) f.trail.length=28;
                     f.x=f.targetX;
                     f.y=f.targetY;
                     f.phase="flash";
@@ -397,7 +401,8 @@ function createScene(){
             const railY=h*.78;
             // The sea is on the far side of the railing. Keep only a narrow
             // promenade/edge behind the people; never place water in front of them.
-            const seaY=Math.min(h-1,railY+22);
+            // Water begins beyond the lower rail, never underneath the crowd.
+            const seaY=Math.min(h-1,railY+34);
             const sea=ctx.createLinearGradient(0,seaY,0,h);
             sea.addColorStop(0,"rgba(5,13,22,.95)");
             sea.addColorStop(1,"rgba(1,5,10,1)");
@@ -406,7 +411,7 @@ function createScene(){
             // Opaque promenade on the people side of the railing. The rail itself is
             // then drawn last, physically separating the crowd from the sea.
             ctx.fillStyle="rgba(3,6,10,1)";
-            ctx.fillRect(0,railY-34,w,56);
+            ctx.fillRect(0,railY-48,w,seaY-(railY-48));
 
             // Broken reflections of distant light on the water.
             ctx.globalAlpha=.16;
@@ -428,7 +433,7 @@ function createScene(){
             ctx.lineWidth=4;
             ctx.beginPath();ctx.moveTo(0,y+20);ctx.lineTo(w,y+20);ctx.stroke();
             for(let x=10;x<w;x+=Math.max(52,w/11)){
-                ctx.beginPath();ctx.moveTo(x,y-2);ctx.lineTo(x,y+28);ctx.stroke();
+                ctx.beginPath();ctx.moveTo(x,y-2);ctx.lineTo(x,y+34);ctx.stroke();
             }
             ctx.restore();
         }
@@ -481,9 +486,11 @@ function createScene(){
             drawSceneBase();
 
             if(now>=nextLaunch){
+                // Continuous launch scheduling: never stop the whole show to
+                // wait for a batch of fireworks to finish.
                 makeFirework();
-                if(Math.random()<.25) setTimeout(()=>{if(document.body.classList.contains("theme-newyear")) makeFirework()},rand(120,260));
-                nextLaunch=now+rand(950,1750);
+                if(Math.random()<.35) makeFirework();
+                nextLaunch=now+rand(480,900);
             }
 
             for(let i=fireworks.length-1;i>=0;i--){
@@ -519,7 +526,9 @@ function createScene(){
         }
 
         makePeople();
-        nextLaunch=performance.now()+rand(350,800);
+        // Start the continuous show immediately; the regular scheduler above
+        // keeps several launch/explosion cycles overlapping.
+        nextLaunch=performance.now()+rand(120,320);
         raf=requestAnimationFrame(frame);
         return;
     }
@@ -670,7 +679,7 @@ function updateFestiveBranding(){
         saojoao:"image/svg+xml"
     };
     const faviconPath=faviconFiles[currentTheme]||faviconFiles.default;
-    const faviconVersion="v=26-"+encodeURIComponent(currentTheme||"default");
+    const faviconVersion="v=27-"+encodeURIComponent(currentTheme||"default");
     const faviconHref=faviconPath+"?"+faviconVersion;
     const setFavicon=(href)=>{
         document.querySelectorAll('link[rel="icon"],link[rel="shortcut icon"]').forEach(link=>link.remove());
@@ -746,7 +755,11 @@ async function refreshTheme(){
          * fallback, while a valid API theme remains authoritative.
          */
         if(!allowed.includes(serverTheme)) return;
-        applyTheme(serverTheme);
+        // Do not recreate the scene every 15 seconds when the server theme
+        // has not changed. Recreating the New Year canvas was the source of
+        // the visible "GIF-like" restart and the 1–2 second reset pause.
+        if(serverTheme!==currentTheme) applyTheme(serverTheme);
+        else updateThemeViewport();
     }catch(_){
         /* Keep the already-rendered theme if the API is temporarily unavailable. */
     }
