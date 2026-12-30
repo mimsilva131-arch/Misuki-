@@ -259,13 +259,15 @@ function createScene(){
                 }
 
                 // A short, brighter core keeps the trail visibly attached to
-                // the rocket even when the frame-to-frame movement is small.
+                // the rocket without repainting the entire tail at full strength.
+                const coreIndex=Math.min(6,count);
+                const coreStart=trail[coreIndex];
                 ctx.strokeStyle="rgba(255,247,205,.96)";
                 ctx.lineWidth=3.8;
                 ctx.shadowBlur=12;
                 ctx.shadowColor="rgba(255,205,90,.9)";
                 ctx.beginPath();
-                ctx.moveTo(oldest.x,oldest.y);
+                ctx.moveTo(coreStart.x,coreStart.y);
                 ctx.lineTo(newest.x,newest.y);
                 ctx.stroke();
             }else if(trail.length===1){
