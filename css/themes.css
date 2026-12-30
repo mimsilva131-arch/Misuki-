@@ -12,6 +12,11 @@ body.theme-easter footer,
 body.theme-saojoao footer,
 body.theme-halloween footer{
     isolation:isolate;
+    /* The footer is a solid visual wall: theme pixels must never show through it. */
+    background-color:var(--background,#050814)!important;
+    background-image:none!important;
+    backdrop-filter:none!important;
+    -webkit-backdrop-filter:none!important;
 }
 #misuki-theme-layer{
     position:fixed;
@@ -376,11 +381,13 @@ body.theme-newyear .misuki-newyear-sky{
 .misuki-newyear-scene{
     position:absolute;left:0;right:0;bottom:0;
     height:min(34vh,270px,var(--misuki-scene-height,100vh));
-    z-index:1;overflow:hidden;
+    z-index:11;overflow:hidden;pointer-events:none;
 }
+.misuki-newyear-glow{z-index:0}
+.misuki-newyear-ground{display:none!important}
 .misuki-newyear-glow{position:absolute;right:10%;bottom:25px;width:150px;height:150px;border-radius:50%;background:#ffd166;opacity:.1;box-shadow:0 0 80px 30px #ffd166}
 .misuki-newyear-year{
-    position:absolute;left:50%;bottom:30px;transform:translateX(-50%);z-index:3;
+    position:absolute;left:50%;bottom:30px;transform:translateX(-50%);z-index:12;
     font-size:clamp(64px,12vw,132px);font-weight:900;letter-spacing:.08em;
     color:rgba(255,255,255,.38);-webkit-text-stroke:2px rgba(255,209,102,.72);
     text-shadow:0 0 28px rgba(255,209,102,.28);white-space:nowrap;
