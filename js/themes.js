@@ -611,7 +611,7 @@ function updateFestiveBranding(){
         hero.style.removeProperty("--misuki-festive-logo");
         const image=hero.querySelector("img");
         if(image){
-            image.src="/assets/images/icon.png?v=19";
+            image.src="/assets/images/icon.svg?v=20";
             image.removeAttribute("srcset");
             image.style.opacity="1";
             image.style.visibility="visible";
