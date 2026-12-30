@@ -389,10 +389,34 @@ function createScene(){
             ctx.restore();
         }
 
+        function syncNewYearViewportBounds(){
+            const vv=window.visualViewport;
+            const viewportHeight=vv ? vv.height : window.innerHeight;
+            const footer=document.querySelector("footer");
+            let footerTop=Infinity;
+            if(footer){
+                const rect=footer.getBoundingClientRect();
+                if(Number.isFinite(rect.top)) footerTop=rect.top;
+            }
+            const height=Math.max(0,Math.min(viewportHeight,footerTop));
+            if(Math.abs(layer.getBoundingClientRect().height-height)>.5){
+                layer.style.height=height+"px";
+            }
+            layer.style.setProperty("--misuki-viewport-height",viewportHeight+"px");
+            layer.style.setProperty("--misuki-scene-height",height+"px");
+            layer.style.setProperty("--misuki-scene-height-px",height+"px");
+        }
+
         function frame(now){
             if(!document.body.classList.contains("theme-newyear") || !document.body.contains(canvas)){
                 cancelAnimationFrame(raf); return;
             }
+
+            // Recompute the footer boundary in the same frame as the canvas.
+            // This prevents a scrolling footer from ever leaving a stale,
+            // taller theme layer behind it.
+            syncNewYearViewportBounds();
+
             const dt=Math.min(34,now-last); last=now;
             const w=canvas.clientWidth,h=canvas.clientHeight;
             ctx.clearRect(0,0,w,h);
