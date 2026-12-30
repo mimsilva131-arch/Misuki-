@@ -15,7 +15,7 @@
     z-index:4;
     opacity:0;
     visibility:hidden;
-    transition:opacity .45s ease,height .18s ease-out;
+    transition:opacity .45s ease;
     contain:layout paint;
     will-change:height;
     --misuki-scene-height-px:100vh;
@@ -1031,6 +1031,8 @@ body.theme-newyear .misuki-newyear-canvas{
     inset:0;
     width:100%;
     height:100%;
+    max-width:100%;
+    max-height:100%;
     display:block;
     z-index:10;
     pointer-events:none;
