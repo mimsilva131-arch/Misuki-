@@ -148,7 +148,7 @@ function createScene(){
             // Keep their feet above the waterline and let the foreground rail occlude them.
             // People stand on the promenade behind the railing. Their feet stay
             // above the sea line; the lower rail is drawn over their legs.
-            const base=Math.min(hCanvas-10,railY+27);
+            const base=Math.min(hCanvas-8,railY+24);
             const x=Math.max(-20,Math.min(wCanvas+20,p.x));
             const s=p.scale, H=118*p.height*s, w=31*p.shoulder*s;
             ctx.save();
@@ -417,7 +417,7 @@ function createScene(){
             // The sea is on the far side of the railing. Keep only a narrow
             // promenade/edge behind the people; never place water in front of them.
             // Water begins beyond the lower rail, never underneath the crowd.
-            const seaY=Math.min(h-1,railY+34);
+            const seaY=Math.min(h-1,railY+6);
             const sea=ctx.createLinearGradient(0,seaY,0,h);
             sea.addColorStop(0,"rgba(5,13,22,.95)");
             sea.addColorStop(1,"rgba(1,5,10,1)");
@@ -426,7 +426,7 @@ function createScene(){
             // Opaque promenade on the people side of the railing. The rail itself is
             // then drawn last, physically separating the crowd from the sea.
             ctx.fillStyle="rgba(3,6,10,1)";
-            ctx.fillRect(0,railY-48,w,seaY-(railY-48));
+            ctx.fillRect(0,0,w,railY+6);
 
             // Broken reflections of distant light on the water.
             ctx.globalAlpha=.16;
