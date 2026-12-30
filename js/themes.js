@@ -133,7 +133,10 @@ function createScene(){
         }
 
         function drawPerson(p,light){
-            const x=p.x, base=canvas.clientHeight*.86;
+            const wCanvas=canvas.clientWidth, hCanvas=canvas.clientHeight;
+            const railY=hCanvas*.78;
+            const base=Math.min(hCanvas-6,railY+16);
+            const x=Math.max(-20,Math.min(wCanvas+20,p.x));
             const s=p.scale, H=118*p.height*s, w=31*p.shoulder*s;
             ctx.save();
             ctx.translate(x,base);
@@ -256,9 +259,10 @@ function createScene(){
                 const remaining=f.apexTime-f.age;
                 if(remaining<=f.retractDuration){
                     const q=Math.max(0,Math.min(1,1-remaining/f.retractDuration));
-                    f.trail.length=Math.floor(f.trail.length*(1-q));
+                    f.trail.length=Math.max(2,Math.floor(f.trail.length*(1-q)));
                 }
                 if(f.age>=f.apexTime){
+                    f.trail.length=0;
                     f.x=f.targetX;
                     f.y=f.targetY;
                     f.phase="flash";
@@ -324,7 +328,7 @@ function createScene(){
         function drawSceneBase(){
             const w=canvas.clientWidth,h=canvas.clientHeight;
             // Water sits behind the crowd.
-            const seaY=h*.80;
+            const seaY=h*.78;
             const sea=ctx.createLinearGradient(0,seaY,0,h);
             sea.addColorStop(0,"rgba(5,13,22,.95)");
             sea.addColorStop(1,"rgba(1,5,10,1)");
@@ -343,15 +347,15 @@ function createScene(){
 
         function drawRail(){
             const w=canvas.clientWidth,h=canvas.clientHeight;
-            const y=h*.80;
+            const y=h*.78;
             ctx.save();
-            ctx.strokeStyle="rgba(18,21,24,.98)";
-            ctx.lineWidth=5;
+            ctx.strokeStyle="rgba(42,49,56,.98)";
+            ctx.lineWidth=6;
             ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();
-            ctx.lineWidth=3;
-            ctx.beginPath();ctx.moveTo(0,y+18);ctx.lineTo(w,y+18);ctx.stroke();
+            ctx.lineWidth=4;
+            ctx.beginPath();ctx.moveTo(0,y+20);ctx.lineTo(w,y+20);ctx.stroke();
             for(let x=10;x<w;x+=Math.max(52,w/11)){
-                ctx.beginPath();ctx.moveTo(x,y-1);ctx.lineTo(x,y+24);ctx.stroke();
+                ctx.beginPath();ctx.moveTo(x,y-2);ctx.lineTo(x,y+28);ctx.stroke();
             }
             ctx.restore();
         }
