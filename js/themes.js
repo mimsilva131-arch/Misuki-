@@ -442,13 +442,12 @@ function createScene(){
             // scrolling. The footer is a clipping boundary, not a new scene
             // height, so people/rail/sea never jump, squash or move relative
             // to each other when the footer enters the viewport.
-            layer.style.height=viewportHeight+"px";
-            layer.style.setProperty("--misuki-viewport-height",viewportHeight+"px");
+            layer.style.height=visibleHeight+"px";
+            layer.style.setProperty("--misuki-viewport-height",visibleHeight+"px");
             layer.style.setProperty("--misuki-scene-height",visibleHeight+"px");
             layer.style.setProperty("--misuki-scene-height-px",visibleHeight+"px");
-            const bottomInset=Math.max(0,viewportHeight-visibleHeight);
-            layer.style.clipPath="inset(0 0 "+bottomInset.toFixed(1)+"px 0)";
-            layer.style.webkitClipPath="inset(0 0 "+bottomInset.toFixed(1)+"px 0)";
+            layer.style.clipPath="none";
+            layer.style.webkitClipPath="none";
         }
 
         function frame(now){
@@ -706,15 +705,14 @@ function updateThemeViewport(){
         // The theme keeps a viewport-sized coordinate system, but the
         // footer is a solid, absolute visual boundary: theme pixels are
         // clipped exactly at its top edge and can never render through it.
-        layer.style.height=roundedViewport+"px";
+        layer.style.height=roundedHeight+"px";
         layer.style.top="0px";
         layer.style.bottom="auto";
-        layer.style.setProperty("--misuki-viewport-height",roundedViewport+"px");
+        layer.style.setProperty("--misuki-viewport-height",roundedHeight+"px");
         layer.style.setProperty("--misuki-scene-height",roundedHeight+"px");
         layer.style.setProperty("--misuki-scene-height-px",roundedHeight+"px");
-        const bottomInset=Math.max(0,roundedViewport-roundedHeight);
-        layer.style.clipPath="inset(0 0 "+bottomInset.toFixed(1)+"px 0)";
-        layer.style.webkitClipPath="inset(0 0 "+bottomInset.toFixed(1)+"px 0)";
+        layer.style.clipPath="none";
+        layer.style.webkitClipPath="none";
     });
 }
 function applyTheme(theme){
