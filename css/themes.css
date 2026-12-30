@@ -1023,6 +1023,9 @@ body.theme-newyear .misuki-newyear-sky{
    the complete launch -> retract -> flash -> explosion -> fall sequence.
    ========================================================= */
 body.theme-newyear .misuki-newyear-fireworks{display:none!important}
+/* Canvas owns the New Year landscape. Remove the old decorative ground/mountain layer. */
+body.theme-newyear .misuki-newyear-ground{display:none!important;}
+body.theme-newyear .misuki-newyear-scene{background:transparent!important;overflow:hidden;}
 body.theme-newyear .misuki-newyear-canvas{
     position:absolute;
     inset:0;
