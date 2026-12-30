@@ -659,15 +659,19 @@ function updateThemeViewport(){
         sceneHeight=Math.max(0,sceneHeight);
         const roundedHeight=Math.round(sceneHeight*10)/10;
         const roundedViewport=Math.round(viewportHeight*10)/10;
-        if(Math.abs(roundedHeight-lastThemeViewportHeight)>0.05){
-            lastThemeViewportHeight=roundedHeight;
-            layer.style.height=roundedHeight+"px";
-        }
+
+        // The theme always keeps a viewport-sized coordinate system.
+        // The footer is only a clipping boundary, so scrolling cannot
+        // resize/reposition the scene's people, railing or water.
+        layer.style.height=roundedViewport+"px";
         layer.style.top="0px";
         layer.style.bottom="auto";
         layer.style.setProperty("--misuki-viewport-height",roundedViewport+"px");
         layer.style.setProperty("--misuki-scene-height",roundedHeight+"px");
         layer.style.setProperty("--misuki-scene-height-px",roundedHeight+"px");
+        const bottomInset=Math.max(0,roundedViewport-roundedHeight);
+        layer.style.clipPath="inset(0 0 "+bottomInset.toFixed(1)+"px 0)";
+        layer.style.webkitClipPath="inset(0 0 "+bottomInset.toFixed(1)+"px 0)";
     });
 }
 function applyTheme(theme){
