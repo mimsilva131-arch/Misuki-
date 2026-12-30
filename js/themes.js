@@ -668,9 +668,9 @@ function updateThemeViewport(){
         const roundedHeight=Math.round(sceneHeight*10)/10;
         const roundedViewport=Math.round(viewportHeight*10)/10;
 
-        // The theme always keeps a viewport-sized coordinate system.
-        // The footer is only a clipping boundary, so scrolling cannot
-        // resize/reposition the scene's people, railing or water.
+        // The theme keeps a viewport-sized coordinate system, but the
+        // footer is a solid, absolute visual boundary: theme pixels are
+        // clipped exactly at its top edge and can never render through it.
         layer.style.height=roundedViewport+"px";
         layer.style.top="0px";
         layer.style.bottom="auto";
