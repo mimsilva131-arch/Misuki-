@@ -45,12 +45,7 @@ function createScene(){
     if(currentTheme==="newyear"){
         layer.innerHTML=
             '<div class="misuki-newyear-sky" aria-hidden="true"></div>'+
-            '<canvas class="misuki-newyear-canvas" aria-hidden="true"></canvas>'+
-            '<div class="misuki-newyear-scene" aria-hidden="true">'+
-            '<div class="misuki-newyear-glow"></div>'+
-            '<div class="misuki-newyear-year">2027</div>'+
-            '<div class="misuki-newyear-ground"></div>'+
-            '</div>';
+            '<canvas class="misuki-newyear-canvas" aria-hidden="true"></canvas>';
 
         const canvas=layer.querySelector(".misuki-newyear-canvas");
         const ctx=canvas.getContext("2d");
@@ -692,7 +687,7 @@ function updateFestiveBranding(){
         saojoao:"image/svg+xml"
     };
     const faviconPath=faviconFiles[currentTheme]||faviconFiles.default;
-    const faviconVersion="v=27-"+encodeURIComponent(currentTheme||"default");
+    const faviconVersion="v=28-"+encodeURIComponent(currentTheme||"default");
     const faviconHref=faviconPath+"?"+faviconVersion;
     const setFavicon=(href)=>{
         document.querySelectorAll('link[rel="icon"],link[rel="shortcut icon"]').forEach(link=>link.remove());
