@@ -224,48 +224,70 @@ function createScene(){
             ctx.save();
 
             /*
-             * Draw the launch trail directly from the rocket's ballistic path.
-             * This is deliberately independent of the trail-history array:
-             * even on a slow frame rate there is always a solid, continuous
-             * visible streak behind the rising rocket.
+             * The rocket itself is untouched. The trail is now built only from
+             * positions the rocket has actually occupied. This removes the old
+             * second, reconstructed trajectory and makes the visible streak
+             * follow the real rocket frame-by-frame.
              */
-            const elapsed=Math.max(0,f.age*.001);
-            const remaining=Math.max(0,(f.apexTime-f.age)*.001);
-            const trailWindow=Math.min(.82,Math.max(.28,remaining+.18));
-            const oldest=Math.max(0,elapsed-trailWindow);
-
+            const trail=f.trail;
             ctx.lineCap="round";
             ctx.lineJoin="round";
 
-            const segments=56;
-            for(let i=0;i<segments;i++){
-                const u0=i/segments;
-                const u1=(i+1)/segments;
-                const t0=oldest+(elapsed-oldest)*u0;
-                const t1=oldest+(elapsed-oldest)*u1;
-                const x0=f.startX+f.vx0*t0;
-                const y0=f.startY+f.vy0*t0+.5*f.gravity*t0*t0;
-                const x1=f.startX+f.vx0*t1;
-                const y1=f.startY+f.vy0*t1+.5*f.gravity*t1*t1;
-                const fade=.28+.72*u1;
-                ctx.strokeStyle="rgba(255,239,178,"+fade.toFixed(3)+")";
-                ctx.lineWidth=3.0+2.2*u1;
-                ctx.shadowBlur=14;
-                ctx.shadowColor="rgba(255,195,75,.9)";
+            if(trail.length>=2){
+                const newest=trail[0];
+                const oldest=trail[trail.length-1];
+                const count=trail.length-1;
+
+                /*
+                 * Draw from oldest to newest so the tail naturally fades toward
+                 * its end while the part nearest the rocket stays bright.
+                 * The width also grows gently toward the rocket.
+                 */
+                for(let i=count-1;i>=0;i--){
+                    const a=trail[i+1];
+                    const b=trail[i];
+                    const progress=1-(i/count);
+                    const fade=Math.pow(Math.max(.04,progress),.72);
+                    ctx.strokeStyle="rgba(255,239,178,"+fade.toFixed(3)+")";
+                    ctx.lineWidth=1.7+2.6*fade;
+                    ctx.shadowBlur=8+8*fade;
+                    ctx.shadowColor="rgba(255,195,75,"+(0.42+0.5*fade).toFixed(3)+")";
+                    ctx.beginPath();
+                    ctx.moveTo(a.x,a.y);
+                    ctx.lineTo(b.x,b.y);
+                    ctx.stroke();
+                }
+
+                // A short, brighter core keeps the trail visibly attached to
+                // the rocket even when the frame-to-frame movement is small.
+                ctx.strokeStyle="rgba(255,247,205,.96)";
+                ctx.lineWidth=3.8;
+                ctx.shadowBlur=12;
+                ctx.shadowColor="rgba(255,205,90,.9)";
                 ctx.beginPath();
-                ctx.moveTo(x0,y0);
-                ctx.lineTo(x1,y1);
+                ctx.moveTo(oldest.x,oldest.y);
+                ctx.lineTo(newest.x,newest.y);
                 ctx.stroke();
+            }else if(trail.length===1){
+                const t=trail[0];
+                ctx.fillStyle="rgba(255,239,178,.72)";
+                ctx.shadowBlur=8;
+                ctx.shadowColor="rgba(255,195,75,.8)";
+                ctx.beginPath();
+                ctx.arc(t.x,t.y,1.8,0,Math.PI*2);
+                ctx.fill();
             }
 
-            // Burning particles sit on top of the continuous trail.
-            for(let i=f.trail.length-1;i>=0;i--){
-                const t=f.trail[i];
+            // Keep the existing ember points as a secondary detail. They are
+            // never responsible for the existence of the main trail.
+            for(let i=trail.length-1;i>=0;i--){
+                const t=trail[i];
                 if(t.a<=.01) continue;
-                ctx.fillStyle="rgba(255,238,178,"+t.a.toFixed(3)+")";
-                ctx.shadowBlur=6;
+                const fade=Math.max(.08,Math.min(1,t.a));
+                ctx.fillStyle="rgba(255,238,178,"+fade.toFixed(3)+")";
+                ctx.shadowBlur=5;
                 ctx.beginPath();
-                ctx.arc(t.x,t.y,rand(.8,1.8),0,Math.PI*2);
+                ctx.arc(t.x,t.y,.85+1.05*(1-i/Math.max(1,trail.length-1)),0,Math.PI*2);
                 ctx.fill();
             }
 
@@ -286,9 +308,12 @@ function createScene(){
                 f.x=f.startX+f.vx0*t;
                 f.y=f.startY+f.vy0*t+.5*f.gravity*t*t;
 
-                f.trail.unshift({x:f.x,y:f.y+1.5,a:1});
+                f.trail.unshift({x:f.x,y:f.y+1.5,a:1,t:f.age});
                 if(f.trail.length>90) f.trail.pop();
-                for(let i=0;i<f.trail.length;i++) f.trail[i].a*=.982;
+                // Keep the history tied to real elapsed time as well as a
+                // point-count cap, so frame rate cannot silently change the
+                // visible trail length.
+                while(f.trail.length>2 && f.age-f.trail[f.trail.length-1].t>900) f.trail.pop();
 
                 // The rocket keeps following the ballistic trajectory right up
                 // to the apex. During the final interval only the oldest trail
