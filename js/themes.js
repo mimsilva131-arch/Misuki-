@@ -246,9 +246,9 @@ function createScene(){
                 ctx.save();
                 ctx.globalCompositeOperation="lighter";
                 ctx.strokeStyle="rgba(255,214,105,.34)";
-                ctx.lineWidth=7;
-                ctx.shadowBlur=18;
-                ctx.shadowColor="rgba(255,186,55,.78)";
+                ctx.lineWidth=6.5;
+                ctx.shadowBlur=14;
+                ctx.shadowColor="rgba(255,186,55,.72)";
                 ctx.beginPath();
                 ctx.moveTo(trail[trail.length-1].x,trail[trail.length-1].y);
                 for(let j=trail.length-2;j>=0;j--) ctx.lineTo(trail[j].x,trail[j].y);
@@ -266,9 +266,8 @@ function createScene(){
                     const progress=1-(i/count);
                     const fade=Math.pow(Math.max(.04,progress),.72);
                     ctx.strokeStyle="rgba(255,239,178,"+fade.toFixed(3)+")";
-                    ctx.lineWidth=1.7+2.6*fade;
-                    ctx.shadowBlur=8+8*fade;
-                    ctx.shadowColor="rgba(255,195,75,"+(0.42+0.5*fade).toFixed(3)+")";
+                    ctx.lineWidth=1.9+2.8*fade;
+                    ctx.shadowBlur=0;
                     ctx.beginPath();
                     ctx.moveTo(a.x,a.y);
                     ctx.lineTo(b.x,b.y);
@@ -328,11 +327,11 @@ function createScene(){
                 f.y=f.startY+f.vy0*t+.5*f.gravity*t*t;
 
                 f.trail.unshift({x:f.x,y:f.y+1.5,a:1,t:f.age});
-                if(f.trail.length>90) f.trail.pop();
+                if(f.trail.length>120) f.trail.pop();
                 // Keep the history tied to real elapsed time as well as a
                 // point-count cap, so frame rate cannot silently change the
                 // visible trail length.
-                while(f.trail.length>2 && f.age-f.trail[f.trail.length-1].t>900) f.trail.pop();
+                while(f.trail.length>2 && f.age-f.trail[f.trail.length-1].t>1200) f.trail.pop();
 
                 // The rocket keeps following the ballistic trajectory right up
                 // to the apex. During the final interval only the oldest trail
@@ -341,13 +340,13 @@ function createScene(){
                 if(remaining<=f.retractDuration){
                     f.phase="retract";
                     const q=Math.max(0,Math.min(1,1-remaining/f.retractDuration));
-                    const keep=Math.max(2,Math.floor(90*(1-q)));
+                    const keep=Math.max(2,Math.floor(120*(1-q)));
                     if(f.trail.length>keep) f.trail.length=keep;
                 }
                 if(f.age>=f.apexTime){
                     // Keep the last launch points through this frame so the
                     // trail reaches the explosion instead of disappearing first.
-                    if(f.trail.length>28) f.trail.length=28;
+                    if(f.trail.length>36) f.trail.length=36;
                     f.x=f.targetX;
                     f.y=f.targetY;
                     f.phase="flash";
