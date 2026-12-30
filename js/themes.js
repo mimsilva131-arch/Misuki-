@@ -387,14 +387,16 @@ function createScene(){
             }
             if(f.phase!=="explode") return;
             ctx.save();
+            // Avoid an expensive blurred shadow operation for every particle on
+            // every frame. The particles remain crisp; the single glow pass
+            // below supplies the luminous atmosphere without causing frame stalls.
+            ctx.shadowBlur=0;
             for(const s of f.sparks){
                 if(!s.alpha) continue;
                 const x=f.x+s.x,y=f.y+s.y;
                 const blink=.72+.28*Math.sin(f.age*.018+s.twinkle);
                 ctx.globalAlpha=s.alpha*blink;
                 ctx.fillStyle=s.color;
-                ctx.shadowBlur=5;
-                ctx.shadowColor=s.color;
                 ctx.beginPath();
                 ctx.arc(x,y,s.size,0,Math.PI*2);
                 ctx.fill();
@@ -480,11 +482,6 @@ function createScene(){
                 cancelAnimationFrame(raf); return;
             }
 
-            // Recompute the footer boundary in the same frame as the canvas.
-            // This prevents a scrolling footer from ever leaving a stale,
-            // taller theme layer behind it.
-            syncNewYearViewportBounds();
-
             const dt=Math.min(34,now-last); last=now;
             const w=canvas.clientWidth,h=canvas.clientHeight;
             ctx.clearRect(0,0,w,h);
@@ -500,11 +497,11 @@ function createScene(){
             drawSceneBase();
 
             if(now>=nextLaunch){
-                // Continuous launch scheduling: never stop the whole show to
-                // wait for a batch of fireworks to finish.
+                // Continuous launch scheduling: keep the show asynchronous and
+                // overlapping instead of running it as a finite batch/GIF cycle.
                 makeFirework();
                 if(Math.random()<.35) makeFirework();
-                nextLaunch=now+rand(480,900);
+                nextLaunch=now+rand(420,760);
             }
 
             for(let i=fireworks.length-1;i>=0;i--){
@@ -540,9 +537,11 @@ function createScene(){
         }
 
         makePeople();
-        // Start the continuous show immediately; the regular scheduler above
-        // keeps several launch/explosion cycles overlapping.
-        nextLaunch=performance.now()+rand(120,320);
+        // Start with overlapping launches so there is never a blank batch
+        // followed by a reset-like pause.
+        makeFirework();
+        makeFirework();
+        nextLaunch=performance.now()+rand(260,520);
         raf=requestAnimationFrame(frame);
         return;
     }
