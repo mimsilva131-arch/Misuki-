@@ -226,19 +226,19 @@ function createScene(){
                     if(i===trail.length-1) ctx.moveTo(t.x,t.y);
                     else ctx.lineTo(t.x,t.y);
                 }
-                ctx.strokeStyle="rgba(255,235,170,.92)";
-                ctx.lineWidth=1.8;
+                ctx.strokeStyle="rgba(255,235,170,.82)";
+                ctx.lineWidth=3.2;
                 ctx.lineCap="round";
-                ctx.shadowBlur=7;
-                ctx.shadowColor="rgba(255,195,75,.62)";
+                ctx.shadowBlur=12;
+                ctx.shadowColor="rgba(255,195,75,.72)";
                 ctx.stroke();
             }
-            for(let i=trail.length-1;i>=Math.max(0,trail.length-18);i--){
+            for(let i=trail.length-1;i>=0;i--){
                 const t=trail[i];
-                const a=t.a*.45;
+                const a=t.a;
                 ctx.fillStyle="rgba(255,238,178,"+a+")";
                 ctx.beginPath();
-                ctx.arc(t.x,t.y,rand(.55,1.15),0,Math.PI*2);
+                ctx.arc(t.x,t.y,rand(.8,1.8),0,Math.PI*2);
                 ctx.fill();
             }
             ctx.restore();
@@ -252,7 +252,7 @@ function createScene(){
                 f.y=f.startY+f.vy0*t+.5*f.gravity*t*t;
 
                 f.trail.unshift({x:f.x+rand(-.55,.55),y:f.y+rand(1,2.5),a:rand(.45,.95)});
-                if(f.trail.length>45) f.trail.pop();
+                if(f.trail.length>120) f.trail.pop();
                 for(let i=0;i<f.trail.length;i++) f.trail[i].a*=.968;
 
                 // The rocket never freezes: its upward velocity naturally reaches zero at the apex.
