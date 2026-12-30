@@ -221,47 +221,68 @@ function createScene(){
             ctx.save();
 
             /*
-             * The rocket itself is untouched. The trail is now built only from
-             * positions the rocket has actually occupied. This removes the old
-             * second, reconstructed trajectory and makes the visible streak
-             * follow the real rocket frame-by-frame.
+             * The rocket and its trail share the same canvas and the same draw
+             * pass. The trail is built exclusively from positions the rocket
+             * actually occupied, so it cannot drift away from the projectile.
+             *
+             * Keep the rendering deliberately simple and explicit:
+             * 1) broad glow,
+             * 2) bright continuous core,
+             * 3) tapered segments,
+             * 4) rocket head.
+             *
+             * In particular, force source-over/globalAlpha here. The previous
+             * glow used "lighter" together with shadowBlur; canvas shadows are
+             * only rendered for source-over, so using one compositing mode for
+             * the visible trail makes the result deterministic.
              */
-            const trail=f.trail;
+            ctx.globalAlpha=1;
+            ctx.globalCompositeOperation="source-over";
             ctx.lineCap="round";
             ctx.lineJoin="round";
+
+            const trail=f.trail;
 
             if(trail.length>=2){
                 const newest=trail[0];
                 const oldest=trail[trail.length-1];
-                const count=trail.length-1;
 
-                // Base glow: a continuous, unmistakable luminous path under the
-                // detailed segments. This is fed by the rocket's real recorded
-                // positions, never by a second reconstructed trajectory.
+                // Broad warm glow: this is intentionally strong enough to be
+                // visible on a dark sky even on small/mobile displays.
                 ctx.save();
-                ctx.globalCompositeOperation="lighter";
-                ctx.strokeStyle="rgba(255,214,105,.34)";
-                ctx.lineWidth=6.5;
-                ctx.shadowBlur=14;
-                ctx.shadowColor="rgba(255,186,55,.72)";
+                ctx.strokeStyle="rgba(255,203,92,.42)";
+                ctx.lineWidth=7;
+                ctx.shadowBlur=10;
+                ctx.shadowColor="rgba(255,188,60,.72)";
                 ctx.beginPath();
-                ctx.moveTo(trail[trail.length-1].x,trail[trail.length-1].y);
+                ctx.moveTo(oldest.x,oldest.y);
                 for(let j=trail.length-2;j>=0;j--) ctx.lineTo(trail[j].x,trail[j].y);
                 ctx.stroke();
                 ctx.restore();
 
-                /*
-                 * Draw from oldest to newest so the tail naturally fades toward
-                 * its end while the part nearest the rocket stays bright.
-                 * The width also grows gently toward the rocket.
-                 */
+                // Bright continuous core. This guarantees an uninterrupted
+                // visible streak even if individual tapered segments are subtle.
+                ctx.save();
+                ctx.strokeStyle="rgba(255,244,190,.92)";
+                ctx.lineWidth=3.1;
+                ctx.shadowBlur=5;
+                ctx.shadowColor="rgba(255,218,120,.95)";
+                ctx.beginPath();
+                ctx.moveTo(oldest.x,oldest.y);
+                for(let j=trail.length-2;j>=0;j--) ctx.lineTo(trail[j].x,trail[j].y);
+                ctx.stroke();
+                ctx.restore();
+
+                // Taper the historical part of the trail while keeping the
+                // newest section bright. Points are stored newest-first.
+                const count=trail.length-1;
                 for(let i=count-1;i>=0;i--){
                     const a=trail[i+1];
                     const b=trail[i];
                     const progress=1-(i/count);
-                    const fade=Math.pow(Math.max(.04,progress),.72);
+                    const fade=.28+.72*Math.pow(Math.max(0,progress),.72);
                     ctx.strokeStyle="rgba(255,239,178,"+fade.toFixed(3)+")";
-                    ctx.lineWidth=1.9+2.8*fade;
+                    ctx.lineWidth=1.8+2.6*fade;
                     ctx.shadowBlur=0;
                     ctx.beginPath();
                     ctx.moveTo(a.x,a.y);
@@ -269,41 +290,43 @@ function createScene(){
                     ctx.stroke();
                 }
 
-                // A short, brighter core keeps the trail visibly attached to
-                // the rocket without repainting the entire tail at full strength.
-                const coreIndex=Math.min(6,count);
+                // Keep the part immediately attached to the rocket hot and
+                // unmistakable without repainting the entire tail at full alpha.
+                const coreIndex=Math.min(7,count);
                 const coreStart=trail[coreIndex];
-                ctx.strokeStyle="rgba(255,247,205,.96)";
-                ctx.lineWidth=3.8;
-                ctx.shadowBlur=12;
-                ctx.shadowColor="rgba(255,205,90,.9)";
+                ctx.save();
+                ctx.strokeStyle="rgba(255,250,215,.98)";
+                ctx.lineWidth=3.6;
+                ctx.shadowBlur=8;
+                ctx.shadowColor="rgba(255,208,92,.95)";
                 ctx.beginPath();
                 ctx.moveTo(coreStart.x,coreStart.y);
                 ctx.lineTo(newest.x,newest.y);
                 ctx.stroke();
+                ctx.restore();
             }else if(trail.length===1){
                 const t=trail[0];
-                ctx.fillStyle="rgba(255,239,178,.72)";
+                ctx.fillStyle="rgba(255,239,178,.95)";
                 ctx.shadowBlur=8;
-                ctx.shadowColor="rgba(255,195,75,.8)";
+                ctx.shadowColor="rgba(255,195,75,.9)";
                 ctx.beginPath();
-                ctx.arc(t.x,t.y,1.8,0,Math.PI*2);
+                ctx.arc(t.x,t.y,2.1,0,Math.PI*2);
                 ctx.fill();
             }
 
-            // Keep the existing ember points as a secondary detail. They are
-            // never responsible for the existence of the main trail.
+            // Existing ember points remain only a secondary detail.
             for(let i=trail.length-1;i>=0;i--){
                 const t=trail[i];
                 if(t.a<=.01) continue;
                 const fade=Math.max(.08,Math.min(1,t.a));
                 ctx.fillStyle="rgba(255,238,178,"+fade.toFixed(3)+")";
-                ctx.shadowBlur=5;
+                ctx.shadowBlur=4;
                 ctx.beginPath();
                 ctx.arc(t.x,t.y,.85+1.05*(1-i/Math.max(1,trail.length-1)),0,Math.PI*2);
                 ctx.fill();
             }
 
+            // Rocket head.
             ctx.fillStyle=f.color;
             ctx.shadowBlur=14;
             ctx.shadowColor=f.color;
