@@ -385,9 +385,9 @@ body.theme-newyear .misuki-newyear-sky{
 }
 .misuki-newyear-glow{z-index:0}
 .misuki-newyear-ground{display:none!important}
-.misuki-newyear-glow{position:absolute;right:10%;bottom:25px;width:150px;height:150px;border-radius:50%;background:#ffd166;opacity:.1;box-shadow:0 0 80px 30px #ffd166}
+.misuki-newyear-glow{display:none!important}
 .misuki-newyear-year{
-    position:absolute;left:50%;bottom:30px;transform:translateX(-50%);z-index:12;
+    position:absolute;left:50%;top:50%;bottom:auto;transform:translate(-50%,-50%);z-index:13;
     font-size:clamp(64px,12vw,132px);font-weight:900;letter-spacing:.08em;
     color:rgba(255,255,255,.38);-webkit-text-stroke:2px rgba(255,209,102,.72);
     text-shadow:0 0 28px rgba(255,209,102,.28);white-space:nowrap;
@@ -1064,7 +1064,7 @@ body.theme-newyear .misuki-newyear-canvas{
     z-index:10;
     pointer-events:none;
 }
-body.theme-newyear .misuki-newyear-scene{z-index:9}
+body.theme-newyear .misuki-newyear-scene{z-index:11}
 body.theme-newyear .misuki-newyear-year{
     position:absolute;
     z-index:12;
@@ -1072,4 +1072,19 @@ body.theme-newyear .misuki-newyear-year{
 }
 @media(prefers-reduced-motion:reduce){
     body.theme-newyear .misuki-newyear-canvas{display:none}
+}
+/* Final festive boundary: the footer is always an opaque wall. */
+body.theme-christmas footer,
+body.theme-newyear footer,
+body.theme-valentines footer,
+body.theme-carnival footer,
+body.theme-easter footer,
+body.theme-saojoao footer,
+body.theme-halloween footer{
+    isolation:isolate!important;
+    opacity:1!important;
+    background-color:var(--background,#0b0f18)!important;
+    background-image:none!important;
+    backdrop-filter:none!important;
+    -webkit-backdrop-filter:none!important;
 }
