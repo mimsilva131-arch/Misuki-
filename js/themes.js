@@ -211,40 +211,58 @@ function createScene(){
 
         function drawRocket(f){
             ctx.save();
+
+            /*
+             * The rocket trail is drawn from the actual ballistic trajectory,
+             * not only from the particle history. This guarantees a continuous
+             * visible trail even when the frame history is faded, resized, or
+             * shortened near the apex.
+             */
+            const elapsed=Math.max(0,f.age*.001);
+            const remaining=Math.max(0,(f.apexTime-f.age)*.001);
+            const trailWindow=Math.min(.34,Math.max(.10,remaining+.08));
+            const segments=18;
+
+            for(let i=segments;i>0;i--){
+                const tBack=trailWindow*(i/segments);
+                const t0=Math.max(0,elapsed-tBack);
+                const t1=Math.max(0,elapsed-tBack+.001);
+                const x0=f.startX+f.vx0*t0;
+                const y0=f.startY+f.vy0*t0+.5*f.gravity*t0*t0;
+                const x1=f.startX+f.vx0*t1;
+                const y1=f.startY+f.vy0*t1+.5*f.gravity*t1*t1;
+                const fade=1-(i/segments);
+                ctx.beginPath();
+                ctx.moveTo(x0,y0);
+                ctx.lineTo(x1,y1);
+                ctx.strokeStyle="rgba(255,235,170,"+(0.22+fade*.68)+")";
+                ctx.lineWidth=3.2;
+                ctx.lineCap="round";
+                ctx.shadowBlur=12;
+                ctx.shadowColor="rgba(255,195,75,.72)";
+                ctx.stroke();
+            }
+
+            // Keep the original trail particles as a secondary layer.
+            const trail=f.trail;
+            for(let i=trail.length-1;i>=0;i--){
+                const t=trail[i];
+                const a=t.a;
+                if(a<=.01) continue;
+                ctx.fillStyle="rgba(255,238,178,"+a+")";
+                ctx.beginPath();
+                ctx.arc(t.x,t.y,rand(.8,1.8),0,Math.PI*2);
+                ctx.fill();
+            }
+
+            // Rocket head is drawn last so it stays clearly visible at the front.
             ctx.fillStyle=f.color;
             ctx.shadowBlur=12;
             ctx.shadowColor=f.color;
             ctx.beginPath();
             ctx.arc(f.x,f.y,2.4,0,Math.PI*2);
             ctx.fill();
-            ctx.shadowBlur=0;
-            const trail=f.trail;
-            if(trail.length>1){
-                // Draw every segment separately so the trail cannot disappear
-                // because of one shared path/alpha value.
-                for(let i=trail.length-1;i>0;i--){
-                    const a=trail[i].a;
-                    if(a<=.01) continue;
-                    const older=trail[i], newer=trail[i-1];
-                    ctx.beginPath();
-                    ctx.moveTo(older.x,older.y);
-                    ctx.lineTo(newer.x,newer.y);
-                    ctx.strokeStyle="rgba(255,235,170,"+(Math.min(.95,a)+.08)+")";
-                    ctx.lineWidth=3.2;
-                    ctx.lineCap="round";
-                    ctx.shadowBlur=12;
-                    ctx.shadowColor="rgba(255,195,75,.72)";
-                    ctx.stroke();
-                }
-            }
-            for(let i=trail.length-1;i>=0;i--){
-                const t=trail[i];
-                const a=t.a;
-                ctx.fillStyle="rgba(255,238,178,"+a+")";
-                ctx.beginPath();
-                ctx.arc(t.x,t.y,rand(.8,1.8),0,Math.PI*2);
-                ctx.fill();
-            }
+
             ctx.restore();
         }
 
@@ -385,11 +403,9 @@ function createScene(){
                 if(f.phase==="done") fireworks.splice(i,1);
             }
 
-            // Fireworks stay in the sky. The railing is behind the crowd,
-            // so the people are a separate layer in front of it.
+            // Fireworks remain in the sky. People are behind the railing,
+            // so the railing is deliberately rendered last as the foreground layer.
             for(const f of fireworks) drawFirework(f);
-
-            drawRail();
 
             for(const p of people){
                 let local=0;
@@ -403,6 +419,9 @@ function createScene(){
                 }
                 drawPerson(p,local);
             }
+
+            // Foreground depth: the railing/corrimão is in front of the people.
+            drawRail();
             raf=requestAnimationFrame(frame);
         }
 
