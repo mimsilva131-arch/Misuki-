@@ -357,7 +357,8 @@ function createScene(){
         function drawSceneBase(){
             const w=canvas.clientWidth,h=canvas.clientHeight;
             // Water sits behind the crowd.
-            const seaY=h*.91;
+            const railY=h*.78;
+            const seaY=Math.min(h-1,railY+34);
             const sea=ctx.createLinearGradient(0,seaY,0,h);
             sea.addColorStop(0,"rgba(5,13,22,.95)");
             sea.addColorStop(1,"rgba(1,5,10,1)");
@@ -398,13 +399,18 @@ function createScene(){
                 const rect=footer.getBoundingClientRect();
                 if(Number.isFinite(rect.top)) footerTop=rect.top;
             }
-            const height=Math.max(0,Math.min(viewportHeight,footerTop));
-            if(Math.abs(layer.getBoundingClientRect().height-height)>.5){
-                layer.style.height=height+"px";
-            }
+            const visibleHeight=Math.max(0,Math.min(viewportHeight,footerTop));
+            // Keep the theme's coordinate system equal to the viewport while
+            // scrolling. The footer is a clipping boundary, not a new scene
+            // height, so people/rail/sea never jump, squash or move relative
+            // to each other when the footer enters the viewport.
+            layer.style.height=viewportHeight+"px";
             layer.style.setProperty("--misuki-viewport-height",viewportHeight+"px");
-            layer.style.setProperty("--misuki-scene-height",height+"px");
-            layer.style.setProperty("--misuki-scene-height-px",height+"px");
+            layer.style.setProperty("--misuki-scene-height",visibleHeight+"px");
+            layer.style.setProperty("--misuki-scene-height-px",visibleHeight+"px");
+            const bottomInset=Math.max(0,viewportHeight-visibleHeight);
+            layer.style.clipPath="inset(0 0 "+bottomInset.toFixed(1)+"px 0)";
+            layer.style.webkitClipPath="inset(0 0 "+bottomInset.toFixed(1)+"px 0)";
         }
 
         function frame(now){
