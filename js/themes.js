@@ -98,7 +98,7 @@ function createScene(){
             people.sort((a,b)=>a.scale-b.scale);
         }
 
-        function makeFirework(){
+        function makeFirework(initialAge=0){
             const w=canvas.clientWidth,h=canvas.clientHeight;
             const targetY=rand(h*.14,h*.44);
             const startX=rand(w*.08,w*.92);
@@ -132,7 +132,7 @@ function createScene(){
             fireworks.push({
                 x:startX,y:h+18,startX,targetX,targetY,
                 vx0,vy0,gravity,apexTime,retractDuration,
-                age:0,phase:"launch",color,trail:[],sparks,flash:0,shellType
+                age:initialAge,phase:"launch",color,trail:[],sparks,flash:0,shellType
             });
         }
 
@@ -143,7 +143,7 @@ function createScene(){
             // Keep their feet above the waterline and let the foreground rail occlude them.
             // People stand on the promenade behind the railing. Their feet stay
             // above the sea line; the lower rail is drawn over their legs.
-            const base=Math.min(hCanvas-8,railY+8);
+            const base=Math.min(hCanvas-8,railY+10);
             const x=Math.max(-20,Math.min(wCanvas+20,p.x));
             const s=p.scale, H=118*p.height*s, w=31*p.shoulder*s;
             ctx.save();
@@ -219,23 +219,6 @@ function createScene(){
 
         function drawRocket(f){
             ctx.save();
-
-            /*
-             * The rocket and its trail share the same canvas and the same draw
-             * pass. The trail is built exclusively from positions the rocket
-             * actually occupied, so it cannot drift away from the projectile.
-             *
-             * Keep the rendering deliberately simple and explicit:
-             * 1) broad glow,
-             * 2) bright continuous core,
-             * 3) tapered segments,
-             * 4) rocket head.
-             *
-             * In particular, force source-over/globalAlpha here. The previous
-             * glow used "lighter" together with shadowBlur; canvas shadows are
-             * only rendered for source-over, so using one compositing mode for
-             * the visible trail makes the result deterministic.
-             */
             ctx.globalAlpha=1;
             ctx.globalCompositeOperation="source-over";
             ctx.lineCap="round";
@@ -247,88 +230,61 @@ function createScene(){
                 const newest=trail[0];
                 const oldest=trail[trail.length-1];
 
-                // Broad warm glow: this is intentionally strong enough to be
-                // visible on a dark sky even on small/mobile displays.
-                ctx.save();
-                ctx.strokeStyle="rgba(255,203,92,.42)";
-                ctx.lineWidth=7;
-                ctx.shadowBlur=10;
-                ctx.shadowColor="rgba(255,188,60,.72)";
+                // One continuous path for the whole historical trail. Keeping
+                // this as a batched path is both more reliable visually and much
+                // cheaper than stroking every individual segment.
                 ctx.beginPath();
                 ctx.moveTo(oldest.x,oldest.y);
                 for(let j=trail.length-2;j>=0;j--) ctx.lineTo(trail[j].x,trail[j].y);
-                ctx.stroke();
-                ctx.restore();
 
-                // Bright continuous core. This guarantees an uninterrupted
-                // visible streak even if individual tapered segments are subtle.
-                ctx.save();
-                ctx.strokeStyle="rgba(255,244,190,.92)";
-                ctx.lineWidth=3.1;
-                ctx.shadowBlur=5;
-                ctx.shadowColor="rgba(255,218,120,.95)";
+                // Outer glow.
+                ctx.strokeStyle="rgba(255,196,70,.72)";
+                ctx.lineWidth=8;
+                ctx.shadowBlur=0;
+                ctx.stroke();
+
+                // Bright, unmistakable core.
                 ctx.beginPath();
                 ctx.moveTo(oldest.x,oldest.y);
                 for(let j=trail.length-2;j>=0;j--) ctx.lineTo(trail[j].x,trail[j].y);
+                ctx.strokeStyle="rgba(255,244,190,.98)";
+                ctx.lineWidth=3.4;
                 ctx.stroke();
-                ctx.restore();
 
-                // Taper the historical part of the trail while keeping the
-                // newest section bright. Points are stored newest-first.
-                const count=trail.length-1;
-                for(let i=count-1;i>=0;i--){
-                    const a=trail[i+1];
-                    const b=trail[i];
-                    const progress=1-(i/count);
-                    const fade=.28+.72*Math.pow(Math.max(0,progress),.72);
-                    ctx.strokeStyle="rgba(255,239,178,"+fade.toFixed(3)+")";
-                    ctx.lineWidth=1.8+2.6*fade;
-                    ctx.shadowBlur=0;
-                    ctx.beginPath();
-                    ctx.moveTo(a.x,a.y);
-                    ctx.lineTo(b.x,b.y);
-                    ctx.stroke();
-                }
-
-                // Keep the part immediately attached to the rocket hot and
-                // unmistakable without repainting the entire tail at full alpha.
-                const coreIndex=Math.min(7,count);
-                const coreStart=trail[coreIndex];
-                ctx.save();
-                ctx.strokeStyle="rgba(255,250,215,.98)";
-                ctx.lineWidth=3.6;
-                ctx.shadowBlur=8;
-                ctx.shadowColor="rgba(255,208,92,.95)";
+                // A short hot section directly behind the projectile gives the
+                // trail a natural taper without repainting the entire history.
+                const hotCount=Math.min(10,trail.length-1);
+                const hot=trail[hotCount];
                 ctx.beginPath();
-                ctx.moveTo(coreStart.x,coreStart.y);
+                ctx.moveTo(hot.x,hot.y);
                 ctx.lineTo(newest.x,newest.y);
+                ctx.strokeStyle="rgba(255,255,225,1)";
+                ctx.lineWidth=4.2;
                 ctx.stroke();
-                ctx.restore();
             }else if(trail.length===1){
                 const t=trail[0];
-                ctx.fillStyle="rgba(255,239,178,.95)";
-                ctx.shadowBlur=8;
-                ctx.shadowColor="rgba(255,195,75,.9)";
+                ctx.fillStyle="rgba(255,244,190,1)";
                 ctx.beginPath();
-                ctx.arc(t.x,t.y,2.1,0,Math.PI*2);
+                ctx.arc(t.x,t.y,2.4,0,Math.PI*2);
                 ctx.fill();
             }
 
-            // Existing ember points remain only a secondary detail.
-            for(let i=trail.length-1;i>=0;i--){
+            // A few tiny embers remain as secondary detail, not as the trail itself.
+            const emberStep=Math.max(1,Math.floor(trail.length/18));
+            for(let i=trail.length-1;i>=0;i-=emberStep){
                 const t=trail[i];
-                if(t.a<=.01) continue;
-                const fade=Math.max(.08,Math.min(1,t.a));
-                ctx.fillStyle="rgba(255,238,178,"+fade.toFixed(3)+")";
-                ctx.shadowBlur=4;
+                const fade=Math.max(.15,Math.min(1,t.a));
+                ctx.globalAlpha=fade;
+                ctx.fillStyle="rgba(255,238,178,1)";
                 ctx.beginPath();
-                ctx.arc(t.x,t.y,.85+1.05*(1-i/Math.max(1,trail.length-1)),0,Math.PI*2);
+                ctx.arc(t.x,t.y,1.05,0,Math.PI*2);
                 ctx.fill();
             }
+            ctx.globalAlpha=1;
 
             // Rocket head.
             ctx.fillStyle=f.color;
-            ctx.shadowBlur=14;
+            ctx.shadowBlur=12;
             ctx.shadowColor=f.color;
             ctx.beginPath();
             ctx.arc(f.x,f.y,2.8,0,Math.PI*2);
@@ -349,7 +305,7 @@ function createScene(){
                 // Keep the history tied to real elapsed time as well as a
                 // point-count cap, so frame rate cannot silently change the
                 // visible trail length.
-                while(f.trail.length>2 && f.age-f.trail[f.trail.length-1].t>1200) f.trail.pop();
+                while(f.trail.length>2 && f.age-f.trail[f.trail.length-1].t>1500) f.trail.pop();
 
                 // The rocket keeps following the ballistic trajectory right up
                 // to the apex. During the final interval only the oldest trail
@@ -436,7 +392,7 @@ function createScene(){
             // The sea is on the far side of the railing. Keep only a narrow
             // promenade/edge behind the people; never place water in front of them.
             // Water begins beyond the lower rail, never underneath the crowd.
-            const seaY=Math.min(h-1,railY+6);
+            const seaY=Math.min(h-1,railY+22);
             const sea=ctx.createLinearGradient(0,seaY,0,h);
             sea.addColorStop(0,"rgba(5,13,22,.95)");
             sea.addColorStop(1,"rgba(1,5,10,1)");
@@ -515,11 +471,11 @@ function createScene(){
             drawSceneBase();
 
             if(now>=nextLaunch){
-                // Continuous launch scheduling: keep the show asynchronous and
-                // overlapping instead of running it as a finite batch/GIF cycle.
+                // Keep several shells alive at once. The show is time-driven,
+                // not a finite sequence that can visibly "finish" and restart.
                 makeFirework();
-                if(Math.random()<.35) makeFirework();
-                nextLaunch=now+rand(420,760);
+                if(Math.random()<.28) makeFirework();
+                nextLaunch=now+rand(300,470);
             }
 
             for(let i=fireworks.length-1;i>=0;i--){
@@ -555,11 +511,14 @@ function createScene(){
         }
 
         makePeople();
-        // Start with overlapping launches so there is never a blank batch
-        // followed by a reset-like pause.
-        makeFirework();
-        makeFirework();
-        nextLaunch=performance.now()+rand(260,520);
+        // Seed the sky at different points in the lifecycle so the first frame
+        // is already a live show rather than the beginning of a finite batch.
+        makeFirework(0);
+        makeFirework(260);
+        makeFirework(520);
+        makeFirework(780);
+        makeFirework(1040);
+        nextLaunch=performance.now()+rand(180,320);
         raf=requestAnimationFrame(frame);
         return;
     }
