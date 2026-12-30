@@ -1072,3 +1072,26 @@ body.theme-newyear .misuki-newyear-scene{
     height:var(--misuki-viewport-height,100vh)!important;
     pointer-events:none!important;
 }
+
+
+/* =========================================================
+   HARD FESTIVE FOOTER BOUNDARY
+   The theme layer ends at the footer top; the footer is an
+   opaque foreground wall for every festive theme.
+   ========================================================= */
+body.theme-christmas footer,
+body.theme-newyear footer,
+body.theme-valentines footer,
+body.theme-carnival footer,
+body.theme-easter footer,
+body.theme-saojoao footer,
+body.theme-halloween footer{
+    position:relative;
+    z-index:100!important;
+    isolation:isolate;
+    background-color:#050814!important;
+    background-image:none!important;
+    backdrop-filter:none!important;
+    -webkit-backdrop-filter:none!important;
+    opacity:1!important;
+}
