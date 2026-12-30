@@ -144,7 +144,9 @@ function createScene(){
         function drawPerson(p,light){
             const wCanvas=canvas.clientWidth, hCanvas=canvas.clientHeight;
             const railY=hCanvas*.78;
-            const base=Math.min(hCanvas-4,railY+18);
+            // Crowd stands on the promenade immediately behind the railing.
+            // Keep their feet above the waterline and let the foreground rail occlude them.
+            const base=Math.min(hCanvas-10,railY+14);
             const x=Math.max(-20,Math.min(wCanvas+20,p.x));
             const s=p.scale, H=118*p.height*s, w=31*p.shoulder*s;
             ctx.save();
@@ -366,16 +368,17 @@ function createScene(){
             const w=canvas.clientWidth,h=canvas.clientHeight;
             // Water sits behind the crowd.
             const railY=h*.78;
-            const seaY=Math.min(h-1,railY+34);
+            // The water starts below the solid promenade, never underneath the people.
+            const seaY=Math.min(h-1,railY+42);
             const sea=ctx.createLinearGradient(0,seaY,0,h);
             sea.addColorStop(0,"rgba(5,13,22,.95)");
             sea.addColorStop(1,"rgba(1,5,10,1)");
             ctx.fillStyle=sea;
             ctx.fillRect(0,seaY,w,h-seaY);
-            // Solid dark walkway behind the foreground rail keeps the crowd grounded
-            // instead of making their feet appear to float over the water.
-            ctx.fillStyle="rgba(3,6,10,.98)";
-            ctx.fillRect(0,railY,w,seaY-railY);
+            // Solid promenade behind the foreground rail. It is deliberately opaque so
+            // the silhouettes have a physical surface under their feet.
+            ctx.fillStyle="rgba(3,6,10,1)";
+            ctx.fillRect(0,railY-2,w,seaY-railY+2);
 
             // Broken reflections of distant light on the water.
             ctx.globalAlpha=.16;
@@ -478,8 +481,9 @@ function createScene(){
                 drawPerson(p,local);
             }
 
-            // Foreground depth: this is intentionally the LAST scene draw.
-            // People are behind it; the rail physically occludes them.
+            // Foreground depth: the rail is ALWAYS the final foreground object.
+            // The silhouettes are already positioned on the promenade behind it,
+            // so the rail physically occludes their lower bodies instead of sitting behind them.
             drawRail();
 
             ctx.restore();
