@@ -2,6 +2,17 @@
    MISUKI TEMPORARY THEMES
    ========================================================= */
 
+/* Festive layers are always clipped at the footer's top edge by JS.
+   Keep the footer itself fully opaque so no theme can visually pass through it. */
+body.theme-christmas footer,
+body.theme-newyear footer,
+body.theme-valentines footer,
+body.theme-carnival footer,
+body.theme-easter footer,
+body.theme-saojoao footer,
+body.theme-halloween footer{
+    isolation:isolate;
+}
 #misuki-theme-layer{
     position:fixed;
     top:0;
