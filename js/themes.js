@@ -221,62 +221,49 @@ function createScene(){
         function drawRocket(f){
             ctx.save();
 
-            /*
-             * Draw a real continuous section of the ballistic trajectory.
-             * The previous implementation only connected each sampled point
-             * to a point 1ms later, producing sub-pixel strokes. That is why
-             * the trail could effectively disappear even though the rocket
-             * itself was moving.
-             */
-            const elapsed=Math.max(0,f.age*.001);
-            const remaining=Math.max(0,(f.apexTime-f.age)*.001);
-            const trailWindow=Math.min(.38,Math.max(.12,remaining+.10));
-            const segments=28;
-
+            // The trail is built from the rocket's real frame-by-frame path.
+            // New points are at index 0, so removing the oldest points makes
+            // the trail retract from the bottom upward instead of disappearing
+            // at the rocket head.
+            const trail=f.trail;
             ctx.lineCap="round";
             ctx.lineJoin="round";
-            ctx.shadowBlur=11;
-            ctx.shadowColor="rgba(255,195,75,.78)";
 
-            for(let i=segments-1;i>=0;i--){
-                const u0=i/segments;
-                const u1=(i+1)/segments;
-                const t0=Math.max(0,elapsed-trailWindow*u0);
-                const t1=Math.max(0,elapsed-trailWindow*u1);
-                if(t1<=t0) continue;
+            for(let i=trail.length-1;i>0;i--){
+                const a=trail[i];
+                const b=trail[i-1];
+                const alpha=Math.max(0,Math.min(1,(b.a||0)*(1-i/trail.length)));
+                if(alpha<=.01) continue;
 
-                const x0=f.startX+f.vx0*t0;
-                const y0=f.startY+f.vy0*t0+.5*f.gravity*t0*t0;
-                const x1=f.startX+f.vx0*t1;
-                const y1=f.startY+f.vy0*t1+.5*f.gravity*t1*t1;
-
-                const ageFade=.16+.84*(1-u0);
-                ctx.strokeStyle="rgba(255,235,170,"+ageFade.toFixed(3)+")";
-                ctx.lineWidth=3.2-(u0*1.35);
+                ctx.strokeStyle="rgba(255,235,170,"+alpha.toFixed(3)+")";
+                ctx.shadowBlur=9;
+                ctx.shadowColor="rgba(255,195,75,"+(alpha*.8).toFixed(3)+")";
+                ctx.lineWidth=Math.max(1.35,3.8-(i/trail.length)*2.1);
                 ctx.beginPath();
-                ctx.moveTo(x0,y0);
-                ctx.lineTo(x1,y1);
+                ctx.moveTo(a.x,a.y);
+                ctx.lineTo(b.x,b.y);
                 ctx.stroke();
             }
 
-            // Secondary burning particles make the trail visibly alive.
-            const trail=f.trail;
-            for(let i=trail.length-1;i>=0;i--){
-                const t=trail[i];
-                if(t.a<=.01) continue;
-                ctx.fillStyle="rgba(255,238,178,"+t.a.toFixed(3)+")";
-                ctx.shadowBlur=6;
+            // A bright core keeps the launch trail readable even on small screens.
+            if(trail.length>1){
+                const newest=trail[0];
+                const older=trail[Math.min(5,trail.length-1)];
+                ctx.strokeStyle="rgba(255,245,205,.98)";
+                ctx.shadowBlur=13;
+                ctx.shadowColor="rgba(255,195,75,.9)";
+                ctx.lineWidth=3.6;
                 ctx.beginPath();
-                ctx.arc(t.x,t.y,rand(.8,1.8),0,Math.PI*2);
-                ctx.fill();
+                ctx.moveTo(older.x,older.y);
+                ctx.lineTo(newest.x,newest.y);
+                ctx.stroke();
             }
 
-            // Rocket head remains the brightest point of the launch.
             ctx.fillStyle=f.color;
-            ctx.shadowBlur=12;
+            ctx.shadowBlur=13;
             ctx.shadowColor=f.color;
             ctx.beginPath();
-            ctx.arc(f.x,f.y,2.4,0,Math.PI*2);
+            ctx.arc(f.x,f.y,2.7,0,Math.PI*2);
             ctx.fill();
 
             ctx.restore();
@@ -284,20 +271,24 @@ function createScene(){
 
         function updateFirework(f,dt){
             f.age+=dt;
-            if(f.phase==="launch"){
+            if(f.phase==="launch"||f.phase==="retract"){
                 const t=f.age*.001;
                 f.x=f.startX+f.vx0*t;
                 f.y=f.startY+f.vy0*t+.5*f.gravity*t*t;
 
-                f.trail.unshift({x:f.x+rand(-.55,.55),y:f.y+rand(1,2.5),a:rand(.45,.95)});
-                if(f.trail.length>120) f.trail.pop();
-                for(let i=0;i<f.trail.length;i++) f.trail[i].a*=.968;
+                f.trail.unshift({x:f.x,y:f.y+1.5,a:1});
+                if(f.trail.length>90) f.trail.pop();
+                for(let i=0;i<f.trail.length;i++) f.trail[i].a*=.982;
 
-                // The rocket never freezes: its upward velocity naturally reaches zero at the apex.
+                // The rocket keeps following the ballistic trajectory right up
+                // to the apex. During the final interval only the oldest trail
+                // points are removed, making the trail retract from bottom to top.
                 const remaining=f.apexTime-f.age;
                 if(remaining<=f.retractDuration){
+                    f.phase="retract";
                     const q=Math.max(0,Math.min(1,1-remaining/f.retractDuration));
-                    f.trail.length=Math.max(2,Math.floor(f.trail.length*(1-q)));
+                    const keep=Math.max(2,Math.floor(90*(1-q)));
+                    if(f.trail.length>keep) f.trail.length=keep;
                 }
                 if(f.age>=f.apexTime){
                     f.trail.length=0;
