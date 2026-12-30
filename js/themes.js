@@ -74,6 +74,15 @@ function createScene(){
         };
         resize();
 
+        // The theme layer changes height whenever the footer enters/leaves
+        // the viewport. Keep the canvas backing buffer synchronized with that
+        // height so the scene cannot continue using an old viewport size.
+        if(window.ResizeObserver){
+            if(layer.__misukiNewYearResizeObserver) layer.__misukiNewYearResizeObserver.disconnect();
+            layer.__misukiNewYearResizeObserver=new ResizeObserver(()=>resize());
+            layer.__misukiNewYearResizeObserver.observe(layer);
+        }
+
         const rand=(a,b)=>a+Math.random()*(b-a);
         const choose=a=>a[Math.floor(Math.random()*a.length)];
 
@@ -213,49 +222,56 @@ function createScene(){
             ctx.save();
 
             /*
-             * The rocket trail is drawn from the actual ballistic trajectory,
-             * not only from the particle history. This guarantees a continuous
-             * visible trail even when the frame history is faded, resized, or
-             * shortened near the apex.
+             * Draw a real continuous section of the ballistic trajectory.
+             * The previous implementation only connected each sampled point
+             * to a point 1ms later, producing sub-pixel strokes. That is why
+             * the trail could effectively disappear even though the rocket
+             * itself was moving.
              */
             const elapsed=Math.max(0,f.age*.001);
             const remaining=Math.max(0,(f.apexTime-f.age)*.001);
-            const trailWindow=Math.min(.34,Math.max(.10,remaining+.08));
-            const segments=18;
+            const trailWindow=Math.min(.38,Math.max(.12,remaining+.10));
+            const segments=28;
 
-            for(let i=segments;i>0;i--){
-                const tBack=trailWindow*(i/segments);
-                const t0=Math.max(0,elapsed-tBack);
-                const t1=Math.max(0,elapsed-tBack+.001);
+            ctx.lineCap="round";
+            ctx.lineJoin="round";
+            ctx.shadowBlur=11;
+            ctx.shadowColor="rgba(255,195,75,.78)";
+
+            for(let i=segments-1;i>=0;i--){
+                const u0=i/segments;
+                const u1=(i+1)/segments;
+                const t0=Math.max(0,elapsed-trailWindow*u0);
+                const t1=Math.max(0,elapsed-trailWindow*u1);
+                if(t1<=t0) continue;
+
                 const x0=f.startX+f.vx0*t0;
                 const y0=f.startY+f.vy0*t0+.5*f.gravity*t0*t0;
                 const x1=f.startX+f.vx0*t1;
                 const y1=f.startY+f.vy0*t1+.5*f.gravity*t1*t1;
-                const fade=1-(i/segments);
+
+                const ageFade=.16+.84*(1-u0);
+                ctx.strokeStyle="rgba(255,235,170,"+ageFade.toFixed(3)+")";
+                ctx.lineWidth=3.2-(u0*1.35);
                 ctx.beginPath();
                 ctx.moveTo(x0,y0);
                 ctx.lineTo(x1,y1);
-                ctx.strokeStyle="rgba(255,235,170,"+(0.22+fade*.68)+")";
-                ctx.lineWidth=3.2;
-                ctx.lineCap="round";
-                ctx.shadowBlur=12;
-                ctx.shadowColor="rgba(255,195,75,.72)";
                 ctx.stroke();
             }
 
-            // Keep the original trail particles as a secondary layer.
+            // Secondary burning particles make the trail visibly alive.
             const trail=f.trail;
             for(let i=trail.length-1;i>=0;i--){
                 const t=trail[i];
-                const a=t.a;
-                if(a<=.01) continue;
-                ctx.fillStyle="rgba(255,238,178,"+a+")";
+                if(t.a<=.01) continue;
+                ctx.fillStyle="rgba(255,238,178,"+t.a.toFixed(3)+")";
+                ctx.shadowBlur=6;
                 ctx.beginPath();
                 ctx.arc(t.x,t.y,rand(.8,1.8),0,Math.PI*2);
                 ctx.fill();
             }
 
-            // Rocket head is drawn last so it stays clearly visible at the front.
+            // Rocket head remains the brightest point of the launch.
             ctx.fillStyle=f.color;
             ctx.shadowBlur=12;
             ctx.shadowColor=f.color;
@@ -389,6 +405,15 @@ function createScene(){
             const dt=Math.min(34,now-last); last=now;
             const w=canvas.clientWidth,h=canvas.clientHeight;
             ctx.clearRect(0,0,w,h);
+
+            // Hard clip to the actual visible theme viewport. Even while the
+            // page is scrolling and the footer moves into view, no firework,
+            // person, water or rail can paint outside this rectangle.
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(0,0,w,h);
+            ctx.clip();
+
             drawSceneBase();
 
             if(now>=nextLaunch){
@@ -420,8 +445,11 @@ function createScene(){
                 drawPerson(p,local);
             }
 
-            // Foreground depth: the railing/corrimão is in front of the people.
+            // Foreground depth: this is intentionally the LAST scene draw.
+            // People are behind it; the rail physically occludes them.
             drawRail();
+
+            ctx.restore();
             raf=requestAnimationFrame(frame);
         }
 
