@@ -144,7 +144,7 @@ function createScene(){
         function drawPerson(p,light){
             const wCanvas=canvas.clientWidth, hCanvas=canvas.clientHeight;
             const railY=hCanvas*.78;
-            const base=Math.min(hCanvas-4,railY+24);
+            const base=Math.min(hCanvas-4,railY+18);
             const x=Math.max(-20,Math.min(wCanvas+20,p.x));
             const s=p.scale, H=118*p.height*s, w=31*p.shoulder*s;
             ctx.save();
@@ -229,13 +229,13 @@ function createScene(){
              */
             const elapsed=Math.max(0,f.age*.001);
             const remaining=Math.max(0,(f.apexTime-f.age)*.001);
-            const trailWindow=Math.min(.46,Math.max(.18,remaining+.12));
+            const trailWindow=Math.min(.82,Math.max(.28,remaining+.18));
             const oldest=Math.max(0,elapsed-trailWindow);
 
             ctx.lineCap="round";
             ctx.lineJoin="round";
 
-            const segments=32;
+            const segments=56;
             for(let i=0;i<segments;i++){
                 const u0=i/segments;
                 const u1=(i+1)/segments;
@@ -246,9 +246,9 @@ function createScene(){
                 const x1=f.startX+f.vx0*t1;
                 const y1=f.startY+f.vy0*t1+.5*f.gravity*t1*t1;
                 const fade=.28+.72*u1;
-                ctx.strokeStyle="rgba(255,235,170,"+fade.toFixed(3)+")";
-                ctx.lineWidth=2.2+1.7*u1;
-                ctx.shadowBlur=10;
+                ctx.strokeStyle="rgba(255,239,178,"+fade.toFixed(3)+")";
+                ctx.lineWidth=3.0+2.2*u1;
+                ctx.shadowBlur=14;
                 ctx.shadowColor="rgba(255,195,75,.9)";
                 ctx.beginPath();
                 ctx.moveTo(x0,y0);
@@ -366,12 +366,16 @@ function createScene(){
             const w=canvas.clientWidth,h=canvas.clientHeight;
             // Water sits behind the crowd.
             const railY=h*.78;
-            const seaY=Math.min(h-1,railY+48);
+            const seaY=Math.min(h-1,railY+34);
             const sea=ctx.createLinearGradient(0,seaY,0,h);
             sea.addColorStop(0,"rgba(5,13,22,.95)");
             sea.addColorStop(1,"rgba(1,5,10,1)");
             ctx.fillStyle=sea;
             ctx.fillRect(0,seaY,w,h-seaY);
+            // Solid dark walkway behind the foreground rail keeps the crowd grounded
+            // instead of making their feet appear to float over the water.
+            ctx.fillStyle="rgba(3,6,10,.98)";
+            ctx.fillRect(0,railY,w,seaY-railY);
 
             // Broken reflections of distant light on the water.
             ctx.globalAlpha=.16;
