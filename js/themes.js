@@ -134,8 +134,8 @@ function createScene(){
 
         function drawPerson(p,light){
             const wCanvas=canvas.clientWidth, hCanvas=canvas.clientHeight;
-            const railY=hCanvas*.875;
-            const base=Math.min(hCanvas-4,railY+10);
+            const railY=hCanvas*.82;
+            const base=Math.min(hCanvas-4,hCanvas*.89);
             const x=Math.max(-20,Math.min(wCanvas+20,p.x));
             const s=p.scale, H=118*p.height*s, w=31*p.shoulder*s;
             ctx.save();
@@ -226,19 +226,19 @@ function createScene(){
                     if(i===trail.length-1) ctx.moveTo(t.x,t.y);
                     else ctx.lineTo(t.x,t.y);
                 }
-                ctx.strokeStyle="rgba(255,235,170,.82)";
-                ctx.lineWidth=3.2;
+                ctx.strokeStyle="rgba(255,235,170,.92)";
+                ctx.lineWidth=1.8;
                 ctx.lineCap="round";
-                ctx.shadowBlur=12;
-                ctx.shadowColor="rgba(255,195,75,.72)";
+                ctx.shadowBlur=7;
+                ctx.shadowColor="rgba(255,195,75,.62)";
                 ctx.stroke();
             }
-            for(let i=trail.length-1;i>=0;i--){
+            for(let i=trail.length-1;i>=Math.max(0,trail.length-18);i--){
                 const t=trail[i];
-                const a=t.a;
+                const a=t.a*.45;
                 ctx.fillStyle="rgba(255,238,178,"+a+")";
                 ctx.beginPath();
-                ctx.arc(t.x,t.y,rand(.8,1.8),0,Math.PI*2);
+                ctx.arc(t.x,t.y,rand(.55,1.15),0,Math.PI*2);
                 ctx.fill();
             }
             ctx.restore();
@@ -252,7 +252,7 @@ function createScene(){
                 f.y=f.startY+f.vy0*t+.5*f.gravity*t*t;
 
                 f.trail.unshift({x:f.x+rand(-.55,.55),y:f.y+rand(1,2.5),a:rand(.45,.95)});
-                if(f.trail.length>120) f.trail.pop();
+                if(f.trail.length>45) f.trail.pop();
                 for(let i=0;i<f.trail.length;i++) f.trail[i].a*=.968;
 
                 // The rocket never freezes: its upward velocity naturally reaches zero at the apex.
@@ -328,7 +328,7 @@ function createScene(){
         function drawSceneBase(){
             const w=canvas.clientWidth,h=canvas.clientHeight;
             // Water sits behind the crowd.
-            const seaY=h*.91;
+            const seaY=h*.94;
             const sea=ctx.createLinearGradient(0,seaY,0,h);
             sea.addColorStop(0,"rgba(5,13,22,.95)");
             sea.addColorStop(1,"rgba(1,5,10,1)");
@@ -347,7 +347,7 @@ function createScene(){
 
         function drawRail(){
             const w=canvas.clientWidth,h=canvas.clientHeight;
-            const y=h*.875;
+            const y=h*.82;
             ctx.save();
             ctx.strokeStyle="rgba(42,49,56,.98)";
             ctx.lineWidth=6;
@@ -391,7 +391,7 @@ function createScene(){
                     if(f.phase!=="flash" && f.phase!=="explode") continue;
                     const intensity=f.flash>0?f.flash:Math.max(0,1-f.age/850);
                     const dx=p.x-f.x;
-                    const dy=(h*.875)-f.y;
+                    const dy=(h*.82)-f.y;
                     const distance=Math.sqrt(dx*dx+dy*dy);
                     local=Math.max(local,intensity*Math.max(0,1-distance/(w*.82)));
                 }
