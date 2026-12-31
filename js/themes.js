@@ -237,30 +237,36 @@ function createScene(){
                 ctx.moveTo(oldest.x,oldest.y);
                 for(let j=trail.length-2;j>=0;j--) ctx.lineTo(trail[j].x,trail[j].y);
 
-                // Outer glow.
-                ctx.strokeStyle="rgba(255,196,70,.72)";
-                ctx.lineWidth=8;
-                ctx.shadowBlur=0;
+                // Strong, explicit trail: a wide amber glow plus a hot
+                // white-gold core. It is drawn as a continuous path so there
+                // can be no gaps between recorded rocket positions.
+                ctx.strokeStyle="rgba(255,170,45,.92)";
+                ctx.lineWidth=12;
+                ctx.shadowBlur=14;
+                ctx.shadowColor="rgba(255,170,45,.95)";
                 ctx.stroke();
 
-                // Bright, unmistakable core.
                 ctx.beginPath();
                 ctx.moveTo(oldest.x,oldest.y);
                 for(let j=trail.length-2;j>=0;j--) ctx.lineTo(trail[j].x,trail[j].y);
-                ctx.strokeStyle="rgba(255,244,190,.98)";
-                ctx.lineWidth=3.4;
+                ctx.strokeStyle="rgba(255,226,125,1)";
+                ctx.lineWidth=6;
+                ctx.shadowBlur=7;
+                ctx.shadowColor="rgba(255,235,170,1)";
                 ctx.stroke();
 
-                // A short hot section directly behind the projectile gives the
-                // trail a natural taper without repainting the entire history.
-                const hotCount=Math.min(10,trail.length-1);
+                // Bright hot section immediately behind the rocket.
+                const hotCount=Math.min(12,trail.length-1);
                 const hot=trail[hotCount];
                 ctx.beginPath();
                 ctx.moveTo(hot.x,hot.y);
                 ctx.lineTo(newest.x,newest.y);
-                ctx.strokeStyle="rgba(255,255,225,1)";
-                ctx.lineWidth=4.2;
+                ctx.strokeStyle="rgba(255,255,238,1)";
+                ctx.lineWidth=6.5;
+                ctx.shadowBlur=10;
+                ctx.shadowColor="rgba(255,255,220,1)";
                 ctx.stroke();
+                ctx.shadowBlur=0;
             }else if(trail.length===1){
                 const t=trail[0];
                 ctx.fillStyle="rgba(255,244,190,1)";
@@ -483,9 +489,13 @@ function createScene(){
                 if(f.phase==="done") fireworks.splice(i,1);
             }
 
-            // Fireworks remain in the sky. People are behind the railing,
-            // so the railing is deliberately rendered last as the foreground layer.
+            // Depth order, from the viewer towards the distance:
+            // PEOPLE -> RAIL -> SEA -> SKY.
+            // The people are the closest silhouettes, the railing sits behind
+            // them, and the water is behind the railing.
             for(const f of fireworks) drawFirework(f);
+
+            drawRail();
 
             for(const p of people){
                 let local=0;
@@ -499,11 +509,6 @@ function createScene(){
                 }
                 drawPerson(p,local);
             }
-
-            // Foreground depth: the rail is ALWAYS the final foreground object.
-            // The silhouettes are already positioned on the promenade behind it,
-            // so the rail physically occludes their lower bodies instead of sitting behind them.
-            drawRail();
 
             ctx.restore();
             raf=requestAnimationFrame(frame);
