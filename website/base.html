@@ -16,9 +16,9 @@
     href="/manifest.json"
 >
 
-<link rel="icon" type="image/png" href="/assets/images/favicon.png?v=18">
+<link rel="icon" type="image/png" href="/favicon.ico?v=25">
 
-<link rel="shortcut icon" type="image/png" href="/assets/images/favicon.png?v=18">
+<link rel="shortcut icon" type="image/png" href="/favicon.ico?v=25">
 
 <!-- =====================================================
      GLOBAL CSS
@@ -53,7 +53,7 @@
     rel="stylesheet" 
     href="/css/statistics.css?v=1"
 >
-<link rel="stylesheet" href="/css/themes.css?v=3">
+<link rel="stylesheet" href="/css/themes.css?v=18">
 
 {% block extra_css %}
 {% endblock %}
@@ -66,7 +66,7 @@
 
 </head>
 
-<body>
+<body class="misuki-site-body theme-{{ site_theme }}">
 
 <!-- =====================================================
      HEADER
@@ -257,7 +257,6 @@
     aria-hidden="true"
 >
 
-
     <div class="menu-header">
 
         <div
@@ -279,10 +278,6 @@
 
     </div>
 
-
-    <!-- =================================================
-         NAVIGATION
-    ================================================== -->
 
     <div
         class="menu-section"
@@ -327,10 +322,6 @@
         Statistics
     </a>
 
-
-    <!-- =================================================
-         RESOURCES
-    ================================================== -->
 
     <div
         class="menu-section"
@@ -415,10 +406,6 @@
     {% endif %}
 
 
-    <!-- =================================================
-         LEGAL
-    ================================================== -->
-
     <div
         class="menu-section"
         data-i18n="menu.legal"
@@ -463,10 +450,6 @@
     </a>
 
 
-    <!-- =================================================
-         ACCOUNT
-    ================================================== -->
-
     <div
         class="menu-section"
         data-i18n="menu.account"
@@ -507,11 +490,12 @@
 
 
 <!-- =====================================================
-     STAR BACKGROUND
+     THEME / DECORATIVE LAYERS
 ====================================================== -->
 
 <div id="misuki-stars"></div>
 <div id="misuki-theme-layer" aria-hidden="true"></div>
+
 
 <!-- =====================================================
      PAGE CONTENT
@@ -641,6 +625,7 @@
 -->
 <install id="misukiNativeInstall"></install>
 
+<!-- WispByte deployment refresh: 2026-12-28 -->
 <!-- =====================================================
      GLOBAL JAVASCRIPT
 ====================================================== -->
@@ -685,7 +670,7 @@
 {% endblock %}
 
 
-<script src="/js/themes.js?v=19" defer></script>
+<script src="/js/themes.js?v=34" defer></script>
 
 </body>
 

@@ -19,14 +19,12 @@ function createScene(){
             '<div class="misuki-christmas-house"><span class="misuki-christmas-window left"></span><span class="misuki-christmas-window right"></span><span class="misuki-christmas-door"></span></div>'+
             '<div class="misuki-christmas-snowman"><div class="misuki-snow-body"></div><span class="misuki-snow-face"></span><span class="misuki-snow-carrot"></span><span class="misuki-snow-scarf"></span><span class="misuki-snow-hat"></span></div>'+
             '</div>';
-
         const lights=layer.querySelector(".misuki-christmas-lights");
         for(let i=0;i<34;i++){
             const bulb=document.createElement("span");
             bulb.className="misuki-christmas-light";
             lights.appendChild(bulb);
         }
-
         const snow=layer.querySelector(".misuki-christmas-snow");
         const count=window.innerWidth<700?32:65;
         for(let i=0;i<count;i++){
@@ -44,9 +42,480 @@ function createScene(){
         return;
     }
 
-    if(["newyear","valentines","carnival","easter","saojoao"].includes(currentTheme)){
+    if(currentTheme==="newyear"){
+        layer.innerHTML=
+            '<div class="misuki-newyear-sky" aria-hidden="true"></div>'+
+            '<canvas class="misuki-newyear-canvas" aria-hidden="true"></canvas>';
+
+        const canvas=layer.querySelector(".misuki-newyear-canvas");
+        const ctx=canvas.getContext("2d");
+        const mobile=window.innerWidth<700;
+        const palette=["#ffd45e","#8eb2ff","#ff718e","#fff1b0","#7ee8fa","#f6f7ff","#ff9f4a","#b99cff"];
+        const people=[];
+        const fireworks=[];
+        let raf=0;
+        let last=performance.now();
+        let nextLaunch=0;
+
+        const resize=()=>{
+            const dpr=Math.min(window.devicePixelRatio||1,1.5);
+            const w=Math.max(1,layer.clientWidth);
+            const h=Math.max(1,layer.clientHeight);
+            canvas.width=Math.round(w*dpr);
+            canvas.height=Math.round(h*dpr);
+            canvas.style.width=w+"px";
+            canvas.style.height=h+"px";
+            ctx.setTransform(dpr,0,0,dpr,0,0);
+        };
+        resize();
+
+        // The theme layer changes height whenever the footer enters/leaves
+        // the viewport. Keep the canvas backing buffer synchronized with that
+        // height so the scene cannot continue using an old viewport size.
+        if(window.ResizeObserver){
+            if(layer.__misukiNewYearResizeObserver) layer.__misukiNewYearResizeObserver.disconnect();
+            layer.__misukiNewYearResizeObserver=new ResizeObserver(()=>resize());
+            layer.__misukiNewYearResizeObserver.observe(layer);
+        }
+
+        const rand=(a,b)=>a+Math.random()*(b-a);
+        const choose=a=>a[Math.floor(Math.random()*a.length)];
+
+        function makePeople(){
+            const count=mobile?8:14;
+            for(let i=0;i<count;i++){
+                people.push({
+                    x:rand(-10,canvas.clientWidth+10),
+                    scale:rand(mobile?.56:.66,mobile?.78:.96),
+                    lean:rand(-.035,.035),
+                    height:rand(.94,1.08),
+                    shoulder:rand(.92,1.08),
+                    pose:Math.random(),
+                    armPose:Math.random(),
+                    phone:Math.random()<.20
+                });
+            }
+            people.sort((a,b)=>a.scale-b.scale);
+        }
+
+        function makeFirework(initialAge=0){
+            const w=canvas.clientWidth,h=canvas.clientHeight;
+            const targetY=rand(h*.14,h*.44);
+            const startX=rand(w*.08,w*.92);
+            const targetX=startX+rand(-w*.12,w*.12);
+            const apexTime=rand(900,1350);
+            const distance=h+18-targetY;
+            const gravity=(2*distance)/(apexTime*apexTime);
+            const vy0=-gravity*apexTime;
+            const vx0=(targetX-startX)/apexTime;
+            const retractDuration=rand(110,180);
+            const color=choose(palette);
+            const count=Math.floor(mobile?rand(52,78):rand(78,116));
+            const sparks=[];
+            const shellType=Math.random();
+            for(let i=0;i<count;i++){
+                const angle=Math.random()*Math.PI*2;
+                let speed=rand(mobile?125:165,mobile?235:320);
+                if(shellType<.18) speed*=rand(.72,1.02);
+                sparks.push({
+                    vx:Math.cos(angle)*speed,
+                    vy:Math.sin(angle)*speed,
+                    gravity:rand(85,145),
+                    size:rand(.7,2.1),
+                    color:Math.random()<.76?color:choose(palette),
+                    life:rand(1.9,2.7),
+                    delay:rand(0,.075),
+                    twinkle:rand(0,8),
+                    drag:rand(.985,.998)
+                });
+            }
+            fireworks.push({
+                x:startX,y:h+18,startX,targetX,targetY,
+                vx0,vy0,gravity,apexTime,retractDuration,
+                age:initialAge,phase:"launch",color,trail:[],sparks,flash:0,shellType
+            });
+        }
+
+        function drawPerson(p,light){
+            const wCanvas=canvas.clientWidth, hCanvas=canvas.clientHeight;
+            const railY=hCanvas*.78;
+            // Crowd stands on the promenade immediately behind the railing.
+            // Keep their feet above the waterline and let the foreground rail occlude them.
+            // People stand on the promenade behind the railing. Their feet stay
+            // above the sea line; the lower rail is drawn over their legs.
+            const base=Math.min(hCanvas-30,railY-2);
+            const x=Math.max(-20,Math.min(wCanvas+20,p.x));
+            const s=p.scale, H=118*p.height*s, w=31*p.shoulder*s;
+            ctx.save();
+            ctx.translate(x,base);
+            ctx.rotate(p.lean);
+
+            // A real silhouette stays dark. Firework light only catches its edge.
+            ctx.fillStyle="#030406";
+            ctx.strokeStyle="#030406";
+            ctx.shadowBlur=0;
+
+            const headY=-H+11*s;
+            ctx.beginPath();
+            ctx.arc(0,headY,7.2*s,0,Math.PI*2);
+            ctx.fill();
+
+            const shoulderY=-H+25*s;
+            const hipY=-H+78*s;
+
+            ctx.beginPath();
+            ctx.moveTo(-w*.34,shoulderY);
+            ctx.quadraticCurveTo(-w*.48,-H+46*s,-w*.25,hipY);
+            ctx.quadraticCurveTo(0,hipY+4*s,w*.25,hipY);
+            ctx.quadraticCurveTo(w*.48,-H+46*s,w*.34,shoulderY);
+            ctx.quadraticCurveTo(0,-H+20*s,-w*.34,shoulderY);
+            ctx.fill();
+
+            // Short, proportional arms.
+            ctx.lineCap="round";
+            ctx.lineWidth=Math.max(3.2,4.2*s);
+            const leftLift=p.armPose<.34?-14:(p.armPose<.67?5:18);
+            const rightLift=p.pose<.3?20:(p.pose<.62?-4:-16);
+            ctx.beginPath();
+            ctx.moveTo(-w*.30,shoulderY+4*s);
+            ctx.quadraticCurveTo(-w*.52,shoulderY+18*s,-w*.42+leftLift*s,shoulderY+34*s);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(w*.30,shoulderY+4*s);
+            ctx.quadraticCurveTo(w*.52,shoulderY+18*s,w*.42+rightLift*s,shoulderY+34*s);
+            ctx.stroke();
+
+            // Legs are short enough to read as legs, not long sticks.
+            ctx.lineWidth=Math.max(4,5*s);
+            ctx.beginPath();
+            ctx.moveTo(-w*.13,hipY);
+            ctx.quadraticCurveTo(-w*.16,-H+55*s,-w*.15,-4*s);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(w*.13,hipY);
+            ctx.quadraticCurveTo(w*.16,-H+55*s,w*.15,-4*s);
+            ctx.stroke();
+
+            if(p.phone){
+                ctx.fillStyle=light>.08?"rgba(255,235,170,.95)":"#11151a";
+                ctx.fillRect(w*.35,shoulderY+21*s,2.5*s,5*s);
+            }
+
+            // Firework light is a subtle edge highlight, never a white head/body.
+            if(light>.025){
+                ctx.save();
+                const edge=ctx.createLinearGradient(-w,0,w,0);
+                edge.addColorStop(.52,"rgba(255,210,120,0)");
+                edge.addColorStop(.82,"rgba(255,210,120,"+(light*.16)+")");
+                edge.addColorStop(1,"rgba(255,239,190,"+(light*.24)+")");
+                ctx.fillStyle=edge;
+                ctx.beginPath();
+                ctx.ellipse(w*.20,-H*.48,w*.42,H*.46,0,0,Math.PI*2);
+                ctx.fill();
+                ctx.restore();
+            }
+            ctx.restore();
+        }
+
+        function drawRocket(f){
+            // Deliberately keep this renderer cheap: the explosion/particle
+            // simulation is untouched. The launch trail is a simple, explicit
+            // two-pass stroke with no per-frame blur.
+            const trail=f.trail;
+            if(trail.length>=2){
+                ctx.save();
+                ctx.globalCompositeOperation="source-over";
+                ctx.globalAlpha=1;
+                ctx.lineCap="round";
+                ctx.lineJoin="round";
+
+                ctx.beginPath();
+                ctx.moveTo(trail[trail.length-1].x,trail[trail.length-1].y);
+                for(let j=trail.length-2;j>=0;j--) ctx.lineTo(trail[j].x,trail[j].y);
+                ctx.strokeStyle="rgba(255,185,55,.98)";
+                ctx.lineWidth=8;
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.moveTo(trail[trail.length-1].x,trail[trail.length-1].y);
+                for(let j=trail.length-2;j>=0;j--) ctx.lineTo(trail[j].x,trail[j].y);
+                ctx.strokeStyle="rgba(255,239,170,1)";
+                ctx.lineWidth=3.5;
+                ctx.stroke();
+
+                // Hot section immediately behind the rocket.
+                const hotCount=Math.min(9,trail.length-1);
+                const hot=trail[hotCount];
+                const newest=trail[0];
+                ctx.beginPath();
+                ctx.moveTo(hot.x,hot.y);
+                ctx.lineTo(newest.x,newest.y);
+                ctx.strokeStyle="rgba(255,255,248,1)";
+                ctx.lineWidth=4;
+                ctx.stroke();
+                ctx.restore();
+            }else if(trail.length===1){
+                const t=trail[0];
+                ctx.save();
+                ctx.fillStyle="#fff4be";
+                ctx.beginPath();
+                ctx.arc(t.x,t.y,2.2,0,Math.PI*2);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // Rocket head: same small luminous point, without an expensive blur.
+            ctx.save();
+            ctx.fillStyle=f.color;
+            ctx.globalAlpha=1;
+            ctx.beginPath();
+            ctx.arc(f.x,f.y,2.8,0,Math.PI*2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        function updateFirework(f,dt){
+            f.age+=dt;
+            if(f.phase==="launch"||f.phase==="retract"){
+                const t=f.age*.001;
+                f.x=f.startX+f.vx0*t;
+                f.y=f.startY+f.vy0*t+.5*f.gravity*t*t;
+
+                f.trail.unshift({x:f.x,y:f.y+1.5,a:1,t:f.age});
+                if(f.trail.length>120) f.trail.pop();
+                // Keep the history tied to real elapsed time as well as a
+                // point-count cap, so frame rate cannot silently change the
+                // visible trail length.
+                while(f.trail.length>2 && f.age-f.trail[f.trail.length-1].t>1500) f.trail.pop();
+
+                // The rocket keeps following the ballistic trajectory right up
+                // to the apex. During the final interval only the oldest trail
+                // points are removed, making the trail retract from bottom to top.
+                const remaining=f.apexTime-f.age;
+                if(remaining<=f.retractDuration){
+                    f.phase="retract";
+                    const q=Math.max(0,Math.min(1,1-remaining/f.retractDuration));
+                    const keep=Math.max(2,Math.floor(120*(1-q)));
+                    if(f.trail.length>keep) f.trail.length=keep;
+                }
+                if(f.age>=f.apexTime){
+                    // Keep the last launch points through this frame so the
+                    // trail reaches the explosion instead of disappearing first.
+                    if(f.trail.length>36) f.trail.length=36;
+                    f.x=f.targetX;
+                    f.y=f.targetY;
+                    f.phase="flash";
+                    f.age=0;
+                }
+            }else if(f.phase==="flash"){
+                f.flash=Math.max(0,1-f.age/220);
+                if(f.age>=90){ f.phase="explode"; f.age=0; }
+            }else if(f.phase==="explode"){
+                f.flash=Math.max(0,1-f.age/135);
+                for(const s of f.sparks){
+                    if(f.age*.001<s.delay) continue;
+                    const t=Math.max(0,f.age*.001-s.delay);
+                    const drag=Math.pow(s.drag,t*60);
+                    s.x=s.vx*t*drag;
+                    s.y=(s.vy*t+.5*s.gravity*t*t)*drag;
+                    s.alpha=Math.max(0,1-t/s.life);
+                }
+                if(f.age>Math.max(...f.sparks.map(s=>s.life))*1000+120) f.phase="done";
+            }
+        }
+
+        function drawFirework(f){
+            if(f.phase==="launch"||f.phase==="retract"){
+                drawRocket(f);
+                return;
+            }
+            if(f.phase==="flash"){
+                ctx.save();
+                const g=ctx.createRadialGradient(f.x,f.y,0,f.x,f.y,80);
+                g.addColorStop(0,"rgba(255,255,255,"+f.flash+")");
+                g.addColorStop(.12,"rgba(255,220,130,"+(f.flash*.65)+")");
+                g.addColorStop(1,"rgba(255,190,70,0)");
+                ctx.fillStyle=g;
+                ctx.beginPath();ctx.arc(f.x,f.y,80,0,Math.PI*2);ctx.fill();
+                ctx.restore();
+                return;
+            }
+            if(f.phase!=="explode") return;
+            ctx.save();
+            // Avoid an expensive blurred shadow operation for every particle on
+            // every frame. The particles remain crisp; the single glow pass
+            // below supplies the luminous atmosphere without causing frame stalls.
+            ctx.shadowBlur=0;
+            for(const s of f.sparks){
+                if(!s.alpha) continue;
+                const x=f.x+s.x,y=f.y+s.y;
+                const blink=.72+.28*Math.sin(f.age*.018+s.twinkle);
+                ctx.globalAlpha=s.alpha*blink;
+                ctx.fillStyle=s.color;
+                ctx.beginPath();
+                ctx.arc(x,y,s.size,0,Math.PI*2);
+                ctx.fill();
+            }
+            ctx.restore();
+            if(f.flash>0){
+                ctx.save();
+                ctx.globalAlpha=f.flash*.32;
+                ctx.fillStyle="#fff7d6";
+                ctx.beginPath();ctx.arc(f.x,f.y,20+f.flash*30,0,Math.PI*2);ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        function drawSceneBase(){
+            const w=canvas.clientWidth,h=canvas.clientHeight;
+            // Water sits behind the crowd.
+            const railY=h*.78;
+            // The sea is on the far side of the railing. Keep only a narrow
+            // promenade/edge behind the people; never place water in front of them.
+            // Water begins beyond the lower rail, never underneath the crowd.
+            const seaY=Math.min(h-1,railY+22);
+            const sea=ctx.createLinearGradient(0,seaY,0,h);
+            sea.addColorStop(0,"rgba(5,13,22,.95)");
+            sea.addColorStop(1,"rgba(1,5,10,1)");
+            ctx.fillStyle=sea;
+            ctx.fillRect(0,seaY,w,h-seaY);
+            // Opaque promenade on the people side of the railing. The rail itself is
+            // then drawn last, physically separating the crowd from the sea.
+            ctx.fillStyle="rgba(3,6,10,1)";
+            ctx.fillRect(0,0,w,railY+6);
+
+            // Broken reflections of distant light on the water.
+            ctx.globalAlpha=.16;
+            for(let i=0;i<18;i++){
+                const x=(i+.5)*w/18+Math.sin(i*7.1)*12;
+                ctx.fillStyle="#8ca7c4";
+                ctx.fillRect(x,seaY+8+(i%4)*8,rand(8,28),1);
+            }
+            ctx.globalAlpha=1;
+        }
+
+        function drawRail(){
+            const w=canvas.clientWidth,h=canvas.clientHeight;
+            const y=h*.78;
+            ctx.save();
+            ctx.strokeStyle="rgba(42,49,56,.98)";
+            ctx.lineWidth=6;
+            ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();
+            ctx.lineWidth=4;
+            ctx.beginPath();ctx.moveTo(0,y+20);ctx.lineTo(w,y+20);ctx.stroke();
+            for(let x=10;x<w;x+=Math.max(52,w/11)){
+                ctx.beginPath();ctx.moveTo(x,y-2);ctx.lineTo(x,y+34);ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        function syncNewYearViewportBounds(){
+            const vv=window.visualViewport;
+            const viewportHeight=vv ? vv.height : window.innerHeight;
+            const footer=document.querySelector("footer");
+            let footerTop=Infinity;
+            if(footer){
+                const rect=footer.getBoundingClientRect();
+                if(Number.isFinite(rect.top)) footerTop=rect.top;
+            }
+            const visibleHeight=Math.max(0,Math.min(viewportHeight,footerTop));
+            // Keep the theme's coordinate system equal to the viewport while
+            // scrolling. The footer is a clipping boundary, not a new scene
+            // height, so people/rail/sea never jump, squash or move relative
+            // to each other when the footer enters the viewport.
+            layer.style.height=visibleHeight+"px";
+            layer.style.setProperty("--misuki-viewport-height",visibleHeight+"px");
+            layer.style.setProperty("--misuki-scene-height",visibleHeight+"px");
+            layer.style.setProperty("--misuki-scene-height-px",visibleHeight+"px");
+            layer.style.clipPath="none";
+            layer.style.webkitClipPath="none";
+        }
+
+        function frame(now){
+            if(!document.body.classList.contains("theme-newyear") || !document.body.contains(canvas)){
+                cancelAnimationFrame(raf); return;
+            }
+
+            const dt=Math.min(34,now-last); last=now;
+            const w=canvas.clientWidth,h=canvas.clientHeight;
+            ctx.clearRect(0,0,w,h);
+
+            // Hard clip to the actual visible theme viewport. Even while the
+            // page is scrolling and the footer moves into view, no firework,
+            // person, water or rail can paint outside this rectangle.
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(0,0,w,h);
+            ctx.clip();
+
+            drawSceneBase();
+
+            if(now>=nextLaunch){
+                // Keep a steady show without creating too many simultaneous
+                // shells. This changes launch density only; particle physics
+                // and explosion dispersion remain untouched.
+                makeFirework();
+                nextLaunch=now+rand(430,620);
+            }
+
+            for(let i=fireworks.length-1;i>=0;i--){
+                const f=fireworks[i];
+                updateFirework(f,dt);
+                if(f.phase==="done") fireworks.splice(i,1);
+            }
+
+            // Exact scene depth, from the viewer into the distance:
+            // YOU -> PEOPLE -> RAIL -> SEA -> SKY.
+            // Sea/sky are painted first. People are then drawn, and the
+            // railing is drawn after them so the railing physically occludes
+            // their lower bodies. The page itself (YOU) remains above this
+            // theme canvas via the page z-index.
+            for(const f of fireworks){
+                if(f.phase==="flash" || f.phase==="explode") drawFirework(f);
+            }
+
+            for(const p of people){
+                let local=0;
+                for(const f of fireworks){
+                    if(f.phase!=="flash" && f.phase!=="explode") continue;
+                    const intensity=f.flash>0?f.flash:Math.max(0,1-f.age/850);
+                    const dx=p.x-f.x;
+                    const dy=(h*.78)-f.y;
+                    const distance=Math.sqrt(dx*dx+dy*dy);
+                    local=Math.max(local,intensity*Math.max(0,1-distance/(w*.82)));
+                }
+                drawPerson(p,local);
+            }
+
+            // Foreground rail: always after the people, always before the
+            // sea in depth. This guarantees PEOPLE -> RAIL and prevents
+            // people from appearing in front of the railing.
+            drawRail();
+
+            // Foreground trail pass: the launch trail cannot be hidden by
+            // the promenade, railing or silhouettes. Explosion physics above
+            // is untouched.
+            for(const f of fireworks){
+                if(f.phase==="launch" || f.phase==="retract") drawRocket(f);
+            }
+
+            ctx.restore();
+            raf=requestAnimationFrame(frame);
+        }
+
+        makePeople();
+        // Seed the sky at different points in the lifecycle so the first frame
+        // is already a live show rather than the beginning of a finite batch.
+        makeFirework(0);
+        makeFirework(380);
+        makeFirework(760);
+        nextLaunch=performance.now()+rand(180,320);
+        raf=requestAnimationFrame(frame);
+        return;
+    }
+
+    if(["valentines","carnival","easter","saojoao"].includes(currentTheme)){
         const symbols={
-            newyear:["✦","✧","★","🎆"],
             valentines:["♥","♡","❤","✦"],
             carnival:["🎭","✦","◆","✧"],
             easter:["🥚","✿","🐣","✦"],
@@ -86,7 +555,6 @@ function createScene(){
             '</div>'+
             '<div class="misuki-halloween-lightning" aria-hidden="true"></div>'+
             '<div class="misuki-halloween-jumpscare" aria-hidden="true"><div class="misuki-halloween-jumpscare-inner"><img src="/assets/images/halloween-jumpscare.png?v=13" alt="Misuki Halloween jumpscare"></div></div>';
-
         const rain=layer.querySelector(".misuki-halloween-rain");
         const rainCount=window.innerWidth<700?70:125;
         for(let i=0;i<rainCount;i++){
@@ -99,7 +567,6 @@ function createScene(){
             drop.style.setProperty("--rain-opacity",(Math.random()*.35+.3).toFixed(2));
             rain.appendChild(drop);
         }
-
         const bats=layer.querySelector(".misuki-halloween-bats");
         const batCount=window.innerWidth<700?5:8;
         for(let i=0;i<batCount;i++){
@@ -118,8 +585,6 @@ function createScene(){
 }
 
 let halloweenTimer=0;
-let halloweenStarted=false;
-
 function startHalloweenEffects(){
     if(halloweenTimer) return;
     const scheduleLightning=(first=false)=>{
@@ -127,14 +592,12 @@ function startHalloweenEffects(){
         halloweenTimer=window.setTimeout(()=>{
             halloweenTimer=0;
             if(currentTheme!=="halloween") return;
-            halloweenStarted=true;
             triggerHalloweenLightning(Math.random()<0.65);
             scheduleLightning();
         },wait);
     };
     scheduleLightning(true);
 }
-
 function triggerHalloweenLightning(jumpscare){
     const layer=document.getElementById("misuki-theme-layer");
     if(!layer || currentTheme!=="halloween") return;
@@ -163,108 +626,136 @@ function triggerHalloweenLightning(jumpscare){
 
 const THEME_CLASSES=["newyear","valentines","carnival","easter","saojoao","halloween","christmas"];
 
-const FESTIVE_BRANDING={
-    newyear:"festive-newyear.svg",
-    valentines:"festive-valentines.svg",
-    carnival:"festive-carnival.svg",
-    easter:"festive-easter.svg",
-    halloween:"festive-halloween.svg",
-    christmas:"festive-christmas.svg",
-    saojoao:"festive-saojoao.svg"
-};
-
 function updateFestiveBranding(){
-    // The central Misuki logo is NEVER replaced by festive artwork.
-    // Festive artwork belongs exclusively to the browser favicon.
     const hero=document.querySelector(".hero-icon");
     if(hero){
         hero.classList.remove("misuki-festive-logo");
         hero.style.removeProperty("--misuki-festive-logo");
         const image=hero.querySelector("img");
         if(image){
-            image.src="/assets/images/icon.png?v=19";
+            image.src="/assets/images/icon.svg?v=20";
             image.removeAttribute("srcset");
             image.style.opacity="1";
             image.style.visibility="visible";
         }
     }
-
-    const faviconFile=FESTIVE_BRANDING[currentTheme]||"favicon.png";
-    const faviconType=faviconFile.endsWith(".svg")?"image/svg+xml":"image/png";
-    const faviconHref="/assets/images/"+faviconFile+"?theme="+encodeURIComponent(currentTheme)+"&v=19";
-
-    // Browsers aggressively cache favicons and may ignore a simple href update.
-    // Replace the favicon elements entirely so every theme gets its own fresh icon.
-    document.querySelectorAll('link[rel="icon"],link[rel="shortcut icon"]').forEach(link=>link.remove());
-    const icon=document.createElement("link");
-    icon.rel="icon";
-    icon.type=faviconType;
-    icon.href=faviconHref;
-    document.head.appendChild(icon);
-
-    const shortcut=document.createElement("link");
-    shortcut.rel="shortcut icon";
-    shortcut.type=faviconType;
-    shortcut.href=faviconHref;
-    document.head.appendChild(shortcut);
+    const faviconFiles={
+        default:"/assets/images/favicon.png",
+        newyear:"/assets/images/festive-newyear.svg",
+        valentines:"/assets/images/festive-valentines.svg",
+        carnival:"/assets/images/festive-carnival.svg",
+        easter:"/assets/images/festive-easter.svg",
+        halloween:"/assets/images/festive-halloween.svg",
+        christmas:"/assets/images/festive-christmas.svg",
+        saojoao:"/assets/images/festive-saojoao.svg"
+    };
+    const faviconMime={
+        default:"image/png",
+        newyear:"image/svg+xml",
+        valentines:"image/svg+xml",
+        carnival:"image/svg+xml",
+        easter:"image/svg+xml",
+        halloween:"image/svg+xml",
+        christmas:"image/svg+xml",
+        saojoao:"image/svg+xml"
+    };
+    const faviconPath=faviconFiles[currentTheme]||faviconFiles.default;
+    const faviconVersion="v=28-"+encodeURIComponent(currentTheme||"default");
+    const faviconHref=faviconPath+"?"+faviconVersion;
+    const setFavicon=(href)=>{
+        document.querySelectorAll('link[rel="icon"],link[rel="shortcut icon"]').forEach(link=>link.remove());
+        const mimeType=faviconMime[currentTheme]||"image/png";
+        const icon=document.createElement("link");
+        icon.rel="icon"; icon.type=mimeType; icon.href=href; document.head.appendChild(icon);
+        const shortcut=document.createElement("link");
+        shortcut.rel="shortcut icon"; shortcut.type=mimeType; shortcut.href=href; document.head.appendChild(shortcut);
+    };
+    setFavicon(faviconHref);
 }
 
-function updateChristmasSceneBounds(){
-    const layer=document.getElementById("misuki-theme-layer");
-    if(!layer) return;
-    const visualOffsetTop=(window.visualViewport&&window.visualViewport.offsetTop)||0;
-    const visibleHeight=(window.visualViewport&&window.visualViewport.height)||window.innerHeight;
-    const footer=document.querySelector("footer");
-    let footerTop=visibleHeight;
-    if(footer){
-        const rect=footer.getBoundingClientRect();
-        if(rect.top>visualOffsetTop && rect.top<visualOffsetTop+visibleHeight) footerTop=rect.top-visualOffsetTop;
-    }
-    const sceneHeight=Math.max(0,Math.min(visibleHeight,footerTop));
-    layer.style.top="0px";
-    layer.style.bottom="auto";
-    layer.style.height=Math.round(sceneHeight)+"px";
-    layer.style.setProperty("--misuki-viewport-height",Math.round(visibleHeight)+"px");
-    layer.style.setProperty("--misuki-scene-bottom","0px");
-    layer.style.setProperty("--misuki-scene-height",Math.round(sceneHeight)+"px");
-}
+let viewportBoundsFrame=0;
+let lastThemeViewportHeight=-1;
+function updateThemeViewport(){
+    if(viewportBoundsFrame) return;
+    viewportBoundsFrame=window.requestAnimationFrame(()=>{
+        viewportBoundsFrame=0;
+        const layer=document.getElementById("misuki-theme-layer");
+        if(!layer) return;
+        const vv=window.visualViewport;
+        const viewportHeight=vv ? vv.height : window.innerHeight;
+        const footer=document.querySelector("footer");
+        let footerTop=Infinity;
+        if(footer){
+            const rect=footer.getBoundingClientRect();
+            if(Number.isFinite(rect.top)) footerTop=rect.top;
+        }
+        let sceneHeight=Math.min(viewportHeight,footerTop);
+        sceneHeight=Math.max(0,sceneHeight);
+        const roundedHeight=Math.round(sceneHeight*10)/10;
+        const roundedViewport=Math.round(viewportHeight*10)/10;
 
+        // The theme keeps a viewport-sized coordinate system, but the
+        // footer is a solid, absolute visual boundary: theme pixels are
+        // clipped exactly at its top edge and can never render through it.
+        layer.style.height=roundedHeight+"px";
+        layer.style.top="0px";
+        layer.style.bottom="auto";
+        layer.style.setProperty("--misuki-viewport-height",roundedHeight+"px");
+        layer.style.setProperty("--misuki-scene-height",roundedHeight+"px");
+        layer.style.setProperty("--misuki-scene-height-px",roundedHeight+"px");
+        layer.style.clipPath="none";
+        layer.style.webkitClipPath="none";
+    });
+}
 function applyTheme(theme){
-    const normalized=String(theme||"default").toLowerCase();
+    const allowed=["default"].concat(THEME_CLASSES);
+    const normalizedRaw=String(theme||"default").trim().toLowerCase();
+    const normalized=allowed.includes(normalizedRaw)?normalizedRaw:"default";
     const previousTheme=currentTheme;
     currentTheme=normalized;
-    if(previousTheme==="halloween" && normalized!=="halloween" && halloweenTimer){
-        window.clearTimeout(halloweenTimer);
-        halloweenTimer=0;
+    if(previousTheme==="halloween"&&normalized!=="halloween"&&halloweenTimer){
+        window.clearTimeout(halloweenTimer); halloweenTimer=0;
     }
     for(const name of THEME_CLASSES) document.body.classList.toggle("theme-"+name,normalized===name);
     updateFestiveBranding();
     createScene();
-    updateChristmasSceneBounds();
+    updateThemeViewport();
     if(normalized==="halloween") startHalloweenEffects();
 }
-
 async function refreshTheme(){
     try{
         const response=await fetch(API,{cache:"no-store"});
         if(!response.ok) return;
         const data=await response.json();
-        applyTheme(data.theme);
-    }catch(_){}
+        const serverTheme=String(data && data.theme || "").trim().toLowerCase();
+        const allowed=["default"].concat(THEME_CLASSES);
+        /*
+         * Never turn a valid server-rendered theme off because the API returned
+         * an incomplete/malformed payload. The body class is our first-load
+         * fallback, while a valid API theme remains authoritative.
+         */
+        if(!allowed.includes(serverTheme)) return;
+        // Do not recreate the scene every 15 seconds when the server theme
+        // has not changed. Recreating the New Year canvas was the source of
+        // the visible "GIF-like" restart and the 1–2 second reset pause.
+        if(serverTheme!==currentTheme) applyTheme(serverTheme);
+        else updateThemeViewport();
+    }catch(_){
+        /* Keep the already-rendered theme if the API is temporarily unavailable. */
+    }
 }
-
 function init(){
+    const initialTheme=THEME_CLASSES.find(name=>document.body.classList.contains("theme-"+name))||"default";
+    applyTheme(initialTheme);
     refreshTheme();
-    updateChristmasSceneBounds();
-    window.addEventListener("scroll",updateChristmasSceneBounds,{passive:true});
-    window.addEventListener("resize",updateChristmasSceneBounds);
+    window.addEventListener("scroll",updateThemeViewport,{passive:true});
+    window.addEventListener("resize",updateThemeViewport,{passive:true});
     if(window.visualViewport){
-        window.visualViewport.addEventListener("resize",updateChristmasSceneBounds,{passive:true});
-        window.visualViewport.addEventListener("scroll",updateChristmasSceneBounds,{passive:true});
+        window.visualViewport.addEventListener("resize",updateThemeViewport,{passive:true});
+        window.visualViewport.addEventListener("scroll",updateThemeViewport,{passive:true});
     }
     window.setInterval(refreshTheme,15000);
 }
-
 if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",init);
 else init();
 })();

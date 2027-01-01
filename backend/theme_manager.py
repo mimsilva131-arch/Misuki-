@@ -1,63 +1,35 @@
-"""Website theme state shared by the Flask backend and Discord bot."""
+"""Compatibility wrapper for the canonical shared website theme manager.
 
-import json
+The Flask site is started as `python backend/app.py`, which makes the
+`backend/` directory first on Python's import path. Keeping a second,
+file-only implementation here caused the website to read a stale local theme
+instead of the PostgreSQL-backed state used by the Discord bot.
+
+This module deliberately loads the canonical root-level theme_manager.py so
+both sides always use the same database/local-fallback logic.
+"""
+
+from __future__ import annotations
+
+import importlib.util
 import os
-import threading
-import time
+import sys
 
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-STATE_FILE = os.path.join(BASE_DIR, "data", "site_theme.json")
-_LOCK = threading.RLock()
+_ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_CANONICAL_PATH = os.path.join(_ROOT_DIR, "theme_manager.py")
 
+if _ROOT_DIR not in sys.path:
+    sys.path.insert(0, _ROOT_DIR)
 
-def _read():
-    with _LOCK:
-        try:
-            with open(STATE_FILE, "r", encoding="utf-8") as file:
-                state = json.load(file)
-            if isinstance(state, dict):
-                return state
-        except Exception:
-            pass
-        return {"theme": "default", "expires_at": None}
+_spec = importlib.util.spec_from_file_location(
+    "_misuki_canonical_theme_manager",
+    _CANONICAL_PATH,
+)
+if _spec is None or _spec.loader is None:
+    raise ImportError(f"Could not load canonical theme manager: {_CANONICAL_PATH}")
 
+_canonical = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_canonical)
 
-def _write(state):
-    os.makedirs(os.path.dirname(STATE_FILE), exist_ok=True)
-    temporary = STATE_FILE + ".tmp"
-    with open(temporary, "w", encoding="utf-8") as file:
-        json.dump(state, file, ensure_ascii=False)
-    os.replace(temporary, STATE_FILE)
-
-
-def get_theme():
-    state = _read()
-    theme = str(state.get("theme") or "default").strip().lower()
-    expires_at = state.get("expires_at")
-
-    if theme != "default" and expires_at is not None:
-        try:
-            expired = time.time() >= float(expires_at)
-        except (TypeError, ValueError):
-            expired = True
-        if expired:
-            with _LOCK:
-                _write({"theme": "default", "expires_at": None})
-            return {"theme": "default", "expires_at": None}
-
-    return {"theme": theme, "expires_at": expires_at}
-
-
-def set_theme(theme, duration_seconds=None):
-    theme = str(theme or "default").strip().lower()
-    if theme not in {"default", "newyear", "valentines", "carnival", "easter", "saojoao", "halloween", "christmas"}:
-        raise ValueError("Unsupported theme.")
-
-    expires_at = None
-    if theme != "default" and duration_seconds:
-        expires_at = time.time() + max(60, float(duration_seconds))
-
-    with _LOCK:
-        _write({"theme": theme, "expires_at": expires_at})
-
-    return get_theme()
+get_theme = _canonical.get_theme
+set_theme = _canonical.set_theme

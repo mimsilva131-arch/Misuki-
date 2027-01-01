@@ -134,20 +134,10 @@ async def global_license_check(interaction: discord.Interaction):
     """Apply maintenance restrictions before normal command/license checks."""
     command = getattr(interaction, "command", None)
     command_name = getattr(command, "qualified_name", None) or getattr(command, "name", None)
-
-    # Discord can occasionally leave interaction.command unset during
-    # application-command dispatch. Fall back to the raw interaction payload
-    # so diagnostic commands such as /tutorial are never mistaken for a normal
-    # permission-gated command.
-    if not command_name:
-        interaction_data = getattr(interaction, "data", None) or {}
-        command_name = (
-            interaction_data.get("name")
-            or interaction_data.get("command_name")
-            or ""
-        )
-
-    command_name = str(command_name).split()[-1].lower() if command_name else ""
+    if command_name:
+        command_name = str(command_name).split()[-1].lower()
+    else:
+        command_name = ""
 
     maintenance = bot.get_cog("Maintenance")
     if maintenance is not None and maintenance.is_active():
@@ -162,23 +152,15 @@ async def global_license_check(interaction: discord.Interaction):
             )
             return False
 
-    # Permission checks are command-specific. Safe diagnostic/setup commands
-    # must remain usable even when Misuki is missing permissions, otherwise the
-    # administrator cannot open /tutorial to discover what needs fixing.
-    permission_exempt_commands = {
-        "help", "ping", "setup", "tutorial", "license", "diagnose"
-    }
-
-    if interaction.guild is not None and command_name not in permission_exempt_commands:
+    # Bot permissions are checked independently from the user's permissions.
+    # This prevents commands from appearing to work when Discord has denied
+    # Misuki the permissions required to perform the action.
+    if interaction.guild is not None:
         missing_permissions = get_bot_permissions_for_interaction(
             interaction,
             command_name
         )
         if missing_permissions:
-            print(
-                f"⚠️ Permission check blocked /{command_name}: " + ", ".join(missing_permissions),
-                flush=True
-            )
             await interaction.response.send_message(
                 get_server_translation(
                     interaction.guild,
@@ -781,10 +763,6 @@ async def on_app_command_error(
         original_error,
         discord.app_commands.CheckFailure
     ):
-        print(
-            f"⚠️ Application command check failed: {original_error}",
-            flush=True
-        )
         if not interaction.response.is_done():
             await _send_command_error_message(
                 interaction,
@@ -1056,7 +1034,6 @@ async def on_ready():
 
 
 EXTENSIONS = [
-    "cogs.welcome",
     "cogs.config",
     "cogs.tickets",
     "cogs.stats",
@@ -1126,33 +1103,18 @@ async def main():
     if not token:
         raise RuntimeError("DISCORD_BOT_TOKEN não está configurado.")
 
-    disable_leader_lease = (
-        os.getenv("MISUKI_DISABLE_LEADER_LEASE", "").strip().lower() == "true"
-    )
-    leader_lease = None
-    leader_guard_task = None
+    # Fence Render and emergency instances with one independent lease.
+    # If coordination is unavailable, fail closed instead of risking split-brain.
+    leader_lease = BotLeaderLease()
+    await leader_lease.start()
 
-    if disable_leader_lease:
-        print(
-            "⚠️ Leader lease disabled by MISUKI_DISABLE_LEADER_LEASE.",
-            flush=True,
-        )
-    else:
-        # Fence Render and emergency instances with one independent lease.
-        # If coordination is unavailable, fail closed instead of risking split-brain.
-        leader_lease = BotLeaderLease()
-        await leader_lease.start()
+    async def leader_guard():
+        await leader_lease.wait_until_lost()
+        if not bot.is_closed():
+            print("🛑 Leader lease lost; closing Discord Gateway.", flush=True)
+            await bot.close()
 
-        async def leader_guard():
-            await leader_lease.wait_until_lost()
-            if not bot.is_closed():
-                print("🛑 Leader lease lost; closing Discord Gateway.", flush=True)
-                await bot.close()
-
-        leader_guard_task = asyncio.create_task(
-            leader_guard(),
-            name="misuki-leader-guard",
-        )
+    leader_guard_task = asyncio.create_task(leader_guard(), name="misuki-leader-guard")
 
     # PostgreSQL is optional for the Discord Gateway startup.
     # The bot must still load its code and connect to Discord when Neon is
@@ -1207,13 +1169,10 @@ async def main():
             await asyncio.sleep(backoff)
         except discord.LoginFailure:
             raise
-    if leader_guard_task is not None:
-        leader_guard_task.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await leader_guard_task
-
-    if leader_lease is not None:
-        await leader_lease.stop()
+    leader_guard_task.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await leader_guard_task
+    await leader_lease.stop()
 
 
 if __name__ == "__main__":

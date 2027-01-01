@@ -2,19 +2,40 @@
    MISUKI TEMPORARY THEMES
    ========================================================= */
 
+/* Festive layers are always clipped at the footer's top edge by JS.
+   Keep the footer itself fully opaque so no theme can visually pass through it. */
+body.theme-christmas footer,
+body.theme-newyear footer,
+body.theme-valentines footer,
+body.theme-carnival footer,
+body.theme-easter footer,
+body.theme-saojoao footer,
+body.theme-halloween footer{
+    isolation:isolate;
+    /* The footer is a solid visual wall: theme pixels must never show through it. */
+    background-color:var(--background,#050814)!important;
+    background-image:none!important;
+    backdrop-filter:none!important;
+    -webkit-backdrop-filter:none!important;
+}
 #misuki-theme-layer{
     position:fixed;
-    inset:0;
+    top:0;
+    left:0;
+    right:0;
+    bottom:auto;
+    width:100%;
+    height:var(--misuki-viewport-height,100vh);
     pointer-events:none;
     overflow:hidden;
-    z-index:50;
+    z-index:4;
     opacity:0;
     visibility:hidden;
     transition:opacity .45s ease;
+    contain:layout paint;
+    will-change:height;
+    --misuki-scene-height-px:100vh;
 }
-
-/* Festive artwork belongs to the page background and favicon only.
-   The central .hero-icon always remains the original Misuki icon. */
 
 body.theme-christmas #misuki-theme-layer,
 body.theme-newyear #misuki-theme-layer,
@@ -27,9 +48,13 @@ body.theme-halloween #misuki-theme-layer{
     visibility:visible;
 }
 
-body.theme-christmas #misuki-stars{
-    opacity:0;
-}
+body.theme-christmas #misuki-stars{opacity:0}
+body.theme-newyear #misuki-stars,
+body.theme-valentines #misuki-stars,
+body.theme-carnival #misuki-stars,
+body.theme-easter #misuki-stars,
+body.theme-saojoao #misuki-stars,
+body.theme-halloween #misuki-stars{opacity:.15}
 
 body.theme-christmas{
     --background:#071019;
@@ -40,102 +65,50 @@ body.theme-christmas{
     --card:rgba(13,29,39,.80);
     --card-hover:rgba(18,39,50,.90);
 }
-
 body.theme-christmas::before{
     background:
         radial-gradient(circle at 50% 18%,rgba(180,220,255,.16),transparent 42%),
         radial-gradient(circle at 18% 70%,rgba(56,112,150,.12),transparent 35%),
         linear-gradient(to bottom,rgba(5,14,22,.20),rgba(4,11,17,.62));
 }
-
-body.theme-christmas .logo{
-    position:relative;
-}
-
+body.theme-christmas .logo{position:relative}
 body.theme-christmas .logo::after{
-    content:"";
-    position:absolute;
-    width:24px;
-    height:13px;
-    right:-8px;
-    top:-8px;
-    background:#d92f3d;
-    border-radius:14px 14px 3px 3px;
-    transform:rotate(12deg);
+    content:"";position:absolute;width:24px;height:13px;right:-8px;top:-8px;
+    background:#d92f3d;border-radius:14px 14px 3px 3px;transform:rotate(12deg);
     box-shadow:0 2px 0 #fff;
 }
-
 body.theme-christmas .logo::before{
-    content:"";
-    position:absolute;
-    width:7px;
-    height:7px;
-    right:-12px;
-    top:-11px;
-    background:#fff;
-    border-radius:50%;
-    z-index:2;
+    content:"";position:absolute;width:7px;height:7px;right:-12px;top:-11px;
+    background:#fff;border-radius:50%;z-index:2;
 }
-
-/* Never decorate/replace the central hero icon. */
 body.theme-christmas .hero-icon::before,
-body.theme-christmas .hero-icon::after{
-    content:none !important;
-    display:none !important;
-}
+body.theme-christmas .hero-icon::after{content:none!important;display:none!important}
 
 .misuki-christmas-lights{
-    position:absolute;
-    top:0;
-    left:0;
-    width:100%;
-    height:26px;
-    display:flex;
-    justify-content:space-around;
-    align-items:flex-start;
-    padding:0 8px;
+    position:absolute;top:0;left:0;width:100%;height:26px;
+    display:flex;justify-content:space-around;align-items:flex-start;padding:0 8px;
+    z-index:100;pointer-events:none;
 }
-
 .misuki-christmas-light{
-    position:relative;
-    width:7px;
-    height:10px;
-    margin-top:1px;
-    border-radius:0 0 7px 7px;
-    background:#f6d46b;
-    box-shadow:0 0 9px rgba(246,212,107,.8);
-    animation:misuki-christmas-twinkle 1.8s ease-in-out infinite alternate;
+    position:relative;width:7px;height:10px;margin-top:1px;border-radius:0 0 7px 7px;
+    background:#f6d46b;box-shadow:0 0 9px rgba(246,212,107,.8);
+    animation:misuki-christmas-twinkle 1.8s ease-in-out infinite alternate;z-index:101;
 }
-
 .misuki-christmas-light:nth-child(2n){background:#e95b66;box-shadow:0 0 9px rgba(233,91,102,.75);animation-delay:.3s}
 .misuki-christmas-light:nth-child(3n){background:#63c58c;box-shadow:0 0 9px rgba(99,197,140,.75);animation-delay:.65s}
 .misuki-christmas-light:nth-child(4n){background:#79a8ff;box-shadow:0 0 9px rgba(121,168,255,.75);animation-delay:.95s}
-
-@keyframes misuki-christmas-twinkle{
-    from{opacity:.55;transform:translateY(0)}
-    to{opacity:1;transform:translateY(2px)}
+@keyframes misuki-christmas-twinkle{from{opacity:.55;transform:translateY(0)}to{opacity:1;transform:translateY(2px)}}
+.misuki-christmas-lights::before{
+    content:"";position:absolute;left:0;right:0;top:3px;height:2px;border-radius:999px;
+    background:rgba(30,40,48,.75);box-shadow:0 1px 0 rgba(255,255,255,.08);
 }
-
-.misuki-christmas-snow{
-    position:absolute;
-    inset:0;
-    z-index:2;
-}
-
-.misuki-christmas-lights{
-    z-index:3;
-    pointer-events:none;
-}
-
+.misuki-christmas-snow{position:absolute;inset:0;z-index:2}
 .misuki-snowflake{
-    position:absolute;
-    top:0;
-    color:rgba(235,248,255,.88);
+    position:absolute;top:0;color:rgba(235,248,255,.88);
     text-shadow:0 0 7px rgba(190,225,255,.65);
     animation:misuki-snow-fall var(--snow-duration) linear var(--snow-delay) infinite;
     will-change:transform;
 }
-
 @keyframes misuki-snow-fall{
     0%{transform:translate3d(0,-12vh,0) rotate(0deg);opacity:0}
     8%{opacity:var(--snow-opacity)}
@@ -143,256 +116,82 @@ body.theme-christmas .hero-icon::after{
     92%{opacity:var(--snow-opacity)}
     100%{transform:translate3d(calc(var(--snow-drift) * -0.65),112vh,0) rotate(320deg);opacity:0}
 }
-
 .misuki-christmas-scene{
-    position:absolute;
-    left:0;
-    right:0;
-    bottom:0;
+    position:absolute;left:0;right:0;bottom:0;
     height:min(34vh,300px,var(--misuki-scene-height,100vh));
 }
-
 .misuki-christmas-ground{
-    position:absolute;
-    left:-5%;
-    right:-5%;
-    bottom:-28px;
-    height:95px;
-    border-radius:50% 50% 0 0;
+    position:absolute;left:-5%;right:-5%;bottom:-28px;height:95px;border-radius:50% 50% 0 0;
     background:linear-gradient(to bottom,#eef8ff 0%,#c9e2ef 55%,#a7c7d7 100%);
-    box-shadow:0 -10px 30px rgba(210,240,255,.12);
-    opacity:.8;
+    box-shadow:0 -10px 30px rgba(210,240,255,.12);opacity:.8;
 }
-
 .misuki-christmas-house{
-    position:absolute;
-    left:9%;
-    bottom:39px;
-    width:124px;
-    height:82px;
-    background:#253746;
-    border:2px solid rgba(255,255,255,.16);
-    border-radius:3px;
-    box-shadow:0 12px 30px rgba(0,0,0,.25);
+    position:absolute;left:9%;bottom:39px;width:124px;height:82px;background:#253746;
+    border:2px solid rgba(255,255,255,.16);border-radius:3px;box-shadow:0 12px 30px rgba(0,0,0,.25);
 }
-
 .misuki-christmas-house::before{
-    content:"";
-    position:absolute;
-    left:-13px;
-    top:-48px;
-    width:150px;
-    height:62px;
-    background:#334c5e;
-    clip-path:polygon(50% 0,100% 100%,0 100%);
-    border-bottom:6px solid #e8f4fa;
-    filter:drop-shadow(0 3px 3px rgba(0,0,0,.22));
+    content:"";position:absolute;left:-13px;top:-48px;width:150px;height:48px;
+    background:#334c5e;clip-path:polygon(50% 0,100% 100%,0 100%);
+    border-bottom:6px solid #e8f4fa;filter:drop-shadow(0 3px 3px rgba(0,0,0,.22));z-index:-1;
 }
-
 .misuki-christmas-house::after{
-    content:"";
-    position:absolute;
-    right:18px;
-    top:-36px;
-    width:13px;
-    height:28px;
-    background:#1b2b37;
-    border:2px solid rgba(255,255,255,.10);
-    box-shadow:0 -4px 0 #e8f4fa;
+    content:"";position:absolute;right:18px;top:-36px;width:13px;height:28px;background:#1b2b37;
+    border:2px solid rgba(255,255,255,.10);box-shadow:0 -4px 0 #e8f4fa;
 }
-
 .misuki-christmas-window{
-    position:absolute;
-    width:25px;
-    height:27px;
-    top:25px;
-    background:#ffd978;
-    border:3px solid #172632;
+    position:absolute;width:25px;height:27px;top:25px;background:#ffd978;border:3px solid #172632;
     box-shadow:0 0 17px rgba(255,217,120,.5);
 }
-
-.misuki-christmas-window.left{left:18px}
-.misuki-christmas-window.right{right:18px}
-.misuki-christmas-door{
-    position:absolute;
-    bottom:0;
-    left:48px;
-    width:28px;
-    height:43px;
-    background:#172632;
-    border:2px solid #101b24;
-}
-
-.misuki-christmas-snowman{
-    position:absolute;
-    right:12%;
-    bottom:35px;
-    width:72px;
-    height:115px;
-}
-
-.misuki-snow-body{
-    position:absolute;
-    bottom:0;
-    left:8px;
-    width:62px;
-    height:62px;
-    border-radius:50%;
-    background:#f5fbff;
-    box-shadow:inset -8px -8px 0 rgba(150,185,205,.18);
-}
-
-.misuki-snow-body::before{
-    content:"";
-    position:absolute;
-    width:46px;
-    height:46px;
-    left:8px;
-    bottom:47px;
-    border-radius:50%;
-    background:#f8fcff;
-    box-shadow:inset -6px -6px 0 rgba(150,185,205,.16);
-}
-
-.misuki-snow-body::after{
-    content:"";
-    position:absolute;
-    width:34px;
-    height:34px;
-    left:14px;
-    bottom:84px;
-    border-radius:50%;
-    background:#fbfeff;
-    box-shadow:inset -5px -5px 0 rgba(150,185,205,.14);
-}
-
-.misuki-snow-face{
-    position:absolute;
-    left:24px;
-    bottom:101px;
-    width:6px;
-    height:6px;
-    border-radius:50%;
-    background:#1b2730;
-    box-shadow:18px 0 #1b2730;
-}
-
-.misuki-snow-carrot{
-    position:absolute;
-    left:42px;
-    bottom:91px;
-    width:0;
-    height:0;
-    border-top:4px solid transparent;
-    border-bottom:4px solid transparent;
-    border-left:13px solid #e58b39;
-}
-
-.misuki-snow-scarf{
-    position:absolute;
-    left:18px;
-    bottom:74px;
-    width:42px;
-    height:8px;
-    border-radius:8px;
-    background:#c83c48;
-    z-index:4;
-}
-
-.misuki-snow-hat{
-    position:absolute;
-    left:17px;
-    bottom:119px;
-    width:39px;
-    height:19px;
-    background:#222b32;
-    border-radius:18px 18px 3px 3px;
-    z-index:5;
-}
-
-.misuki-snow-hat::after{
-    content:"";
-    position:absolute;
-    width:47px;
-    height:5px;
-    left:-4px;
-    bottom:-3px;
-    border-radius:5px;
-    background:#151c21;
-}
-
+.misuki-christmas-window.left{left:18px}.misuki-christmas-window.right{right:18px}
+.misuki-christmas-door{position:absolute;bottom:0;left:48px;width:28px;height:43px;background:#172632;border:2px solid #101b24}
+.misuki-christmas-snowman{position:absolute;right:12%;bottom:35px;width:72px;height:115px}
+.misuki-snow-body{position:absolute;bottom:0;left:8px;width:62px;height:62px;border-radius:50%;background:#f5fbff;box-shadow:inset -8px -8px 0 rgba(150,185,205,.18)}
+.misuki-snow-body::before{content:"";position:absolute;width:46px;height:46px;left:8px;bottom:47px;border-radius:50%;background:#f8fcff;box-shadow:inset -6px -6px 0 rgba(150,185,205,.16)}
+.misuki-snow-body::after{content:"";position:absolute;width:34px;height:34px;left:14px;bottom:84px;border-radius:50%;background:#fbfeff;box-shadow:inset -5px -5px 0 rgba(150,185,205,.14)}
+.misuki-snow-face{position:absolute;left:24px;bottom:101px;width:6px;height:6px;border-radius:50%;background:#1b2730;box-shadow:18px 0 #1b2730}
+.misuki-snow-carrot{position:absolute;left:42px;bottom:91px;width:0;height:0;border-top:4px solid transparent;border-bottom:4px solid transparent;border-left:13px solid #e58b39}
+.misuki-snow-scarf{position:absolute;left:18px;bottom:74px;width:42px;height:8px;border-radius:8px;background:#c83c48;z-index:4}
+.misuki-snow-hat{position:absolute;left:17px;bottom:119px;width:39px;height:19px;background:#222b32;border-radius:18px 18px 3px 3px;z-index:5}
+.misuki-snow-hat::after{content:"";position:absolute;width:47px;height:5px;left:-4px;bottom:-3px;border-radius:5px;background:#151c21}
 @media(max-width:700px){
     .misuki-christmas-house{left:2%;transform:scale(.72);transform-origin:bottom left}
     .misuki-christmas-snowman{right:2%;transform:scale(.72);transform-origin:bottom right}
     .misuki-christmas-light{width:5px;height:8px}
     .misuki-snowflake{font-size:11px!important}
 }
-
 @media(prefers-reduced-motion:reduce){
-    .misuki-snowflake,
-    .misuki-christmas-light{animation:none}
+    .misuki-snowflake,.misuki-christmas-light{animation:none}
 }
-
-body.theme-christmas main,
-body.theme-christmas footer{
-    position:relative;
-    z-index:60;
-}
-
+body.theme-christmas main,body.theme-christmas footer{position:relative;z-index:60}
 body.theme-christmas footer{
     background:linear-gradient(to bottom,rgba(7,16,25,.94),rgba(5,12,19,.98));
-    border-top-color:rgba(220,240,255,.16);
-    box-shadow:0 -18px 45px rgba(0,0,0,.24);
-    backdrop-filter:blur(8px);
-    -webkit-backdrop-filter:blur(8px);
+    border-top-color:rgba(220,240,255,.16);box-shadow:0 -18px 45px rgba(0,0,0,.24);
+    backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
 }
-
-body.theme-christmas footer .footer-copy,
-body.theme-christmas footer .footer-links,
-body.theme-christmas footer a{
-    color:#e8f4ff;
-    text-shadow:0 1px 2px rgba(0,0,0,.35);
+body.theme-christmas footer .footer-copy,body.theme-christmas footer .footer-links,body.theme-christmas footer a{
+    color:#e8f4ff;text-shadow:0 1px 2px rgba(0,0,0,.35);
 }
-
-body.theme-christmas footer a:hover{color:#ffffff}
-
+body.theme-christmas footer a:hover{color:#fff}
 .misuki-christmas-scene{z-index:1;pointer-events:none}
-.misuki-christmas-house{z-index:2}
-.misuki-christmas-snowman{z-index:3}
-.misuki-christmas-ground{z-index:1}
-
-.misuki-christmas-lights::before{
-    content:"";
-    position:absolute;
-    left:0;
-    right:0;
-    top:3px;
-    height:2px;
-    border-radius:999px;
-    background:rgba(30,40,48,.75);
-    box-shadow:0 1px 0 rgba(255,255,255,.08);
-}
-
-.misuki-christmas-light{z-index:1}
-
+.misuki-christmas-house{z-index:2}.misuki-christmas-snowman{z-index:3}.misuki-christmas-ground{z-index:1}
 @media(max-width:700px){
     .misuki-christmas-scene{height:min(29vh,220px,var(--misuki-scene-height,100vh))}
-    .misuki-christmas-house{bottom:28px}
-    .misuki-christmas-snowman{bottom:27px}
+    .misuki-christmas-house{bottom:28px}.misuki-christmas-snowman{bottom:27px}
 }
-
 @media(prefers-reduced-motion:reduce){
     body.theme-christmas footer{backdrop-filter:none;-webkit-backdrop-filter:none}
 }
 
-body.theme-newyear #misuki-stars,
-body.theme-valentines #misuki-stars,
-body.theme-carnival #misuki-stars,
-body.theme-easter #misuki-stars,
-body.theme-saojoao #misuki-stars,
-body.theme-halloween #misuki-stars{opacity:.15}
-
 body.theme-newyear{--background:#050814;--background-light:#0c1327;--blue:#8ca7ff;--blue-light:#e9edff;--blue-bright:#ffd166}
+/* New Year never replaces the central Misuki icon. Keep the original hero artwork visible above the theme layer. */
+body.theme-newyear .hero-icon,
+body.theme-newyear .hero-icon img{
+    position:relative;
+    z-index:61;
+    opacity:1!important;
+    visibility:visible!important;
+}
+
 body.theme-newyear::before{background:radial-gradient(circle at 50% 20%,rgba(255,209,102,.18),transparent 38%),linear-gradient(to bottom,rgba(4,8,20,.1),rgba(4,7,16,.72))}
 body.theme-valentines{--background:#170812;--background-light:#2a101c;--blue:#ff6b9a;--blue-light:#ffe7ef;--blue-bright:#ff9fba}
 body.theme-valentines::before{background:radial-gradient(circle at 50% 25%,rgba(255,91,135,.18),transparent 42%),linear-gradient(to bottom,rgba(20,5,12,.1),rgba(14,4,9,.72))}
@@ -408,7 +207,7 @@ body.theme-halloween::before{background:radial-gradient(circle at 50% 20%,rgba(2
 .misuki-theme-particles{position:absolute;inset:0;z-index:2}
 .misuki-theme-particle{position:absolute;font-size:clamp(14px,2vw,25px);opacity:.72;text-shadow:0 0 12px currentColor;animation:misuki-theme-float var(--particle-duration) ease-in-out var(--particle-delay) infinite alternate}
 @keyframes misuki-theme-float{from{transform:translate3d(0,0,0) rotate(-5deg);opacity:.35}to{transform:translate3d(var(--particle-drift),-18px,0) rotate(8deg);opacity:.9}}
-.misuki-theme-scene{position:absolute;left:0;right:0;bottom:0;height:min(25vh,220px);z-index:1}
+.misuki-theme-scene{position:absolute;left:0;right:0;bottom:0;height:min(25vh,220px,var(--misuki-scene-height,100vh));z-index:1}
 .misuki-theme-ground{position:absolute;left:-5%;right:-5%;bottom:-35px;height:95px;border-radius:50% 50% 0 0;opacity:.48}
 .misuki-theme-orb{position:absolute;width:120px;height:120px;right:10%;bottom:35px;border-radius:50%;opacity:.13;box-shadow:0 0 70px 25px currentColor}
 body.theme-newyear .misuki-theme-particle{color:#ffd166}
@@ -435,9 +234,864 @@ body.theme-valentines main,body.theme-valentines footer,
 body.theme-carnival main,body.theme-carnival footer,
 body.theme-easter main,body.theme-easter footer,
 body.theme-saojoao main,body.theme-saojoao footer,
-body.theme-halloween main,body.theme-halloween footer{
-    position:relative;
-    z-index:60;
+body.theme-halloween main,body.theme-halloween footer{position:relative;z-index:60}
+@media(prefers-reduced-motion:reduce){.misuki-theme-particle{animation:none}}
+
+/* New Year 2027 — dedicated festive scene */
+body.theme-newyear .misuki-newyear-sky{
+    position:absolute;inset:0;
+    background:
+        radial-gradient(circle at 50% 42%,rgba(28,38,86,.48),transparent 36%),
+        radial-gradient(circle at 20% 28%,rgba(34,54,112,.24),transparent 30%),
+        radial-gradient(circle at 82% 24%,rgba(15,27,64,.28),transparent 34%),
+        linear-gradient(to bottom,#020613 0%,#050b1b 48%,#0a1022 100%);
+}
+.misuki-newyear-fireworks,.misuki-newyear-confetti{position:absolute;inset:0}
+.misuki-newyear-burst{
+    position:absolute;width:6px;height:6px;border-radius:50%;background:#fff8df;
+    box-shadow:0 0 5px 2px rgba(255,244,190,.95),0 0 18px 6px rgba(255,197,82,.35);
+    animation:misuki-newyear-burst var(--burst-duration) ease-out var(--burst-delay) infinite;
+    opacity:0;transform-origin:center;z-index:4;
+}
+.misuki-newyear-burst::before{
+    content:"";position:absolute;left:50%;bottom:2px;width:3px;
+    height:calc(var(--launch-trail-factor,.88) * var(--misuki-scene-height-px,100vh));
+    transform:translateX(-50%);transform-origin:bottom center;border-radius:999px;
+    background:linear-gradient(to top,rgba(255,255,255,0) 0%,rgba(255,225,137,.16) 28%,rgba(255,238,177,.58) 72%,rgba(255,255,239,.98) 100%);
+    filter:blur(.25px) drop-shadow(0 0 5px rgba(255,201,73,.7));
+    animation:misuki-newyear-launch var(--burst-duration) cubic-bezier(.18,.8,.2,1) var(--burst-delay) infinite;
+}
+.misuki-newyear-burst::after{
+    content:"";position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px;
+    border-radius:50%;background:#fff;
+    box-shadow:0 0 8px 3px rgba(255,250,224,.98),0 0 28px 11px rgba(255,209,91,.58),0 0 75px 28px rgba(255,170,54,.22);
+    animation:misuki-newyear-rocket-head var(--burst-duration) cubic-bezier(.18,.8,.2,1) var(--burst-delay) infinite,
+               misuki-newyear-flash var(--burst-duration) ease-out var(--burst-delay) infinite;
+}
+.misuki-newyear-ray{
+    position:absolute;left:50%;top:50%;width:var(--ray-width,2px);height:var(--ray-length,55px);
+    margin-left:calc(var(--ray-width,2px) / -2);border-radius:999px;transform-origin:50% 100%;
+    transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,55px) * -1));
+    background:linear-gradient(to top,rgba(255,255,255,.98) 0%,var(--ray-color) 25%,rgba(255,255,255,.08) 100%);
+    box-shadow:0 0 4px var(--ray-color);
+    opacity:0;
+    animation:misuki-newyear-ray var(--burst-duration) cubic-bezier(.12,.75,.22,1) calc(var(--burst-delay) + var(--ray-delay,0s)) infinite;
+}
+.misuki-newyear-ray::after{
+    content:"";position:absolute;left:50%;top:-3px;width:var(--spark-size,4px);height:var(--spark-size,4px);
+    margin-left:calc(var(--spark-size,4px) / -2);border-radius:50%;background:#fffdf0;
+    box-shadow:0 0 6px 2px var(--ray-color);opacity:.9;
+}
+.misuki-newyear-ray:nth-child(3n){--ray-color:#ffd45e}
+.misuki-newyear-ray:nth-child(3n+1){--ray-color:#8eb2ff}
+.misuki-newyear-ray:nth-child(4n){--ray-color:#ff718e}
+.misuki-newyear-ray:nth-child(5n){--ray-color:#fff1b0}
+@keyframes misuki-newyear-launch{
+    0%,4%{opacity:0;transform:translateX(-50%) scaleY(.02);clip-path:inset(100% 0 0 0)}
+    9%{opacity:.18;transform:translateX(-50%) scaleY(.18);clip-path:inset(0 0 0 0)}
+    20%{opacity:.55;transform:translateX(-50%) scaleY(.52);clip-path:inset(0 0 0 0)}
+    31%{opacity:.9;transform:translateX(-50%) scaleY(.88);clip-path:inset(0 0 0 0)}
+    38%{opacity:.82;transform:translateX(-50%) scaleY(1);clip-path:inset(0 0 0 0)}
+    42%{opacity:.7;transform:translateX(-50%) scaleY(1);clip-path:inset(0 0 18% 0)}
+    47%{opacity:.5;transform:translateX(-50%) scaleY(1);clip-path:inset(0 0 40% 0)}
+    53%{opacity:.28;transform:translateX(-50%) scaleY(1);clip-path:inset(0 0 66% 0)}
+    59%{opacity:.1;transform:translateX(-50%) scaleY(1);clip-path:inset(0 0 88% 0)}
+    64%,100%{opacity:0;transform:translateX(-50%) scaleY(1);clip-path:inset(0 0 100% 0)}
+}
+@keyframes misuki-newyear-rocket-head{
+    0%,4%{opacity:0;transform:translateY(calc(var(--launch-travel,.56) * var(--misuki-scene-height-px,100vh))) scale(.2)}
+    12%{opacity:1;transform:translateY(calc(var(--launch-travel,.56) * var(--misuki-scene-height-px,100vh) * .76)) scale(.5)}
+    25%{opacity:1;transform:translateY(calc(var(--launch-travel,.56) * var(--misuki-scene-height-px,100vh) * .42)) scale(.72)}
+    36%{opacity:1;transform:translateY(calc(var(--launch-travel,.56) * var(--misuki-scene-height-px,100vh) * .1)) scale(.9)}
+    40%{opacity:1;transform:translateY(0) scale(1)}
+    41.5%,100%{opacity:0;transform:translateY(0) scale(.35)}
+}
+@keyframes misuki-newyear-flash{
+    0%,39%{opacity:0;transform:scale(.08)}
+    40.5%{opacity:1;transform:scale(1.9)}
+    44%{opacity:.82;transform:scale(1.3)}
+    51%{opacity:.3;transform:scale(1)}
+    60%,100%{opacity:0;transform:scale(.85)}
+}
+@keyframes misuki-newyear-burst{
+    0%,39%{opacity:0;transform:scale(calc(var(--burst-scale,1) * .05))}
+    40%{opacity:1;transform:scale(calc(var(--burst-scale,1) * .18))}
+    46%{opacity:1;transform:scale(calc(var(--burst-scale,1) * .72))}
+    54%{opacity:.98;transform:scale(var(--burst-scale,1))}
+    66%{opacity:.78;transform:scale(calc(var(--burst-scale,1) * 1.04))}
+    82%{opacity:.42;transform:scale(calc(var(--burst-scale,1) * 1.08))}
+    100%{opacity:0;transform:scale(calc(var(--burst-scale,1) * 1.13))}
+}
+@keyframes misuki-newyear-ray{
+    0%,39%{opacity:0;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,55px) * -1)) scaleY(.04)}
+    44%{opacity:1;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,55px) * -1)) scaleY(.42)}
+    55%{opacity:.98;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,55px) * -1)) scaleY(.9)}
+    70%{opacity:.68;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,55px) * -1)) scaleY(1)}
+    88%{opacity:.26;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,55px) * -1)) scaleY(.92)}
+    100%{opacity:0;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,55px) * -1)) scaleY(.72)}
+}
+.misuki-newyear-confetti-piece{
+    position:absolute;font-size:clamp(10px,1.5vw,19px);color:#ffd166;text-shadow:0 0 8px currentColor;
+    animation:misuki-newyear-confetti var(--confetti-duration) linear var(--confetti-delay) infinite;
+}
+.misuki-newyear-confetti-piece:nth-child(3n){color:#79a7ff}
+.misuki-newyear-confetti-piece:nth-child(4n){color:#ff6b8a}
+@keyframes misuki-newyear-confetti{
+    0%{transform:translate3d(0,-8vh,0) rotate(0deg);opacity:0}
+    8%{opacity:.85}
+    92%{opacity:.8}
+    100%{transform:translate3d(var(--confetti-drift),115vh,0) rotate(var(--confetti-rotate));opacity:0}
+}
+.misuki-newyear-crowd{position:absolute;inset:0;z-index:5;overflow:hidden}
+.misuki-newyear-sea{position:absolute;left:-5%;right:-5%;bottom:-18px;height:82px;background:linear-gradient(to bottom,#071b2d,#020b16);opacity:.95}
+.misuki-newyear-sea::after{content:"";position:absolute;left:0;right:0;top:17px;height:2px;background:rgba(126,232,250,.16);box-shadow:0 12px rgba(126,232,250,.08),0 25px rgba(126,232,250,.05)}
+.misuki-newyear-boats{position:absolute;left:0;right:0;bottom:42px;height:38px;opacity:.72}
+.misuki-newyear-boats i{position:absolute;bottom:0;width:58px;height:12px;background:#02050a;border-radius:4px 4px 18px 18px;box-shadow:0 0 8px rgba(255,209,102,.1)}
+.misuki-newyear-boats i::before{content:"";position:absolute;left:50%;bottom:10px;width:2px;height:20px;background:#101820}
+.misuki-newyear-boats i:nth-child(1){left:18%;transform:scale(.7)}.misuki-newyear-boats i:nth-child(2){left:52%;transform:scale(1.05)}.misuki-newyear-boats i:nth-child(3){left:78%;transform:scale(.55)}
+.misuki-newyear-railing{position:absolute;left:-2%;right:-2%;bottom:66px;height:72px;z-index:8}
+.misuki-newyear-railing::before{content:"";position:absolute;left:0;right:0;bottom:7px;height:5px;border-radius:4px;background:#101820;box-shadow:0 -1px 5px rgba(255,255,255,.08)}
+.misuki-newyear-railing span{position:absolute;bottom:0;width:4px;height:66px;background:#0d141b;border-radius:3px}.misuki-newyear-railing span:nth-child(1){left:5%}.misuki-newyear-railing span:nth-child(2){left:23%}.misuki-newyear-railing span:nth-child(3){left:41%}.misuki-newyear-railing span:nth-child(4){left:59%}.misuki-newyear-railing span:nth-child(5){left:77%}.misuki-newyear-railing span:nth-child(6){left:95%}
+.misuki-newyear-people{position:absolute;left:0;right:0;bottom:0;height:150px;z-index:10}
+.misuki-newyear-person{position:absolute;bottom:8px;width:58px;height:140px;transform:scale(var(--person-scale));transform-origin:bottom center;filter:drop-shadow(0 0 5px rgba(255,209,102,.14))}
+.misuki-newyear-person .person-head{position:absolute;left:21px;top:8px;width:18px;height:18px;border-radius:50%;background:#05070a;box-shadow:0 0 12px rgba(255,209,102,.18)}
+.misuki-newyear-person .person-body{position:absolute;left:12px;top:29px;width:36px;height:82px;border-radius:45% 45% 15% 15%;background:#040608;box-shadow:inset 7px 0 rgba(255,209,102,.035)}
+.misuki-newyear-person .person-arm{position:absolute;top:36px;width:10px;height:62px;border-radius:10px;background:#040608;transform-origin:top center}
+.misuki-newyear-person .person-arm.left{left:7px;transform:rotate(18deg)}.misuki-newyear-person .person-arm.right{right:7px;transform:rotate(-18deg)}
+.misuki-newyear-person .person-object{position:absolute;z-index:2;display:none}
+.misuki-newyear-person .person-object.phone{display:block;right:0;top:28px;width:5px;height:16px;border-radius:2px;background:#ffd166;box-shadow:0 0 8px 2px rgba(255,209,102,.55)}
+.misuki-newyear-person .person-object.bottle{display:block;right:1px;top:63px;width:7px;height:18px;border-radius:2px;background:#2c3640}
+.misuki-newyear-person .person-object.flag{display:block;right:-1px;top:6px;width:3px;height:50px;background:#171d25}
+.misuki-newyear-person .person-object.flag::after{content:"";position:absolute;left:2px;top:0;width:22px;height:14px;background:#ff6b8a;clip-path:polygon(0 0,100% 25%,0 50%)}
+.misuki-newyear-person .person-object.cup{display:block;right:0;top:48px;width:10px;height:8px;border-radius:2px;background:#ffd166}
+.misuki-newyear-person:nth-child(3n) .person-arm.left{transform:rotate(-52deg)}
+.misuki-newyear-person:nth-child(3n) .person-arm.right{transform:rotate(58deg)}
+.misuki-newyear-person:nth-child(4n) .person-arm.right{transform:rotate(-78deg)}
+.misuki-newyear-person:nth-child(5n) .person-arm.left{transform:rotate(70deg)}
+.misuki-newyear-person:nth-child(6n) .person-body{transform:rotate(-5deg)}
+.misuki-newyear-burst{transform:scale(calc(.72 + var(--burst-scale,1) * .32))}
+.misuki-newyear-ray{animation-duration:calc(var(--burst-duration) * var(--ray-fade,1))}
+@media(max-width:700px){
+    .misuki-newyear-people{height:118px}
+    .misuki-newyear-person{width:45px;height:112px}
+    .misuki-newyear-person .person-head{left:16px;width:15px;height:15px}
+    .misuki-newyear-person .person-body{left:9px;top:25px;width:28px;height:67px}
+    .misuki-newyear-person .person-arm{top:31px;height:52px}
+}
+@media(prefers-reduced-motion:reduce){.misuki-newyear-burst,.misuki-newyear-confetti-piece{animation:none}}
+
+/* =========================================================
+   NEW YEAR — high-detail fireworks and waterfront silhouettes
+   ========================================================= */
+
+.misuki-newyear-burst{
+    width:5px;
+    height:5px;
+    background:radial-gradient(circle,#fff 0 24%,#fff8d8 38%,rgba(255,215,95,.9) 58%,rgba(255,170,45,0) 100%);
+    box-shadow:
+        0 0 4px 2px rgba(255,255,255,.98),
+        0 0 12px 4px rgba(255,213,94,.85),
+        0 0 30px 10px rgba(255,172,46,.30),
+        0 0 75px 24px rgba(255,188,55,.12);
 }
 
-@media(prefers-reduced-motion:reduce){.misuki-theme-particle{animation:none}}
+.misuki-newyear-burst::before{
+    width:2px;
+    background:
+        linear-gradient(to top,
+            rgba(255,255,255,0) 0%,
+            rgba(255,220,130,.18) 30%,
+            rgba(255,236,178,.68) 68%,
+            rgba(255,255,250,.98) 100%);
+    box-shadow:
+        0 0 4px rgba(255,224,142,.8),
+        0 0 9px rgba(255,193,65,.4);
+}
+
+.misuki-newyear-burst::after{
+    width:12px;
+    height:12px;
+    margin:-6px;
+    background:radial-gradient(circle,#fff 0 18%,rgba(255,249,221,.95) 24%,rgba(255,210,91,.62) 44%,rgba(255,157,40,.16) 66%,transparent 75%);
+    box-shadow:
+        0 0 7px 3px rgba(255,255,240,.98),
+        0 0 20px 8px rgba(255,220,105,.72),
+        0 0 48px 18px rgba(255,160,40,.28);
+}
+
+.misuki-newyear-ray{
+    height:var(--ray-length,55px);
+    border-radius:999px;
+    background:linear-gradient(to top,
+        rgba(255,255,255,.98) 0%,
+        var(--ray-color) 20%,
+        rgba(255,255,255,.58) 55%,
+        rgba(255,255,255,0) 100%);
+    box-shadow:
+        0 0 3px var(--ray-color),
+        0 0 8px rgba(255,236,165,.35);
+}
+
+.misuki-newyear-ray::after{
+    width:var(--spark-size,4px);
+    height:var(--spark-size,4px);
+    background:radial-gradient(circle,#fff 0 25%,var(--ray-color) 45%,transparent 75%);
+    box-shadow:0 0 7px 2px var(--ray-color);
+}
+
+.misuki-newyear-fine-ray{
+    position:absolute;
+    left:50%;
+    top:50%;
+    width:1px;
+    height:var(--ray-length,35px);
+    margin-left:-.5px;
+    border-radius:999px;
+    transform-origin:50% 100%;
+    transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,35px) * -1)) scaleY(.1);
+    background:linear-gradient(to top,rgba(255,255,255,.9),var(--ray-color),transparent);
+    box-shadow:0 0 5px var(--ray-color);
+    opacity:0;
+    animation:misuki-newyear-fine-ray var(--burst-duration,6s) ease-out calc(var(--burst-delay,0s) + var(--ray-delay,0s)) infinite;
+}
+.misuki-newyear-fine-ray::after{
+    content:"";
+    position:absolute;
+    left:50%;
+    top:-2px;
+    width:var(--spark-size,2px);
+    height:var(--spark-size,2px);
+    margin-left:calc(var(--spark-size,2px) / -2);
+    border-radius:50%;
+    background:#fff;
+    box-shadow:0 0 5px 1px var(--ray-color);
+}
+@keyframes misuki-newyear-fine-ray{
+    0%,43%{opacity:0;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,35px) * -1)) scaleY(.05)}
+    48%{opacity:.95;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,35px) * -1)) scaleY(.65)}
+    58%{opacity:.72;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,35px) * -1)) scaleY(1)}
+    74%{opacity:.38;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,35px) * -1)) scaleY(.92)}
+    100%{opacity:0;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,35px) * -1)) scaleY(.62)}
+}
+
+/* The promenade is a real layered structure rather than six isolated posts. */
+.misuki-newyear-railing{
+    left:-3%;
+    right:-3%;
+    bottom:55px;
+    height:78px;
+    z-index:12;
+    filter:drop-shadow(0 -2px 3px rgba(255,210,110,.08));
+}
+.misuki-newyear-railing::before{
+    left:0;
+    right:0;
+    bottom:8px;
+    height:4px;
+    background:linear-gradient(to right,#080d12,#202a31 25%,#0a1117 50%,#202a31 75%,#080d12);
+    box-shadow:
+        0 -24px 0 -1px rgba(13,20,27,.96),
+        0 -25px 0 0 rgba(255,255,255,.035),
+        0 -48px 0 -1px rgba(13,20,27,.82);
+}
+.misuki-newyear-railing::after{
+    content:"";
+    position:absolute;
+    left:-2%;
+    right:-2%;
+    bottom:0;
+    height:12px;
+    background:linear-gradient(to bottom,#161f27,#05080c);
+    box-shadow:0 -1px 5px rgba(255,255,255,.08);
+    transform:perspective(220px) rotateX(7deg);
+}
+.misuki-newyear-railing span{
+    bottom:0;
+    width:5px;
+    height:76px;
+    background:linear-gradient(to right,#05080c,#222d35 45%,#06090c);
+    box-shadow:0 0 3px rgba(255,255,255,.08);
+    z-index:2;
+}
+.misuki-newyear-railing span:nth-child(1){left:4%}
+.misuki-newyear-railing span:nth-child(2){left:18%}
+.misuki-newyear-railing span:nth-child(3){left:32%}
+.misuki-newyear-railing span:nth-child(4){left:46%}
+.misuki-newyear-railing span:nth-child(5){left:60%}
+.misuki-newyear-railing span:nth-child(6){left:74%}
+.misuki-newyear-railing span:nth-child(7){left:88%}
+.misuki-newyear-railing span:nth-child(8){left:100%}
+
+/* More human silhouettes: head, hair, neck, torso, arms and legs are separate
+   forms so the crowd reads as people instead of stick figures. */
+.misuki-newyear-people{
+    height:166px;
+    bottom:-2px;
+    z-index:18;
+}
+.misuki-newyear-person{
+    width:62px;
+    height:158px;
+    bottom:0;
+    transform:scaleX(var(--person-width,1)) scale(var(--person-scale,.9));
+    transform-origin:bottom center;
+    filter:
+        drop-shadow(0 0 5px rgba(255,194,74,.10))
+        drop-shadow(0 5px 5px rgba(0,0,0,.68));
+}
+.misuki-newyear-person .person-head{
+    left:22px;
+    top:5px;
+    width:19px;
+    height:20px;
+    border-radius:48% 48% 46% 46%;
+    background:radial-gradient(circle at 42% 34%,#181b20 0 16%,#07090c 54%,#010204 100%);
+    transform:scale(var(--person-head-scale,1));
+    transform-origin:center;
+    box-shadow:0 0 12px rgba(255,205,100,.10);
+}
+.misuki-newyear-person .person-hair{
+    position:absolute;
+    left:18px;
+    top:2px;
+    width:27px;
+    height:19px;
+    border-radius:52% 52% 42% 42%;
+    background:#010204;
+    z-index:2;
+}
+.misuki-newyear-person .person-neck{
+    position:absolute;
+    left:26px;
+    top:21px;
+    width:11px;
+    height:12px;
+    border-radius:4px;
+    background:#040609;
+}
+.misuki-newyear-person .person-body{
+    left:8px;
+    top:30px;
+    width:46px;
+    height:90px;
+    border-radius:50% 50% 24% 24% / 28% 28% 12% 12%;
+    background:
+        linear-gradient(90deg,#010203 0%,#0b0e12 45%,#05070a 58%,#010203 100%);
+    box-shadow:
+        inset 6px 0 rgba(255,211,112,.055),
+        inset -5px 0 rgba(0,0,0,.52),
+        0 2px 4px rgba(0,0,0,.42);
+}
+.misuki-newyear-person .person-arm{
+    top:36px;
+    width:10px;
+    height:68px;
+    border-radius:10px;
+    background:linear-gradient(90deg,#010203,#0a0c10,#010203);
+    box-shadow:0 2px 4px rgba(0,0,0,.55);
+    transform-origin:50% 8px;
+}
+.misuki-newyear-person .person-arm.left{left:2px;transform:rotate(12deg)}
+.misuki-newyear-person .person-arm.right{right:2px;transform:rotate(-12deg)}
+.misuki-newyear-person .person-leg{
+    position:absolute;
+    top:108px;
+    width:13px;
+    height:50px;
+    border-radius:8px 8px 4px 4px;
+    background:linear-gradient(90deg,#020305,#090b0e,#010204);
+    transform-origin:top center;
+}
+.misuki-newyear-person .person-leg.left{left:13px;transform:rotate(3deg)}
+.misuki-newyear-person .person-leg.right{right:13px;transform:rotate(-3deg)}
+.misuki-newyear-person:nth-child(3n) .person-arm.left{transform:rotate(-50deg)}
+.misuki-newyear-person:nth-child(3n) .person-arm.right{transform:rotate(55deg)}
+.misuki-newyear-person:nth-child(4n) .person-arm.right{transform:rotate(-76deg)}
+.misuki-newyear-person:nth-child(5n) .person-arm.left{transform:rotate(66deg)}
+.misuki-newyear-person:nth-child(6n) .person-body{transform:rotate(-4deg)}
+.misuki-newyear-person:nth-child(7n) .person-body{transform:rotate(4deg)}
+.misuki-newyear-person .person-object.phone{
+    right:-1px;
+    top:31px;
+    width:5px;
+    height:16px;
+    border-radius:2px;
+    background:#fff4bb;
+    box-shadow:0 0 9px 3px rgba(255,213,91,.75);
+}
+.misuki-newyear-person .person-object.bottle{
+    right:-1px;
+    top:67px;
+    width:7px;
+    height:19px;
+    border-radius:2px 2px 3px 3px;
+    background:linear-gradient(#26323a 0 22%,#080c10 22%);
+}
+.misuki-newyear-person .person-object.flag{
+    right:-4px;
+    top:2px;
+    width:3px;
+    height:56px;
+    background:#11171d;
+}
+.misuki-newyear-person .person-object.flag::after{
+    width:24px;
+    height:15px;
+    background:linear-gradient(#ff6b8a 0 50%,#ffd166 50%);
+    box-shadow:0 0 6px rgba(255,180,80,.18);
+}
+.misuki-newyear-person .person-object.cup{
+    right:-1px;
+    top:51px;
+    width:10px;
+    height:9px;
+    border-radius:2px 2px 4px 4px;
+    background:#ffd166;
+    box-shadow:0 0 6px rgba(255,209,102,.35);
+}
+
+/* Firework light spills naturally over the crowd and railing. */
+.misuki-newyear-person{
+    --person-rim:rgba(255,210,110,.08);
+    box-shadow:0 0 0 1px var(--person-rim);
+}
+.misuki-newyear-person::after{
+    content:"";
+    position:absolute;
+    inset:-4px -3px -2px;
+    pointer-events:none;
+    border-radius:48% 48% 18% 18%;
+    background:radial-gradient(circle at 18% 28%,rgba(255,226,150,.22),transparent 25%);
+    mix-blend-mode:screen;
+    opacity:.32;
+    filter:blur(2px);
+}
+.misuki-newyear-light-spill{
+    pointer-events:none;
+}
+
+.misuki-newyear-crowd{
+    background:
+        radial-gradient(circle at 18% 28%,rgba(255,209,102,.055),transparent 16%),
+        radial-gradient(circle at 54% 20%,rgba(126,176,255,.05),transparent 18%),
+        radial-gradient(circle at 82% 30%,rgba(255,105,135,.045),transparent 16%);
+}
+.misuki-newyear-sea{
+    height:92px;
+    bottom:-20px;
+    background:
+        linear-gradient(to bottom,rgba(10,34,52,.96),#020911 78%),
+        repeating-linear-gradient(to right,transparent 0 60px,rgba(126,232,250,.035) 62px 64px);
+}
+.misuki-newyear-boats{
+    bottom:45px;
+    height:44px;
+}
+.misuki-newyear-boats i{
+    height:13px;
+    box-shadow:0 1px 5px rgba(255,209,102,.12);
+}
+.misuki-newyear-boats i::after{
+    content:"";
+    position:absolute;
+    left:50%;
+    bottom:10px;
+    width:28px;
+    height:1px;
+    background:rgba(255,209,102,.25);
+    box-shadow:0 0 5px rgba(255,209,102,.16);
+}
+@media(max-width:700px){
+    .misuki-newyear-people{height:128px}
+    .misuki-newyear-person{width:48px;height:122px}
+    .misuki-newyear-person .person-head{left:17px;width:15px;height:16px}
+    .misuki-newyear-person .person-hair{left:15px;width:20px;height:14px}
+    .misuki-newyear-person .person-neck{left:21px;top:18px;width:9px;height:9px}
+    .misuki-newyear-person .person-body{left:8px;top:26px;width:32px;height:68px}
+    .misuki-newyear-person .person-arm{top:31px;height:53px;width:9px}
+    .misuki-newyear-person .person-leg{top:87px;height:38px;width:11px}
+    .misuki-newyear-person .person-leg.left{left:11px}
+    .misuki-newyear-person .person-leg.right{right:11px}
+    .misuki-newyear-railing{bottom:48px;height:61px}
+    .misuki-newyear-railing span{height:59px}
+}
+
+
+/* =========================================================
+   NEW YEAR — physically staged firework sequence
+   Launch -> trail retracts -> bright core -> falling particles
+   ========================================================= */
+
+.misuki-newyear-fireworks{
+    overflow:visible;
+    isolation:isolate;
+    z-index:10;
+}
+
+.misuki-newyear-burst{
+    --launch-ratio:.37;
+    --firework-intensity:.85;
+    --firework-color:#ffd45e;
+    width:6px;
+    height:6px;
+    background:radial-gradient(circle,#fff 0 18%,#fffbe6 32%,var(--firework-color) 56%,transparent 78%);
+    box-shadow:
+        0 0 4px 2px rgba(255,255,255,.98),
+        0 0 13px 5px color-mix(in srgb,var(--firework-color) 82%,transparent),
+        0 0 32px 11px color-mix(in srgb,var(--firework-color) 30%,transparent);
+    animation:misuki-newyear-burst-cycle var(--burst-duration,7s) linear var(--burst-delay,0s) infinite;
+}
+
+.misuki-newyear-burst::before{
+    /*
+     * The trail is intentionally separate from the explosion. It reaches
+     * the burst point first and then retracts upward-to-downward, so there
+     * is no explosion while the trail is still visible.
+     */
+    height:calc(var(--launch-trail-factor,.88) * var(--misuki-scene-height-px,100vh));
+    opacity:0;
+    background:linear-gradient(to top,
+        rgba(255,255,255,0) 0%,
+        color-mix(in srgb,var(--firework-color) 18%,transparent) 25%,
+        color-mix(in srgb,var(--firework-color) 62%,transparent) 68%,
+        #fff 100%);
+    box-shadow:
+        0 0 4px color-mix(in srgb,var(--firework-color) 75%,transparent),
+        0 0 10px color-mix(in srgb,var(--firework-color) 38%,transparent);
+    animation:misuki-newyear-trail-staged var(--burst-duration,7s) linear var(--burst-delay,0s) infinite;
+}
+
+.misuki-newyear-burst::after{
+    width:15px;
+    height:15px;
+    margin:-7.5px;
+    background:radial-gradient(circle,
+        #fff 0 13%,
+        rgba(255,255,250,.98) 20%,
+        color-mix(in srgb,var(--firework-color) 86%,white) 40%,
+        color-mix(in srgb,var(--firework-color) 42%,transparent) 63%,
+        transparent 78%);
+    box-shadow:
+        0 0 8px 3px #fff,
+        0 0 24px 9px color-mix(in srgb,var(--firework-color) 76%,transparent),
+        0 0 60px 23px color-mix(in srgb,var(--firework-color) 30%,transparent);
+    opacity:0;
+    animation:misuki-newyear-core-staged var(--burst-duration,7s) linear var(--burst-delay,0s) infinite;
+}
+
+@keyframes misuki-newyear-burst-cycle{
+    0%,35%{opacity:0;transform:none}
+    36%,39%{opacity:1;transform:none}
+    41%{opacity:1;transform:none}
+    44%{opacity:1;transform:none}
+    52%{opacity:.94;transform:none}
+    66%{opacity:.62;transform:none}
+    84%{opacity:.24;transform:none}
+    100%{opacity:0;transform:none}
+}
+
+@keyframes misuki-newyear-trail-staged{
+    0%,3%{opacity:0;transform:translateX(-50%) scaleY(.02);clip-path:inset(100% 0 0 0)}
+    7%{opacity:.18;transform:translateX(-50%) scaleY(.16);clip-path:inset(0 0 0 0)}
+    16%{opacity:.55;transform:translateX(-50%) scaleY(.45);clip-path:inset(0 0 0 0)}
+    28%{opacity:.94;transform:translateX(-50%) scaleY(.88);clip-path:inset(0 0 0 0)}
+    34%{opacity:1;transform:translateX(-50%) scaleY(1);clip-path:inset(0 0 0 0)}
+    37%{opacity:.9;transform:translateX(-50%) scaleY(1);clip-path:inset(0 0 13% 0)}
+    39%{opacity:.7;transform:translateX(-50%) scaleY(1);clip-path:inset(0 0 32% 0)}
+    41%{opacity:.42;transform:translateX(-50%) scaleY(1);clip-path:inset(0 0 58% 0)}
+    43%{opacity:.18;transform:translateX(-50%) scaleY(1);clip-path:inset(0 0 82% 0)}
+    44%{opacity:0;transform:translateX(-50%) scaleY(1);clip-path:inset(0 0 100% 0)}
+    100%{opacity:0;transform:translateX(-50%) scaleY(1);clip-path:inset(0 0 100% 0)}
+}
+
+@keyframes misuki-newyear-core-staged{
+    0%,38%{opacity:0;transform:scale(.04)}
+    39%{opacity:.35;transform:scale(.35)}
+    40.5%{opacity:1;transform:scale(1.7)}
+    42%{opacity:.96;transform:scale(1.15)}
+    44%{opacity:.7;transform:scale(.78)}
+    48%{opacity:.24;transform:scale(.55)}
+    53%,100%{opacity:0;transform:scale(.3)}
+}
+
+/* The rays begin only after the trail has disappeared. */
+.misuki-newyear-ray{
+    animation-name:misuki-newyear-ray-staged;
+    animation-duration:var(--burst-duration,7s);
+    animation-timing-function:cubic-bezier(.12,.72,.2,1);
+    animation-delay:calc(var(--burst-delay,0s) + var(--ray-delay,0s));
+    animation-iteration-count:infinite;
+}
+
+@keyframes misuki-newyear-ray-staged{
+    0%,42%{opacity:0;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,55px) * -1)) scaleY(.02)}
+    44%{opacity:.35;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,55px) * -.98)) scaleY(.28)}
+    48%{opacity:1;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,55px) * -1)) scaleY(.72)}
+    56%{opacity:.98;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,55px) * -1)) scaleY(1)}
+    68%{opacity:.72;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,55px) * -.98)) scaleY(1.02)}
+    82%{opacity:.36;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,55px) * -.94)) scaleY(.9)}
+    100%{opacity:0;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,55px) * -.88)) scaleY(.72)}
+}
+
+.misuki-newyear-fine-ray{
+    animation-name:misuki-newyear-fine-ray-staged;
+    animation-duration:var(--burst-duration,7s);
+    animation-delay:calc(var(--burst-delay,0s) + var(--ray-delay,0s));
+}
+
+@keyframes misuki-newyear-fine-ray-staged{
+    0%,44%{opacity:0;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,35px) * -1)) scaleY(.03)}
+    47%{opacity:.9;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,35px) * -1)) scaleY(.6)}
+    54%{opacity:.76;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,35px) * -1)) scaleY(1)}
+    70%{opacity:.42;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,35px) * -.98)) scaleY(.92)}
+    100%{opacity:0;transform:rotate(var(--ray-angle)) translateY(calc(var(--ray-length,35px) * -.86)) scaleY(.58)}
+}
+
+/* Individual burning particles: each one has a different distance,
+   delay, size, colour and falling trajectory. */
+.misuki-newyear-particle{
+    position:absolute;
+    left:50%;
+    top:50%;
+    width:var(--particle-size,2px);
+    height:var(--particle-size,2px);
+    margin:calc(var(--particle-size,2px) / -2);
+    border-radius:50%;
+    background:radial-gradient(circle,#fff 0 18%,var(--particle-color) 42%,transparent 78%);
+    box-shadow:
+        0 0 4px 1px var(--particle-color),
+        0 0 9px 2px color-mix(in srgb,var(--particle-color) 42%,transparent);
+    opacity:0;
+    z-index:6;
+    will-change:transform,opacity;
+    animation:misuki-newyear-particle-fall var(--particle-duration,1.5s) cubic-bezier(.15,.55,.25,1) calc(var(--burst-delay,0s) + var(--particle-delay,0s) + 2.95s) infinite;
+}
+
+.misuki-newyear-particle::after{
+    content:"";
+    position:absolute;
+    left:50%;
+    top:50%;
+    width:calc(var(--particle-size,2px) * 2.2);
+    height:calc(var(--particle-size,2px) * 2.2);
+    margin:calc(var(--particle-size,2px) * -1.1);
+    border-radius:50%;
+    background:radial-gradient(circle,#fff 0 18%,var(--particle-color) 42%,transparent 72%);
+    opacity:.7;
+    opacity:.55;
+}
+
+@keyframes misuki-newyear-particle-fall{
+    0%,38%{
+        opacity:0;
+        transform:translate3d(0,0,0) scale(.05);
+    }
+    43%{
+        opacity:.9;
+        transform:translate3d(0,0,0) scale(.72);
+    }
+    48%{
+        opacity:1;
+        transform:translate3d(var(--p-x1),var(--p-y1),0) scale(1);
+    }
+    62%{
+        opacity:.86;
+        transform:translate3d(var(--p-x2),var(--p-y2),0) scale(.88);
+    }
+    78%{
+        opacity:.48;
+        transform:translate3d(var(--p-x3),var(--p-y3),0) scale(.72);
+    }
+    100%{
+        opacity:0;
+        transform:translate3d(calc(var(--p-x3) * 1.06),calc(var(--p-y3) + 22px),0) scale(.28);
+    }
+}
+
+@keyframes misuki-newyear-particle-twinkle{
+    from{opacity:.25;transform:scale(.7)}
+    to{opacity:.9;transform:scale(1.35)}
+}
+
+/* Each burst gets its own light spill. Stronger fireworks light the crowd
+   more strongly; the spill peaks during the actual explosion and then fades. */
+.misuki-newyear-light-spill{
+    position:absolute;
+    width:var(--spill-size,200px);
+    height:var(--spill-size,200px);
+    margin:calc(var(--spill-size,200px) / -2);
+    border-radius:50%;
+    pointer-events:none;
+    z-index:1;
+    background:radial-gradient(circle,
+        color-mix(in srgb,var(--spill-color) 42%,white) 0%,
+        color-mix(in srgb,var(--spill-color) 20%,transparent) 24%,
+        color-mix(in srgb,var(--spill-color) 8%,transparent) 48%,
+        transparent 72%);
+    mix-blend-mode:screen;
+    opacity:0;
+    filter:blur(8px);
+    animation:misuki-newyear-light-spill var(--burst-duration,7s) ease-out var(--burst-delay,0s) infinite;
+}
+
+@keyframes misuki-newyear-light-spill{
+    0%,38%{opacity:0;transform:scale(.2)}
+    40%{opacity:calc(var(--spill-strength,.5) * .45);transform:scale(.48)}
+    42%{opacity:var(--spill-strength,.5);transform:scale(.82)}
+    46%{opacity:calc(var(--spill-strength,.5) * .78);transform:scale(1)}
+    53%{opacity:calc(var(--spill-strength,.5) * .46);transform:scale(1.12)}
+    66%{opacity:calc(var(--spill-strength,.5) * .16);transform:scale(1.25)}
+    100%{opacity:0;transform:scale(1.35)}
+}
+
+@media(max-width:700px){
+    .misuki-newyear-particle{
+        box-shadow:0 0 3px 1px var(--particle-color);
+    }
+    .misuki-newyear-light-spill{
+        filter:none;
+    }
+}
+
+@media(prefers-reduced-motion:reduce){
+    .misuki-newyear-particle,
+    .misuki-newyear-light-spill{animation:none}
+}
+
+
+/* The glowing rocket head physically travels with the rising trail. */
+.misuki-newyear-launch-head{
+    position:absolute;
+    left:50%;
+    top:50%;
+    width:7px;
+    height:7px;
+    margin:-3.5px;
+    border-radius:50%;
+    background:#fff;
+    box-shadow:
+        0 0 5px 2px #fff,
+        0 0 12px 4px var(--firework-color,#ffd45e),
+        0 0 24px 8px color-mix(in srgb,var(--firework-color,#ffd45e) 52%,transparent);
+    opacity:0;
+    z-index:8;
+    animation:misuki-newyear-launch-head var(--burst-duration,7s) cubic-bezier(.16,.76,.18,1) var(--burst-delay,0s) infinite;
+}
+
+@keyframes misuki-newyear-launch-head{
+    0%,3%{
+        opacity:0;
+        transform:translateY(calc(var(--launch-travel,.6) * var(--misuki-scene-height-px,100vh))) scale(.22);
+    }
+    7%{
+        opacity:.95;
+        transform:translateY(calc(var(--launch-travel,.6) * var(--misuki-scene-height-px,100vh) * .84)) scale(.48);
+    }
+    16%{
+        opacity:1;
+        transform:translateY(calc(var(--launch-travel,.6) * var(--misuki-scene-height-px,100vh) * .58)) scale(.68);
+    }
+    27%{
+        opacity:1;
+        transform:translateY(calc(var(--launch-travel,.6) * var(--misuki-scene-height-px,100vh) * .27)) scale(.86);
+    }
+    34%{
+        opacity:1;
+        transform:translateY(0) scale(1);
+    }
+    37%{
+        opacity:.7;
+        transform:translateY(0) scale(.72);
+    }
+    40%,100%{
+        opacity:0;
+        transform:translateY(0) scale(.25);
+    }
+}
+
+/* Make the launch head disappear before the explosion core becomes bright. */
+@media(max-width:700px){
+    .misuki-newyear-launch-head{
+        width:6px;
+        height:6px;
+        margin:-3px;
+    }
+}
+
+
+/* =========================================================
+   NEW YEAR 2027 — canvas scene override
+   The old DOM particle system is intentionally disabled: the canvas owns
+   the complete launch -> retract -> flash -> explosion -> fall sequence.
+   ========================================================= */
+body.theme-newyear .misuki-newyear-fireworks{display:none!important}
+/* Canvas owns the New Year landscape. Remove the old decorative ground/mountain layer. */
+body.theme-newyear .misuki-newyear-ground{display:none!important;}
+body.theme-newyear .misuki-newyear-scene{background:transparent!important;overflow:hidden;}
+body.theme-newyear .misuki-newyear-canvas{
+    position:absolute;
+    inset:0;
+    width:100%;
+    height:100%;
+    max-width:100%;
+    max-height:100%;
+    display:block;
+    z-index:10;
+    pointer-events:none;
+}
+body.theme-newyear .misuki-newyear-scene{z-index:11}
+body.theme-newyear .misuki-newyear-year{
+    position:absolute;
+    z-index:12;
+    pointer-events:none;
+}
+@media(prefers-reduced-motion:reduce){
+    body.theme-newyear .misuki-newyear-canvas{display:none}
+}
+/* Final festive boundary: the footer is always an opaque wall. */
+body.theme-christmas footer,
+body.theme-newyear footer,
+body.theme-valentines footer,
+body.theme-carnival footer,
+body.theme-easter footer,
+body.theme-saojoao footer,
+body.theme-halloween footer{
+    isolation:isolate!important;
+    opacity:1!important;
+    background-color:var(--background,#0b0f18)!important;
+    background-image:none!important;
+    backdrop-filter:none!important;
+    -webkit-backdrop-filter:none!important;
+}
+/* New Year scene coordinate space stays viewport-sized so 2027 remains centered
+   and the decorative layer cannot expose an old mobile-only background scene. */
+body.theme-newyear .misuki-newyear-scene{
+    position:absolute!important;
+    inset:0!important;
+    width:100%!important;
+    height:var(--misuki-viewport-height,100vh)!important;
+    pointer-events:none!important;
+}
+
+
+/* =========================================================
+   HARD FESTIVE FOOTER BOUNDARY
+   The theme layer ends at the footer top; the footer is an
+   opaque foreground wall for every festive theme.
+   ========================================================= */
+body.theme-christmas footer,
+body.theme-newyear footer,
+body.theme-valentines footer,
+body.theme-carnival footer,
+body.theme-easter footer,
+body.theme-saojoao footer,
+body.theme-halloween footer{
+    position:relative;
+    z-index:100!important;
+    isolation:isolate;
+    background-color:#050814!important;
+    background-image:none!important;
+    backdrop-filter:none!important;
+    -webkit-backdrop-filter:none!important;
+    opacity:1!important;
+}

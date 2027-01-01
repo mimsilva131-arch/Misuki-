@@ -18,6 +18,14 @@ except Exception:
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATE_FILE = os.path.join(BASE_DIR, "data", "site_theme.json")
 _LOCK = threading.RLock()
+_THEME_CACHE_TTL = max(
+    1.0,
+    min(float(os.getenv("MISUKI_THEME_CACHE_TTL", "5")), 30.0)
+)
+_THEME_CACHE = {
+    "expires_at": 0.0,
+    "state": {"theme": "default", "expires_at": None},
+}
 
 
 def _read_file():
@@ -57,11 +65,29 @@ def _read():
                     )
                     row = cur.fetchone()
                     if row:
-                        return {"theme": row[0], "expires_at": row[1]}
+                        state = {"theme": row[0], "expires_at": row[1]}
+                        # Keep a local persistent cache in sync. This matters when
+                        # Neon is unavailable and the emergency Supabase database
+                        # has an older/default theme state.
+                        cached = _read_file()
+                        if (
+                            state.get("theme") == "default"
+                            and cached.get("theme") not in (None, "", "default")
+                        ):
+                            cached_expires = cached.get("expires_at")
+                            if cached_expires is None or time.time() < float(cached_expires):
+                                print(
+                                    f"🎨 Shared theme DB is default; using local active theme: "
+                                    f"{cached.get('theme')}",
+                                    flush=True,
+                                )
+                                return cached
+                        return state
                     cur.execute(
                         "INSERT INTO misuki_site_theme "
                         "(id, theme, expires_at) VALUES (1, 'default', NULL)"
                     )
+                    conn.commit()
                     return {"theme": "default", "expires_at": None}
         except Exception as exc:
             print(f"⚠️ Shared theme database read failed; using local fallback: {exc}")
@@ -86,6 +112,16 @@ def _write(state):
                         ON CONFLICT (id) DO UPDATE
                         SET theme = EXCLUDED.theme, expires_at = EXCLUDED.expires_at
                     """, (state.get("theme", "default"), state.get("expires_at")))
+                    # Commit the shared state before closing the connection.
+                    # database_manager.connection() deliberately rolls back on
+                    # errors and otherwise just closes the connection; without
+                    # an explicit commit here, the theme change is discarded and
+                    # the next request immediately sees "default" again.
+                    conn.commit()
+                    # Always persist locally too. The local cache survives normal
+                    # WispByte restarts and bridges the gap when the active DB
+                    # changes from Neon to the emergency Supabase route.
+                    _write_file(state)
                     return
         except Exception as exc:
             print(f"⚠️ Shared theme database write failed; using local fallback: {exc}")
@@ -93,6 +129,11 @@ def _write(state):
 
 
 def get_theme():
+    now = time.time()
+    with _LOCK:
+        if _THEME_CACHE["expires_at"] > now:
+            return dict(_THEME_CACHE["state"])
+
     state = _read()
     theme = str(state.get("theme") or "default").strip().lower()
     expires_at = state.get("expires_at")
@@ -108,7 +149,11 @@ def get_theme():
                 _write({"theme": "default", "expires_at": None})
             return {"theme": "default", "expires_at": None}
 
-    return {"theme": theme, "expires_at": expires_at}
+    result = {"theme": theme, "expires_at": expires_at}
+    with _LOCK:
+        _THEME_CACHE["state"] = dict(result)
+        _THEME_CACHE["expires_at"] = time.time() + _THEME_CACHE_TTL
+    return result
 
 
 def set_theme(theme, duration_seconds=None):
@@ -122,5 +167,7 @@ def set_theme(theme, duration_seconds=None):
 
     with _LOCK:
         _write({"theme": theme, "expires_at": expires_at})
+        _THEME_CACHE["state"] = {"theme": theme, "expires_at": expires_at}
+        _THEME_CACHE["expires_at"] = time.time() + _THEME_CACHE_TTL
 
     return get_theme()

@@ -1,0 +1,94 @@
+name: Misuki Website Load Test
+
+on:
+  push:
+    branches: [wispbyte-no-lease]
+    paths:
+      - ".github/workflows/misuki-website-load-test.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  load-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Controlled website load test
+        env:
+          TARGET: https://misuki.wispbyte.app/
+        run: |
+          python - <<'PY'
+          import concurrent.futures
+          import statistics
+          import time
+          import urllib.request
+          import urllib.error
+
+          target = "https://misuki.wispbyte.app/"
+          stages = [(10, 5), (25, 5), (50, 5)]
+          timeout = 10
+
+          print(f"Target: {target}")
+          print("Controlled GET-only test; no login, POST or destructive endpoints.")
+
+          all_results = []
+
+          def request(_):
+              started = time.perf_counter()
+              try:
+                  req = urllib.request.Request(
+                      target,
+                      headers={"User-Agent": "Misuki-Controlled-Load-Test/1.0"},
+                  )
+                  with urllib.request.urlopen(req, timeout=timeout) as response:
+                      response.read(1024)
+                      elapsed = (time.perf_counter() - started) * 1000
+                      return response.status, elapsed, None
+              except urllib.error.HTTPError as exc:
+                  elapsed = (time.perf_counter() - started) * 1000
+                  return exc.code, elapsed, None
+              except Exception as exc:
+                  elapsed = (time.perf_counter() - started) * 1000
+                  return None, elapsed, type(exc).__name__
+
+          for users, requests_each in stages:
+              results = []
+              stage_started = time.perf_counter()
+
+              with concurrent.futures.ThreadPoolExecutor(max_workers=users) as pool:
+                  for _ in range(requests_each):
+                      futures = [pool.submit(request, i) for i in range(users)]
+                      results.extend(f.result() for f in futures)
+
+              elapsed_stage = time.perf_counter() - stage_started
+              latencies = [r[1] for r in results]
+              successes = sum(1 for r in results if r[0] and 200 <= r[0] < 400)
+              errors = len(results) - successes
+              p95 = statistics.quantiles(latencies, n=20)[18] if len(latencies) >= 20 else max(latencies)
+
+              print(
+                  f"\nStage {users} concurrent visitors: "
+                  f"{len(results)} requests, {successes} successful, {errors} errors, "
+                  f"avg={statistics.mean(latencies):.0f}ms, p95={p95:.0f}ms, "
+                  f"max={max(latencies):.0f}ms, stage={elapsed_stage:.2f}s"
+              )
+              all_results.extend(results)
+
+              if errors > 0:
+                  print("HTTP/error breakdown:", {
+                      str(code or error): sum(1 for r in results if (r[0] == code and r[2] == error))
+                      for code, error in set((r[0], r[2]) for r in results if not (r[0] and 200 <= r[0] < 400))
+                  })
+
+              time.sleep(2)
+
+          total = len(all_results)
+          ok = sum(1 for r in all_results if r[0] and 200 <= r[0] < 400)
+          latencies = [r[1] for r in all_results]
+          print(f"\nTOTAL: {total} requests; {ok} successful; {total-ok} errors; "
+                f"avg={statistics.mean(latencies):.0f}ms; max={max(latencies):.0f}ms")
+
+          # Keep this workflow intentionally bounded: it is a capacity check, not a stress/DoS test.
+          PY

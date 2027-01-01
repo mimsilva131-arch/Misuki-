@@ -22,7 +22,10 @@ import psycopg2
 import psycopg2.extras
 from psycopg2.pool import ThreadedConnectionPool
 from database_manager import check_primary, get_connection as managed_database_connection, any_database_available, status as database_failover_status, prepare_backup_a_if_requested
+import theme_manager as _theme_manager
 from theme_manager import get_theme
+
+print(f"🎨 Theme manager loaded from: {_theme_manager.__file__}", flush=True)
 
 # Controlled one-shot failover snapshot for Test/maintenance validation.
 # It only runs when MISUKI_FORCE_BACKUP_A is explicitly enabled.
@@ -282,8 +285,17 @@ def mark_site_activity():
         print(f"⚠️ Could not write site activity marker: {error}")
 
 
+SITE_ACTIVITY_MIN_INTERVAL = max(
+    5.0,
+    min(float(os.getenv("SITE_ACTIVITY_MIN_INTERVAL", "15")), 120.0)
+)
+_site_activity_lock = threading.Lock()
+_site_activity_last_written = 0.0
+
+
 @app.before_request
 def record_site_activity():
+    global _site_activity_last_written
     path = request.path
     ignored = {
         "/health",
@@ -295,8 +307,14 @@ def record_site_activity():
         "/favicon.ico",
         "/robots.txt",
     }
-    if path not in ignored and not path.startswith("/static/"):
-        mark_site_activity()
+    if path in ignored or path.startswith("/static/"):
+        return
+    now = time.time()
+    with _site_activity_lock:
+        if now - _site_activity_last_written < SITE_ACTIVITY_MIN_INTERVAL:
+            return
+        _site_activity_last_written = now
+    mark_site_activity()
 
 app.secret_key = SECRET_KEY
 
@@ -338,7 +356,7 @@ def pwa_icon(size):
     if size not in (192, 512):
         return jsonify({"error": "Unsupported PWA icon size."}), 404
     try:
-        source_path = os.path.join(BASE_DIR, "static", "assets", "images", "icon.png")
+        source_path = os.path.join(ASSETS_DIR, "images", "icon.png")
         with Image.open(source_path) as source:
             image = source.convert("RGBA")
             image.thumbnail((size, size), Image.Resampling.LANCZOS)
@@ -350,7 +368,7 @@ def pwa_icon(size):
             canvas.save(output, format="PNG", optimize=True)
         response = make_response(output.getvalue())
         response.headers["Content-Type"] = "image/png"
-        response.headers["Cache-Control"] = "public, max-age=86400"
+        response.headers["Cache-Control"] = "no-store, max-age=0"
         return response
     except Exception as error:
         print(f"❌ Could not generate PWA icon {size}x{size}: {type(error).__name__}: {error}")
@@ -459,6 +477,26 @@ def inject_template_helpers():
     return {
         "is_admin": is_admin
     }
+
+
+@app.context_processor
+def inject_site_theme_context():
+    """Expose the active festive theme during normal website HTML rendering.
+
+    This makes the public site independent of a first-load JavaScript/API race:
+    the correct body theme class is present in the server-rendered HTML before
+    themes.js starts creating the visual scene.
+    """
+    try:
+        state = get_theme()
+        theme = str(state.get("theme") or "default").strip().lower()
+        allowed_themes = {"default", "newyear", "valentines", "carnival", "easter", "saojoao", "halloween", "christmas"}
+        if theme not in allowed_themes:
+            theme = "default"
+    except Exception as error:
+        print(f"⚠️ Site theme template context error: {type(error).__name__}: {error}", flush=True)
+        theme = "default"
+    return {"site_theme": theme}
 
 
 # =========================================================
@@ -660,6 +698,7 @@ _database_availability_cache = {
     "checked_at": 0.0,
     "available": True,
 }
+_database_availability_lock = threading.Lock()
 
 
 def _database_is_available():
@@ -672,21 +711,23 @@ def _database_is_available():
     ):
         return _database_availability_cache["available"]
 
-    available = False
+    with _database_availability_lock:
+        now = time.time()
+        if now - _database_availability_cache["checked_at"] < DATABASE_AVAILABILITY_CACHE_TTL:
+            return _database_availability_cache["available"]
 
-    try:
-        # Ask the failover coordinator directly. It knows whether Neon is in
-        # cooldown and can independently verify the Supabase fallback.
-        available = any_database_available(
-            application_name="misuki-availability"
-        )
-    except Exception as error:
-        print(f"⚠️ Database availability check failed: {error}")
         available = False
+        try:
+            available = any_database_available(
+                application_name="misuki-availability"
+            )
+        except Exception as error:
+            print(f"⚠️ Database availability check failed: {error}")
+            available = False
 
-    _database_availability_cache["checked_at"] = now
-    _database_availability_cache["available"] = available
-    return available
+        _database_availability_cache["checked_at"] = now
+        _database_availability_cache["available"] = available
+        return available
 
 
 @app.before_request
@@ -958,10 +999,16 @@ def static_files(filename):
 @app.route("/css/<path:filename>")
 def static_css(filename):
 
-    return send_from_directory(
+    response = send_from_directory(
         CSS_DIR,
         filename
     )
+
+    # Theme assets are cache-busted by the HTML query string, but also
+    # prevent an intermediary/browser from retaining an old response when
+    # the same asset URL is revisited.
+    response.headers["Cache-Control"] = "no-cache, must-revalidate"
+    return response
 
 
 # =========================================================
@@ -971,10 +1018,12 @@ def static_css(filename):
 @app.route("/js/<path:filename>")
 def static_js(filename):
 
-    return send_from_directory(
+    response = send_from_directory(
         JS_DIR,
         filename
     )
+    response.headers["Cache-Control"] = "no-cache, must-revalidate"
+    return response
 
 
 # =========================================================
@@ -1046,9 +1095,9 @@ DISCORD_TOKEN_URL = (
 # Render can run more than one web worker and the Discord bot also uses the
 # database.
 DATABASE_POOL_MAX = max(
-    1,
+    2,
     min(
-        int(os.getenv("DATABASE_POOL_MAX", "2")),
+        int(os.getenv("DATABASE_POOL_MAX", "4")),
         4
     )
 )
@@ -4502,15 +4551,34 @@ def clear_review_memory_cache():
 # ADVERTISEMENTS
 # =========================================================
 
-def get_active_advertisements():
+ACTIVE_ADS_CACHE_TTL = max(
+    2.0,
+    min(float(os.getenv("ACTIVE_ADS_CACHE_TTL", "5")), 60.0)
+)
+_ACTIVE_ADS_CACHE = {"expires_at": 0.0, "advertisements": []}
+_ACTIVE_ADS_CACHE_LOCK = threading.Lock()
+_ADS_LAST_EXPIRATION_CHECK = 0.0
+_ADS_EXPIRATION_CHECK_LOCK = threading.Lock()
+ADS_EXPIRATION_CHECK_INTERVAL = max(
+    10.0,
+    min(float(os.getenv("ADS_EXPIRATION_CHECK_INTERVAL", "30")), 300.0)
+)
 
+def get_active_advertisements():
+    global _ADS_LAST_EXPIRATION_CHECK
     if not DATABASE_URL:
         return []
 
-    # Expira primeiro e depois faz a query dos anúncios.
-    # O index() já não chama expire_advertisements()
-    # separadamente, evitando duas operações seguidas.
-    expire_advertisements()
+    now_timestamp = time.time()
+    with _ACTIVE_ADS_CACHE_LOCK:
+        if _ACTIVE_ADS_CACHE["expires_at"] > now_timestamp:
+            return [dict(item) for item in _ACTIVE_ADS_CACHE["advertisements"]]
+
+    with _ADS_EXPIRATION_CHECK_LOCK:
+        now_timestamp = time.time()
+        if now_timestamp - _ADS_LAST_EXPIRATION_CHECK >= ADS_EXPIRATION_CHECK_INTERVAL:
+            expire_advertisements()
+            _ADS_LAST_EXPIRATION_CHECK = now_timestamp
 
     try:
 
@@ -4582,6 +4650,12 @@ def get_active_advertisements():
         active_advertisements.append(
             advertisement
         )
+
+    with _ACTIVE_ADS_CACHE_LOCK:
+        _ACTIVE_ADS_CACHE["advertisements"] = [
+            dict(item) for item in active_advertisements
+        ]
+        _ACTIVE_ADS_CACHE["expires_at"] = time.time() + ACTIVE_ADS_CACHE_TTL
 
     return active_advertisements
 
@@ -9352,20 +9426,13 @@ def start_discord_bot():
 
 
 def stop_discord_bot():
-    global bot_process, bot_lock_connection
+    global bot_process
 
     if bot_process and bot_process.poll() is None:
         try:
             bot_process.terminate()
         except Exception:
             pass
-
-    if bot_lock_connection:
-        try:
-            bot_lock_connection.close()
-        except Exception:
-            pass
-        bot_lock_connection = None
 
 
 # =========================================================
@@ -10076,14 +10143,21 @@ def site_theme():
     """Return the current temporary public website theme."""
     try:
         state = get_theme()
+        theme = str(state.get("theme") or "default").strip().lower()
+        allowed_themes = {"default", "newyear", "valentines", "carnival", "easter", "saojoao", "halloween", "christmas"}
+        if theme not in allowed_themes:
+            print(f"⚠️ Invalid site theme state '{theme}', falling back to default.", flush=True)
+            theme = "default"
+        expires_at = state.get("expires_at")
+        print(f"🎨 Site theme API: theme={theme} expires_at={expires_at}", flush=True)
         return jsonify({
             "ok": True,
-            "theme": state.get("theme", "default"),
-            "expires_at": state.get("expires_at"),
+            "theme": theme,
+            "expires_at": expires_at,
         })
     except Exception as error:
-        print(f"⚠️ Site theme state error: {error}")
-        return jsonify({"ok": True, "theme": "default", "expires_at": None})
+        print(f"⚠️ Site theme state error: {type(error).__name__}: {error}", flush=True)
+        return jsonify({"ok": False, "theme": "default", "expires_at": None}), 503
 
 
 def _start_runtime():
