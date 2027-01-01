@@ -43,12 +43,21 @@ function createScene(){
     }
 
     if(currentTheme==="newyear"){
+        const oldTrailOverlay=document.getElementById("misuki-newyear-trail-overlay");
+        if(oldTrailOverlay) oldTrailOverlay.remove();
+
         layer.innerHTML=
             '<div class="misuki-newyear-sky" aria-hidden="true"></div>'+
             '<canvas class="misuki-newyear-canvas" aria-hidden="true"></canvas>';
 
         const canvas=layer.querySelector(".misuki-newyear-canvas");
         const ctx=canvas.getContext("2d");
+
+        const trailOverlay=document.createElement("canvas");
+        trailOverlay.id="misuki-newyear-trail-overlay";
+        trailOverlay.setAttribute("aria-hidden","true");
+        document.body.appendChild(trailOverlay);
+        const trailCtx=trailOverlay.getContext("2d");
         const mobile=window.innerWidth<700;
         const palette=["#ffd45e","#8eb2ff","#ff718e","#fff1b0","#7ee8fa","#f6f7ff","#ff9f4a","#b99cff"];
         const people=[];
@@ -65,7 +74,11 @@ function createScene(){
             canvas.height=Math.round(h*dpr);
             canvas.style.width=w+"px";
             canvas.style.height=h+"px";
-            ctx.setTransform(dpr,0,0,dpr,0,0);
+            trailOverlay.width=Math.round(w*dpr);
+            trailOverlay.height=Math.round(h*dpr);
+            trailOverlay.style.width=w+"px";
+            trailOverlay.style.height=h+"px";
+            trailCtx.setTransform(dpr,0,0,dpr,0,0);
         };
         resize();
 
@@ -141,8 +154,8 @@ function createScene(){
             const railY=hCanvas*.78;
             // Feet sit on the promenade just before the railing. The railing
             // is behind the people and the sea starts beyond it.
-            const groundY=railY-7;
-            const base=Math.min(hCanvas-12,groundY);
+            const groundY=railY+42;
+            const base=Math.min(hCanvas-8,groundY);
             const x=Math.max(-20,Math.min(wCanvas+20,p.x));
             const s=p.scale, H=118*p.height*s, w=31*p.shoulder*s;
             ctx.save();
@@ -216,16 +229,16 @@ function createScene(){
             ctx.restore();
         }
 
-        function drawRocket(f,trailProgress=0,drawHead=true){
+        function drawRocket(f,trailProgress=0,drawHead=true,targetCtx=ctx){
             // Launch trail renderer. The existing rocket/explosion physics stays
             // untouched; trailProgress is only a visual fade after the apex.
             const trail=f.trail;
             const progress=Math.max(0,Math.min(1,trailProgress));
             if(trail.length>=2){
-                ctx.save();
-                ctx.globalCompositeOperation="source-over";
-                ctx.lineCap="round";
-                ctx.lineJoin="round";
+                targetCtx.save();
+                targetCtx.globalCompositeOperation="source-over";
+                targetCtx.lineCap="round";
+                targetCtx.lineJoin="round";
 
                 // Oldest points are at the end of the array. Increasing
                 // progress therefore removes the trail from the bottom upward,
@@ -242,21 +255,21 @@ function createScene(){
                     const p0=trail[j];
                     const p1=trail[j-1];
 
-                    ctx.globalAlpha=.92*visibleFade;
-                    ctx.strokeStyle="rgba(255,176,48,1)";
-                    ctx.lineWidth=7.5*fade+1.5;
-                    ctx.beginPath();
-                    ctx.moveTo(p0.x,p0.y);
-                    ctx.lineTo(p1.x,p1.y);
-                    ctx.stroke();
+                    targetCtx.globalAlpha=.92*visibleFade;
+                    targetCtx.strokeStyle="rgba(255,176,48,1)";
+                    targetCtx.lineWidth=7.5*fade+1.5;
+                    targetCtx.beginPath();
+                    targetCtx.moveTo(p0.x,p0.y);
+                    targetCtx.lineTo(p1.x,p1.y);
+                    targetCtx.stroke();
 
-                    ctx.globalAlpha=.98*visibleFade;
-                    ctx.strokeStyle="rgba(255,241,177,1)";
-                    ctx.lineWidth=3.1*fade+1;
-                    ctx.beginPath();
-                    ctx.moveTo(p0.x,p0.y);
-                    ctx.lineTo(p1.x,p1.y);
-                    ctx.stroke();
+                    targetCtx.globalAlpha=.98*visibleFade;
+                    targetCtx.strokeStyle="rgba(255,241,177,1)";
+                    targetCtx.lineWidth=3.1*fade+1;
+                    targetCtx.beginPath();
+                    targetCtx.moveTo(p0.x,p0.y);
+                    targetCtx.lineTo(p1.x,p1.y);
+                    targetCtx.stroke();
                 }
 
                 // Bright hot plume immediately behind the rocket.
@@ -267,49 +280,49 @@ function createScene(){
                     const p0=trail[j];
                     const p1=trail[j-1];
                     const fade=1-j/(hotCount+1);
-                    ctx.globalAlpha=(.65+.35*fade)*(progress>0?Math.max(.08,1-progress):1);
-                    ctx.strokeStyle="rgba(255,255,248,1)";
-                    ctx.lineWidth=4.5-2*fade;
-                    ctx.beginPath();
-                    ctx.moveTo(p0.x,p0.y);
-                    ctx.lineTo(p1.x,p1.y);
-                    ctx.stroke();
+                    targetCtx.globalAlpha=(.65+.35*fade)*(progress>0?Math.max(.08,1-progress):1);
+                    targetCtx.strokeStyle="rgba(255,255,248,1)";
+                    targetCtx.lineWidth=4.5-2*fade;
+                    targetCtx.beginPath();
+                    targetCtx.moveTo(p0.x,p0.y);
+                    targetCtx.lineTo(p1.x,p1.y);
+                    targetCtx.stroke();
                 }
 
                 // A few tiny embers make the plume readable even on small screens.
-                ctx.fillStyle="rgba(255,235,165,1)";
+                targetCtx.fillStyle="rgba(255,235,165,1)";
                 for(let j=0;j<Math.min(8,trail.length);j+=2){
                     const oldness=j/Math.max(1,Math.min(8,trail.length)-1);
                     if(progress>0 && oldness>1-progress) continue;
                     const p=trail[j];
-                    ctx.globalAlpha=(.45+.45*(1-j/Math.max(1,Math.min(8,trail.length)-1)))
+                    targetCtx.globalAlpha=(.45+.45*(1-j/Math.max(1,Math.min(8,trail.length)-1)))
                         *(progress>0?Math.max(.08,1-progress):1);
-                    ctx.beginPath();
-                    ctx.arc(p.x,p.y,.9+j*.05,0,Math.PI*2);
-                    ctx.fill();
+                    targetCtx.beginPath();
+                    targetCtx.arc(p.x,p.y,.9+j*.05,0,Math.PI*2);
+                    targetCtx.fill();
                 }
-                ctx.restore();
+                targetCtx.restore();
             }else if(trail.length===1 && progress<1){
                 const t=trail[0];
-                ctx.save();
-                ctx.fillStyle="#fff4be";
-                ctx.globalAlpha=Math.max(.08,1-progress);
-                ctx.beginPath();
-                ctx.arc(t.x,t.y,2.4,0,Math.PI*2);
-                ctx.fill();
-                ctx.restore();
+                targetCtx.save();
+                targetCtx.fillStyle="#fff4be";
+                targetCtx.globalAlpha=Math.max(.08,1-progress);
+                targetCtx.beginPath();
+                targetCtx.arc(t.x,t.y,2.4,0,Math.PI*2);
+                targetCtx.fill();
+                targetCtx.restore();
             }
 
             // Do not redraw the rocket head after the apex; the explosion core
             // takes over at that point.
             if(drawHead && progress===0){
-                ctx.save();
-                ctx.fillStyle=f.color;
-                ctx.globalAlpha=1;
-                ctx.beginPath();
-                ctx.arc(f.x,f.y,2.8,0,Math.PI*2);
-                ctx.fill();
-                ctx.restore();
+                targetCtx.save();
+                targetCtx.fillStyle=f.color;
+                targetCtx.globalAlpha=1;
+                targetCtx.beginPath();
+                targetCtx.arc(f.x,f.y,2.8,0,Math.PI*2);
+                targetCtx.fill();
+                targetCtx.restore();
             }
         }
         function updateFirework(f,dt){
@@ -409,7 +422,7 @@ function createScene(){
             // promenade -> railing -> sea. Keeping these anchors together
             // prevents the crowd from ever visually standing in the water.
             const railY=h*.78;
-            const seaY=Math.min(h-1,railY+24);
+            const seaY=Math.min(h-1,railY+58);
             const groundTop=Math.max(0,railY-88);
 
             const sea=ctx.createLinearGradient(0,seaY,0,h);
@@ -552,20 +565,27 @@ function createScene(){
                 drawPerson(p,local);
             }
 
-            // Keep the trail as the final canvas pass so it cannot be hidden
-            // by the railing/crowd. After the apex it remains attached to the
-            // burst and fades from the oldest/bottom point upward.
+            ctx.restore();
+
+            // Foreground-only trail pass. The separate canvas is above page
+            // content but remains below the opaque footer, so the rocket trail
+            // cannot be hidden by cards and cannot cross the footer.
+            trailCtx.clearRect(0,0,w,h);
+            trailCtx.save();
+            trailCtx.beginPath();
+            trailCtx.rect(0,0,w,h);
+            trailCtx.clip();
             for(const f of fireworks){
                 if(f.phase==="launch" || f.phase==="retract"){
-                    drawRocket(f,0,true);
+                    drawRocket(f,0,true,trailCtx);
                 }else if(f.phase==="flash" || f.phase==="explode"){
                     const fadeWindow=450;
                     const elapsedAfterApex=f.phase==="flash" ? f.age : 90+f.age;
-                    drawRocket(f,elapsedAfterApex/fadeWindow,false);
+                    drawRocket(f,elapsedAfterApex/fadeWindow,false,trailCtx);
                 }
             }
+            trailCtx.restore();
 
-            ctx.restore();
             raf=requestAnimationFrame(frame);
         }
 
