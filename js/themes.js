@@ -139,10 +139,10 @@ function createScene(){
         function drawPerson(p,light){
             const wCanvas=canvas.clientWidth, hCanvas=canvas.clientHeight;
             const railY=hCanvas*.78;
-            // People stand on the visible promenade, in front of the railing.
-            // The sea remains beyond the railing, so the feet never sit on water.
-            const groundY=railY-28;
-            const base=Math.min(hCanvas-30,groundY);
+            // Feet sit on the promenade just before the railing. The railing
+            // is behind the people and the sea starts beyond it.
+            const groundY=railY-7;
+            const base=Math.min(hCanvas-12,groundY);
             const x=Math.max(-20,Math.min(wCanvas+20,p.x));
             const s=p.scale, H=118*p.height*s, w=31*p.shoulder*s;
             ctx.save();
@@ -405,9 +405,12 @@ function createScene(){
             const w=canvas.clientWidth,h=canvas.clientHeight;
             // Depth order is visual and explicit:
             // people -> promenade/ground -> railing -> sea -> sky.
+            // One fixed perspective line for the whole scene:
+            // promenade -> railing -> sea. Keeping these anchors together
+            // prevents the crowd from ever visually standing in the water.
             const railY=h*.78;
-            const seaY=Math.min(h-1,railY+22);
-            const groundTop=Math.max(0,railY-52);
+            const seaY=Math.min(h-1,railY+24);
+            const groundTop=Math.max(0,railY-88);
 
             const sea=ctx.createLinearGradient(0,seaY,0,h);
             sea.addColorStop(0,"rgba(5,13,22,.95)");
@@ -418,11 +421,32 @@ function createScene(){
             // Dark promenade under the crowd. It is intentionally distinct from
             // the water so the feet have a real visual surface to stand on.
             const ground=ctx.createLinearGradient(0,groundTop,0,seaY);
-            ground.addColorStop(0,"rgba(9,13,18,1)");
-            ground.addColorStop(.72,"rgba(5,8,12,1)");
+            ground.addColorStop(0,"rgba(18,23,29,1)");
+            ground.addColorStop(.18,"rgba(11,15,20,1)");
+            ground.addColorStop(.78,"rgba(6,9,13,1)");
             ground.addColorStop(1,"rgba(3,6,10,1)");
             ctx.fillStyle=ground;
             ctx.fillRect(0,groundTop,w,seaY-groundTop);
+
+            // A restrained promenade texture makes the footing unambiguous
+            // without turning the foreground into a bright platform.
+            ctx.save();
+            ctx.globalAlpha=.42;
+            ctx.strokeStyle="rgba(111,121,130,.22)";
+            ctx.lineWidth=1;
+            for(let y=groundTop+14;y<seaY;y+=18){
+                ctx.beginPath();
+                ctx.moveTo(0,y);
+                ctx.lineTo(w,y);
+                ctx.stroke();
+            }
+            ctx.globalAlpha=.5;
+            ctx.strokeStyle="rgba(170,178,184,.18)";
+            ctx.beginPath();
+            ctx.moveTo(0,groundTop+1);
+            ctx.lineTo(w,groundTop+1);
+            ctx.stroke();
+            ctx.restore();
 
             // Broken reflections of distant light on the water.
             ctx.globalAlpha=.16;
