@@ -80,6 +80,11 @@ function createScene(){
             trailOverlay.height=Math.round(h*dpr);
             trailOverlay.style.width=w+"px";
             trailOverlay.style.height=h+"px";
+            trailOverlay.style.position="fixed";
+            trailOverlay.style.zIndex="95";
+            trailOverlay.style.pointerEvents="none";
+            trailOverlay.style.opacity="1";
+            trailOverlay.style.visibility="visible";
             trailCtx.setTransform(dpr,0,0,dpr,0,0);
         };
         resize();
@@ -156,7 +161,7 @@ function createScene(){
             const railY=hCanvas*.78;
             // Feet sit on the promenade just before the railing. The railing
             // is behind the people and the sea starts beyond it.
-            const groundY=railY+42;
+            const groundY=railY-8;
             const base=Math.min(hCanvas-8,groundY);
             const x=Math.max(-20,Math.min(wCanvas+20,p.x));
             const s=p.scale, H=118*p.height*s, w=31*p.shoulder*s;
@@ -423,8 +428,8 @@ function createScene(){
             // One fixed perspective line for the whole scene:
             // promenade -> railing -> sea. Keeping these anchors together
             // prevents the crowd from ever visually standing in the water.
-            const railY=h*.78;
-            const seaY=Math.min(h-1,railY+58);
+            const railY=h*.87;
+            const seaY=Math.min(h-1,railY+28);
             const groundTop=Math.max(0,railY-88);
 
             const sea=ctx.createLinearGradient(0,seaY,0,h);
@@ -490,7 +495,8 @@ function createScene(){
 
         function syncNewYearViewportBounds(){
             const vv=window.visualViewport;
-            const viewportHeight=vv ? vv.height : window.innerHeight;
+            const viewportHeight=Math.max(1,Math.round((vv ? vv.height : window.innerHeight)));
+            const viewportTop=vv ? Math.max(0,vv.offsetTop||0) : 0;
             const footer=document.querySelector("footer");
             let footerTop=Infinity;
             if(footer){
@@ -503,6 +509,7 @@ function createScene(){
             // height, so people/rail/sea never jump, squash or move relative
             // to each other when the footer enters the viewport.
             layer.style.height=visibleHeight+"px";
+            layer.style.top=viewportTop+"px";
             layer.style.setProperty("--misuki-viewport-height",visibleHeight+"px");
             layer.style.setProperty("--misuki-scene-height",visibleHeight+"px");
             layer.style.setProperty("--misuki-scene-height-px",visibleHeight+"px");
@@ -751,12 +758,23 @@ function updateFestiveBranding(){
     const faviconVersion="v=28-"+encodeURIComponent(currentTheme||"default");
     const faviconHref=faviconPath+"?"+faviconVersion;
     const setFavicon=(href)=>{
-        document.querySelectorAll('link[rel="icon"],link[rel="shortcut icon"]').forEach(link=>link.remove());
         const mimeType=faviconMime[currentTheme]||"image/png";
+        const oldLinks=[...document.querySelectorAll('link[rel="icon"],link[rel="shortcut icon"]')];
+
         const icon=document.createElement("link");
-        icon.rel="icon"; icon.type=mimeType; icon.href=href; document.head.appendChild(icon);
+        icon.rel="icon"; icon.type=mimeType; icon.href=href;
+        icon.dataset.misukiThemeFavicon="1";
+        document.head.appendChild(icon);
+
         const shortcut=document.createElement("link");
-        shortcut.rel="shortcut icon"; shortcut.type=mimeType; shortcut.href=href; document.head.appendChild(shortcut);
+        shortcut.rel="shortcut icon"; shortcut.type=mimeType; shortcut.href=href;
+        shortcut.dataset.misukiThemeFavicon="1";
+        document.head.appendChild(shortcut);
+
+        // Leave the new links in place before removing the old ones.
+        oldLinks.forEach(link=>{
+            if(link!==icon && link!==shortcut) link.remove();
+        });
     };
     setFavicon(faviconHref);
 }
@@ -770,7 +788,8 @@ function updateThemeViewport(){
         const layer=document.getElementById("misuki-theme-layer");
         if(!layer) return;
         const vv=window.visualViewport;
-        const viewportHeight=vv ? vv.height : window.innerHeight;
+        const viewportHeight=Math.max(1,Math.round((vv ? vv.height : window.innerHeight)));
+        const viewportTop=vv ? Math.max(0,vv.offsetTop||0) : 0;
         const footer=document.querySelector("footer");
         let footerTop=Infinity;
         if(footer){
@@ -786,7 +805,7 @@ function updateThemeViewport(){
         // footer is a solid, absolute visual boundary: theme pixels are
         // clipped exactly at its top edge and can never render through it.
         layer.style.height=roundedHeight+"px";
-        layer.style.top="0px";
+        layer.style.top=viewportTop+"px";
         layer.style.bottom="auto";
         layer.style.setProperty("--misuki-viewport-height",roundedHeight+"px");
         layer.style.setProperty("--misuki-scene-height",roundedHeight+"px");
