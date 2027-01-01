@@ -1051,7 +1051,6 @@ EXTENSIONS = [
     "cogs.chess",
     "cogs.games",
     "cogs.bank",
-    "cogs.theme",
 ]
 
 
