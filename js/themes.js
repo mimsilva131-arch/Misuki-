@@ -466,13 +466,13 @@ function createScene(){
 
             // Exact scene depth, from the viewer into the distance:
             // YOU -> PEOPLE -> RAIL -> SEA -> SKY.
-            // Sea/sky are already painted first; the railing is painted
-            // before the people so the people are visually in front of it.
+            // Sea/sky are painted first. People are then drawn, and the
+            // railing is drawn after them so the railing physically occludes
+            // their lower bodies. The page itself (YOU) remains above this
+            // theme canvas via the page z-index.
             for(const f of fireworks){
                 if(f.phase==="flash" || f.phase==="explode") drawFirework(f);
             }
-
-            drawRail();
 
             for(const p of people){
                 let local=0;
@@ -486,6 +486,11 @@ function createScene(){
                 }
                 drawPerson(p,local);
             }
+
+            // Foreground rail: always after the people, always before the
+            // sea in depth. This guarantees PEOPLE -> RAIL and prevents
+            // people from appearing in front of the railing.
+            drawRail();
 
             // Foreground trail pass: the launch trail cannot be hidden by
             // the promenade, railing or silhouettes. Explosion physics above
