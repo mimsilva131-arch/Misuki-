@@ -123,7 +123,7 @@ function createScene(){
                     gravity:rand(85,145),
                     size:rand(.7,2.1),
                     color:Math.random()<.76?color:choose(palette),
-                    life:rand(.8,1.65),
+                    life:rand(1.9,2.7),
                     delay:rand(0,.075),
                     twinkle:rand(0,8),
                     drag:rand(.985,.998)
@@ -143,7 +143,7 @@ function createScene(){
             // Keep their feet above the waterline and let the foreground rail occlude them.
             // People stand on the promenade behind the railing. Their feet stay
             // above the sea line; the lower rail is drawn over their legs.
-            const base=Math.min(hCanvas-8,railY+10);
+            const base=Math.min(hCanvas-30,railY-2);
             const x=Math.max(-20,Math.min(wCanvas+20,p.x));
             const s=p.scale, H=118*p.height*s, w=31*p.shoulder*s;
             ctx.save();
@@ -308,8 +308,8 @@ function createScene(){
                     f.age=0;
                 }
             }else if(f.phase==="flash"){
-                f.flash=Math.max(0,1-f.age/105);
-                if(f.age>=55){ f.phase="explode"; f.age=0; }
+                f.flash=Math.max(0,1-f.age/220);
+                if(f.age>=90){ f.phase="explode"; f.age=0; }
             }else if(f.phase==="explode"){
                 f.flash=Math.max(0,1-f.age/135);
                 for(const s of f.sparks){
@@ -464,12 +464,11 @@ function createScene(){
                 if(f.phase==="done") fireworks.splice(i,1);
             }
 
-            // Depth order, from the viewer towards the distance:
-            // PEOPLE -> RAIL -> SEA -> SKY.
-            // The people are the closest silhouettes, the railing sits behind
-            // them, and the water is behind the railing.
+            // Far-to-near painting order: SKY -> SEA -> RAIL -> PEOPLE.
+            // This produces the requested visual depth from the viewer:
+            // PEOPLE -> RAIL -> SEA -> SKY. The people are on the promenade,
+            // the railing is behind them, and the sea remains behind the rail.
             for(const f of fireworks) drawFirework(f);
-
             drawRail();
 
             for(const p of people){
