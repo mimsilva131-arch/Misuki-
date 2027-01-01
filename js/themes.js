@@ -139,11 +139,10 @@ function createScene(){
         function drawPerson(p,light){
             const wCanvas=canvas.clientWidth, hCanvas=canvas.clientHeight;
             const railY=hCanvas*.78;
-            // Crowd stands on the promenade immediately behind the railing.
-            // Keep their feet above the waterline and let the foreground rail occlude them.
-            // People stand on the promenade behind the railing. Their feet stay
-            // above the sea line; the lower rail is drawn over their legs.
-            const base=Math.min(hCanvas-30,railY-2);
+            // People stand on the visible promenade, in front of the railing.
+            // The sea remains beyond the railing, so the feet never sit on water.
+            const groundY=railY-28;
+            const base=Math.min(hCanvas-30,groundY);
             const x=Math.max(-20,Math.min(wCanvas+20,p.x));
             const s=p.scale, H=118*p.height*s, w=31*p.shoulder*s;
             ctx.save();
