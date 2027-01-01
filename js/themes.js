@@ -464,11 +464,14 @@ function createScene(){
                 if(f.phase==="done") fireworks.splice(i,1);
             }
 
-            // Far-to-near painting order: SKY -> SEA -> RAIL -> PEOPLE.
-            // This produces the requested visual depth from the viewer:
-            // PEOPLE -> RAIL -> SEA -> SKY. The people are on the promenade,
-            // the railing is behind them, and the sea remains behind the rail.
-            for(const f of fireworks) drawFirework(f);
+            // Exact scene depth, from the viewer into the distance:
+            // YOU -> PEOPLE -> RAIL -> SEA -> SKY.
+            // Sea/sky are already painted first; the railing is painted
+            // before the people so the people are visually in front of it.
+            for(const f of fireworks){
+                if(f.phase==="flash" || f.phase==="explode") drawFirework(f);
+            }
+
             drawRail();
 
             for(const p of people){
@@ -482,6 +485,13 @@ function createScene(){
                     local=Math.max(local,intensity*Math.max(0,1-distance/(w*.82)));
                 }
                 drawPerson(p,local);
+            }
+
+            // Foreground trail pass: the launch trail cannot be hidden by
+            // the promenade, railing or silhouettes. Explosion physics above
+            // is untouched.
+            for(const f of fireworks){
+                if(f.phase==="launch" || f.phase==="retract") drawRocket(f);
             }
 
             ctx.restore();
