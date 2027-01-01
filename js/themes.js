@@ -218,53 +218,77 @@ function createScene(){
         }
 
         function drawRocket(f){
-            // Deliberately keep this renderer cheap: the explosion/particle
-            // simulation is untouched. The launch trail is a simple, explicit
-            // two-pass stroke with no per-frame blur.
+            // Launch trail only: keep the launch/explosion physics untouched.
+            // Draw a strong, tapered plume so it remains clearly visible against
+            // the night background and is not hidden by the crowd or railing.
             const trail=f.trail;
             if(trail.length>=2){
                 ctx.save();
                 ctx.globalCompositeOperation="source-over";
-                ctx.globalAlpha=1;
                 ctx.lineCap="round";
                 ctx.lineJoin="round";
 
-                ctx.beginPath();
-                ctx.moveTo(trail[trail.length-1].x,trail[trail.length-1].y);
-                for(let j=trail.length-2;j>=0;j--) ctx.lineTo(trail[j].x,trail[j].y);
-                ctx.strokeStyle="rgba(255,185,55,.98)";
-                ctx.lineWidth=8;
-                ctx.stroke();
+                // Draw oldest -> newest with a tapered alpha/width.
+                for(let j=trail.length-1;j>0;j--){
+                    const a=trail.length-j;
+                    const fade=Math.max(.16,Math.min(1,a/18));
+                    const p0=trail[j];
+                    const p1=trail[j-1];
 
-                ctx.beginPath();
-                ctx.moveTo(trail[trail.length-1].x,trail[trail.length-1].y);
-                for(let j=trail.length-2;j>=0;j--) ctx.lineTo(trail[j].x,trail[j].y);
-                ctx.strokeStyle="rgba(255,239,170,1)";
-                ctx.lineWidth=3.5;
-                ctx.stroke();
+                    ctx.globalAlpha=.92*fade;
+                    ctx.strokeStyle="rgba(255,176,48,1)";
+                    ctx.lineWidth=7.5*fade+1.5;
+                    ctx.beginPath();
+                    ctx.moveTo(p0.x,p0.y);
+                    ctx.lineTo(p1.x,p1.y);
+                    ctx.stroke();
 
-                // Hot section immediately behind the rocket.
-                const hotCount=Math.min(9,trail.length-1);
-                const hot=trail[hotCount];
-                const newest=trail[0];
-                ctx.beginPath();
-                ctx.moveTo(hot.x,hot.y);
-                ctx.lineTo(newest.x,newest.y);
-                ctx.strokeStyle="rgba(255,255,248,1)";
-                ctx.lineWidth=4;
-                ctx.stroke();
+                    ctx.globalAlpha=.98*fade;
+                    ctx.strokeStyle="rgba(255,241,177,1)";
+                    ctx.lineWidth=3.1*fade+1;
+                    ctx.beginPath();
+                    ctx.moveTo(p0.x,p0.y);
+                    ctx.lineTo(p1.x,p1.y);
+                    ctx.stroke();
+                }
+
+                // Bright hot plume immediately behind the rocket.
+                const hotCount=Math.min(11,trail.length-1);
+                for(let j=hotCount;j>0;j--){
+                    const p0=trail[j];
+                    const p1=trail[j-1];
+                    const fade=1-j/(hotCount+1);
+                    ctx.globalAlpha=.65+.35*fade;
+                    ctx.strokeStyle="rgba(255,255,248,1)";
+                    ctx.lineWidth=4.5-2*fade;
+                    ctx.beginPath();
+                    ctx.moveTo(p0.x,p0.y);
+                    ctx.lineTo(p1.x,p1.y);
+                    ctx.stroke();
+                }
+
+                // A few tiny embers make the plume readable even on small screens.
+                ctx.fillStyle="rgba(255,235,165,1)";
+                for(let j=0;j<Math.min(8,trail.length);j+=2){
+                    const p=trail[j];
+                    ctx.globalAlpha=.45+.45*(1-j/Math.max(1,Math.min(8,trail.length)-1));
+                    ctx.beginPath();
+                    ctx.arc(p.x,p.y,.9+j*.05,0,Math.PI*2);
+                    ctx.fill();
+                }
                 ctx.restore();
             }else if(trail.length===1){
                 const t=trail[0];
                 ctx.save();
                 ctx.fillStyle="#fff4be";
+                ctx.globalAlpha=1;
                 ctx.beginPath();
-                ctx.arc(t.x,t.y,2.2,0,Math.PI*2);
+                ctx.arc(t.x,t.y,2.4,0,Math.PI*2);
                 ctx.fill();
                 ctx.restore();
             }
 
-            // Rocket head: same small luminous point, without an expensive blur.
+            // Rocket head remains a small luminous point.
             ctx.save();
             ctx.fillStyle=f.color;
             ctx.globalAlpha=1;
@@ -273,7 +297,6 @@ function createScene(){
             ctx.fill();
             ctx.restore();
         }
-
         function updateFirework(f,dt){
             f.age+=dt;
             if(f.phase==="launch"||f.phase==="retract"){
