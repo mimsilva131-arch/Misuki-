@@ -7,6 +7,8 @@ let currentTheme="default";
 function createScene(){
     const layer=document.getElementById("misuki-theme-layer");
     if(!layer) return;
+    const staleTrailOverlay=document.getElementById("misuki-newyear-trail-overlay");
+    if(staleTrailOverlay) staleTrailOverlay.remove();
     layer.innerHTML="";
     layer.dataset.ready="1";
 
